@@ -1,0 +1,13 @@
+[Unit]
+Description=OmwAI Canvas Agent
+PartOf=omwai-canvas.service
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/OmwAI/video-canvas/agent
+EnvironmentFile=/etc/omwai/agent.env
+Environment=AGENT_LISTEN=127.0.0.1:8090 AGENT_BRIDGE_URL=http://127.0.0.1:47001 AGENT_DB_PATH=/home/ubuntu/OmwAI/video-canvas/backend/data/agent/agent.sqlite
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning src/serve.ts
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes

@@ -1,0 +1,21 @@
+[Unit]
+Description=OmwAI Canvas API
+Requires=omwai-canvas-db.service
+Wants=omwai-canvas-agent.service
+After=network.target omwai-canvas-db.service omwai-canvas-agent.service
+
+[Service]
+User=ubuntu
+ExecStartPre=+/usr/sbin/nft -f /etc/omwai/backend.nft
+WorkingDirectory=/home/ubuntu/OmwAI/video-canvas/backend
+EnvironmentFile=/etc/omwai/backend.env
+Environment="APP_DATABASE_DSN=host=/home/ubuntu/.local/share/omwai/pgdata user=ubuntu dbname=postgres sslmode=disable"
+Environment=APP_SERVER_MODE=release APP_SERVER_PORT=8081 APP_SERVER_ALLOWED_ORIGINS=https://www.omwai.cn APP_REDIS_ENABLED=false
+Environment=APP_AGENT_ENABLED=true APP_AGENT_URL=http://127.0.0.1:8090 APP_AGENT_BRIDGE_ADDR=127.0.0.1:47001 APP_AGENT_BRIDGE_URL=http://127.0.0.1:47001
+ExecStart=/home/ubuntu/OmwAI/video-canvas/backend/bin/server -c configs/config.yaml
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

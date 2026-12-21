@@ -1,0 +1,16 @@
+[Unit]
+Description=OmwAI PostgreSQL
+
+[Service]
+User=ubuntu
+Type=forking
+PIDFile=/home/ubuntu/.local/share/omwai/pgdata/postmaster.pid
+Environment=PGDATA=/home/ubuntu/.local/share/omwai/pgdata
+ExecStart=/home/ubuntu/.cache/omwai/node_modules/@embedded-postgres/linux-x64/native/bin/pg_ctl -w -o "-k /home/ubuntu/.local/share/omwai/pgdata -h ''" start
+KillSignal=SIGINT
+KillMode=mixed
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
