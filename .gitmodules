@@ -1,4 +1,0 @@
-[submodule "video-canvas"]
-	path = video-canvas
-	url = https://github.com/zaylora/video-canvas.git
-	branch = master

@@ -1,0 +1,198 @@
+diff --git a/dist/esm/index.js b/dist/esm/index.js
+index 422889f..f93707e 100644
+--- a/dist/esm/index.js
++++ b/dist/esm/index.js
+@@ -2126,10 +2126,29 @@ function FlowRendererComponent({ children, onPaneClick, onPaneMouseEnter, onPane
+ FlowRendererComponent.displayName = 'FlowRenderer';
+ const FlowRenderer = memo(FlowRendererComponent);
+
++// Keep a small screen-space margin so nodes and edges do not remount at the pane boundary.
++const viewportOverscan = 96;
+ const selector$c = (onlyRenderVisible) => (s) => {
+-    return onlyRenderVisible
+-        ? getNodesInside(s.nodeLookup, { x: 0, y: 0, width: s.width, height: s.height }, s.transform, true).map((node) => node.id)
+-        : Array.from(s.nodeLookup.keys());
++    if (!onlyRenderVisible) return Array.from(s.nodeLookup.keys());
++    // Wait for both the pane size and the saved transform before mounting cards.
++    if (!s.panZoom || !s.width || !s.height) return [];
++    const [tx, ty, zoom] = s.transform;
++    const left = (-viewportOverscan - tx) / zoom;
++    const top = (-viewportOverscan - ty) / zoom;
++    const right = (s.width + viewportOverscan - tx) / zoom;
++    const bottom = (s.height + viewportOverscan - ty) / zoom;
++    const visible = [];
++    for (const node of s.nodeLookup.values()) {
++        if (node.hidden) continue;
++        const { x, y } = node.internals.positionAbsolute;
++        const { width, height } = getNodeDimensions(node);
++        // Nodes with declared or estimated dimensions can be culled before measuring their handles.
++        if (node.dragging || !width || !height ||
++            (x < right && x + width > left && y < bottom && y + height > top)) {
++            visible.push(node.id);
++        }
++    }
++    return visible;
+ };
+ /**
+  * Hook for getting the visible node ids from the store.
+@@ -2423,8 +2442,13 @@ function useVisibleEdgeIds(onlyRenderVisible) {
+             return s.edges.map((edge) => edge.id);
+         }
+         const visibleEdgeIds = [];
+-        if (s.width && s.height) {
++        if (s.panZoom && s.width && s.height) {
++            const [x, y, zoom] = s.transform;
++            const transform = [x + viewportOverscan, y + viewportOverscan, zoom];
++            const width = s.width + viewportOverscan * 2;
++            const height = s.height + viewportOverscan * 2;
+             for (const edge of s.edges) {
++                if (edge.hidden) continue;
+                 const sourceNode = s.nodeLookup.get(edge.source);
+                 const targetNode = s.nodeLookup.get(edge.target);
+                 if (sourceNode &&
+@@ -2432,9 +2456,9 @@ function useVisibleEdgeIds(onlyRenderVisible) {
+                     isEdgeVisible({
+                         sourceNode,
+                         targetNode,
+-                        width: s.width,
+-                        height: s.height,
+-                        transform: s.transform,
++                        width,
++                        height,
++                        transform,
+                     })) {
+                     visibleEdgeIds.push(edge.id);
+                 }
+@@ -2922,6 +2946,13 @@ function EdgeUpdateAnchors({ isReconnectable, reconnectRadius, edge, sourceX, so
+     return (jsxs(Fragment, { children: [(isReconnectable === true || isReconnectable === 'source') && (jsx(EdgeAnchor, { position: sourcePosition, centerX: sourceX, centerY: sourceY, radius: reconnectRadius, onMouseDown: onReconnectSourceMouseDown, onMouseEnter: onReconnectMouseEnter, onMouseOut: onReconnectMouseOut, type: "source" })), (isReconnectable === true || isReconnectable === 'target') && (jsx(EdgeAnchor, { position: targetPosition, centerX: targetX, centerY: targetY, radius: reconnectRadius, onMouseDown: onReconnectTargetMouseDown, onMouseEnter: onReconnectMouseEnter, onMouseOut: onReconnectMouseOut, type: "target" }))] }));
+ }
+
++// Keep a crossing edge visible while its offscreen endpoint has no DOM handle measurements.
++function withEstimatedHandle(node, type, id) {
++    if (node.internals.handleBounds || node.handles || !node.initialWidth || !node.initialHeight) return node;
++    const { width, height } = getNodeDimensions(node);
++    const position = type === 'source' ? (node.sourcePosition ?? Position.Right) : (node.targetPosition ?? Position.Left);
++    return { ...node, handles: [{ id, type, position, x: 0, y: 0, width, height }] };
++}
+ function EdgeWrapper({ id, edgesFocusable, edgesReconnectable, elementsSelectable, onClick, onDoubleClick, onContextMenu, onMouseEnter, onMouseMove, onMouseLeave, reconnectRadius, onReconnect, onReconnectStart, onReconnectEnd, rfId, edgeTypes, noPanClassName, onError, disableKeyboardA11y, }) {
+     let edge = useStore((s) => s.edgeLookup.get(id));
+     const defaultEdgeOptions = useStore((s) => s.defaultEdgeOptions);
+@@ -2949,8 +2980,8 @@ function EdgeWrapper({ id, edgesFocusable, edgesReconnectable, elementsSelectabl
+         }
+         const edgePosition = getEdgePosition({
+             id,
+-            sourceNode,
+-            targetNode,
++            sourceNode: withEstimatedHandle(sourceNode, 'source', edge.sourceHandle || undefined),
++            targetNode: withEstimatedHandle(targetNode, 'target', edge.targetHandle || undefined),
+             sourceHandle: edge.sourceHandle || null,
+             targetHandle: edge.targetHandle || null,
+             connectionMode: store.connectionMode,
+@@ -3443,7 +3474,7 @@ const createStore = ({ nodes, edges, defaultNodes, defaultEdges, width, height,
+                 zIndexMode,
+             });
+             const nextNodesSelectionActive = nodesSelectionActive && hasSelectedNodes;
+-            if (fitViewQueued && nodesInitialized) {
++            if (fitViewQueued && (nodesInitialized || (get().panZoom && get().fitViewOptions?.includeHiddenNodes))) {
+                 resolveFitView();
+                 set({
+                     nodes,
+diff --git a/dist/esm/index.mjs b/dist/esm/index.mjs
+index 422889f..f93707e 100644
+--- a/dist/esm/index.mjs
++++ b/dist/esm/index.mjs
+@@ -2126,10 +2126,29 @@ function FlowRendererComponent({ children, onPaneClick, onPaneMouseEnter, onPane
+ FlowRendererComponent.displayName = 'FlowRenderer';
+ const FlowRenderer = memo(FlowRendererComponent);
+
++// Keep a small screen-space margin so nodes and edges do not remount at the pane boundary.
++const viewportOverscan = 96;
+ const selector$c = (onlyRenderVisible) => (s) => {
+-    return onlyRenderVisible
+-        ? getNodesInside(s.nodeLookup, { x: 0, y: 0, width: s.width, height: s.height }, s.transform, true).map((node) => node.id)
+-        : Array.from(s.nodeLookup.keys());
++    if (!onlyRenderVisible) return Array.from(s.nodeLookup.keys());
++    // Wait for both the pane size and the saved transform before mounting cards.
++    if (!s.panZoom || !s.width || !s.height) return [];
++    const [tx, ty, zoom] = s.transform;
++    const left = (-viewportOverscan - tx) / zoom;
++    const top = (-viewportOverscan - ty) / zoom;
++    const right = (s.width + viewportOverscan - tx) / zoom;
++    const bottom = (s.height + viewportOverscan - ty) / zoom;
++    const visible = [];
++    for (const node of s.nodeLookup.values()) {
++        if (node.hidden) continue;
++        const { x, y } = node.internals.positionAbsolute;
++        const { width, height } = getNodeDimensions(node);
++        // Nodes with declared or estimated dimensions can be culled before measuring their handles.
++        if (node.dragging || !width || !height ||
++            (x < right && x + width > left && y < bottom && y + height > top)) {
++            visible.push(node.id);
++        }
++    }
++    return visible;
+ };
+ /**
+  * Hook for getting the visible node ids from the store.
+@@ -2423,8 +2442,13 @@ function useVisibleEdgeIds(onlyRenderVisible) {
+             return s.edges.map((edge) => edge.id);
+         }
+         const visibleEdgeIds = [];
+-        if (s.width && s.height) {
++        if (s.panZoom && s.width && s.height) {
++            const [x, y, zoom] = s.transform;
++            const transform = [x + viewportOverscan, y + viewportOverscan, zoom];
++            const width = s.width + viewportOverscan * 2;
++            const height = s.height + viewportOverscan * 2;
+             for (const edge of s.edges) {
++                if (edge.hidden) continue;
+                 const sourceNode = s.nodeLookup.get(edge.source);
+                 const targetNode = s.nodeLookup.get(edge.target);
+                 if (sourceNode &&
+@@ -2432,9 +2456,9 @@ function useVisibleEdgeIds(onlyRenderVisible) {
+                     isEdgeVisible({
+                         sourceNode,
+                         targetNode,
+-                        width: s.width,
+-                        height: s.height,
+-                        transform: s.transform,
++                        width,
++                        height,
++                        transform,
+                     })) {
+                     visibleEdgeIds.push(edge.id);
+                 }
+@@ -2922,6 +2946,13 @@ function EdgeUpdateAnchors({ isReconnectable, reconnectRadius, edge, sourceX, so
+     return (jsxs(Fragment, { children: [(isReconnectable === true || isReconnectable === 'source') && (jsx(EdgeAnchor, { position: sourcePosition, centerX: sourceX, centerY: sourceY, radius: reconnectRadius, onMouseDown: onReconnectSourceMouseDown, onMouseEnter: onReconnectMouseEnter, onMouseOut: onReconnectMouseOut, type: "source" })), (isReconnectable === true || isReconnectable === 'target') && (jsx(EdgeAnchor, { position: targetPosition, centerX: targetX, centerY: targetY, radius: reconnectRadius, onMouseDown: onReconnectTargetMouseDown, onMouseEnter: onReconnectMouseEnter, onMouseOut: onReconnectMouseOut, type: "target" }))] }));
+ }
+
++// Keep a crossing edge visible while its offscreen endpoint has no DOM handle measurements.
++function withEstimatedHandle(node, type, id) {
++    if (node.internals.handleBounds || node.handles || !node.initialWidth || !node.initialHeight) return node;
++    const { width, height } = getNodeDimensions(node);
++    const position = type === 'source' ? (node.sourcePosition ?? Position.Right) : (node.targetPosition ?? Position.Left);
++    return { ...node, handles: [{ id, type, position, x: 0, y: 0, width, height }] };
++}
+ function EdgeWrapper({ id, edgesFocusable, edgesReconnectable, elementsSelectable, onClick, onDoubleClick, onContextMenu, onMouseEnter, onMouseMove, onMouseLeave, reconnectRadius, onReconnect, onReconnectStart, onReconnectEnd, rfId, edgeTypes, noPanClassName, onError, disableKeyboardA11y, }) {
+     let edge = useStore((s) => s.edgeLookup.get(id));
+     const defaultEdgeOptions = useStore((s) => s.defaultEdgeOptions);
+@@ -2949,8 +2980,8 @@ function EdgeWrapper({ id, edgesFocusable, edgesReconnectable, elementsSelectabl
+         }
+         const edgePosition = getEdgePosition({
+             id,
+-            sourceNode,
+-            targetNode,
++            sourceNode: withEstimatedHandle(sourceNode, 'source', edge.sourceHandle || undefined),
++            targetNode: withEstimatedHandle(targetNode, 'target', edge.targetHandle || undefined),
+             sourceHandle: edge.sourceHandle || null,
+             targetHandle: edge.targetHandle || null,
+             connectionMode: store.connectionMode,
+@@ -3443,7 +3474,7 @@ const createStore = ({ nodes, edges, defaultNodes, defaultEdges, width, height,
+                 zIndexMode,
+             });
+             const nextNodesSelectionActive = nodesSelectionActive && hasSelectedNodes;
+-            if (fitViewQueued && nodesInitialized) {
++            if (fitViewQueued && (nodesInitialized || (get().panZoom && get().fitViewOptions?.includeHiddenNodes))) {
+                 resolveFitView();
+                 set({
+                     nodes,

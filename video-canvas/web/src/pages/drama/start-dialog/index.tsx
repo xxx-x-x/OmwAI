@@ -1,0 +1,844 @@
+import { platformEnabled } from "@/utils/auth/platform";
+import { gatewayQuote } from "@/utils/pricing/quote";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FileText, Loader2 } from "lucide-react";
+
+import { DRAMA_ERR, dramaErrorMessage, isDramaError } from "@/api/drama/errors";
+import type {
+  CreateDramaInput,
+  MyPrompt,
+  PromptChoice,
+  PromptStep,
+  SourcePreflight,
+  StartRatio,
+} from "@/api/drama/type";
+import { AgentModelPicker } from "@/components/drama/agent-model-picker";
+import {
+  ChipPopover,
+  GenreList,
+  OptionRow,
+  SecondsList,
+  StyleGrid,
+} from "@/components/drama/pickers";
+import { PromptEditorPane } from "@/components/drama/prompts/prompt-editor";
+import { PromptRows } from "@/components/drama/prompts/prompt-rows";
+import {
+  usePromptLibrary,
+  type PromptLibrary,
+} from "@/components/drama/prompts/use-prompt-library";
+import { ModelMenu, VideoModelMenu } from "@/components/drama/video-model-menu";
+import { ParamRow } from "@/components/canvas/video-param-panel";
+import { DialogSession } from "@/components/dialog-session";
+import { RatioIcon } from "@/components/ratio-icon";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { useDramaStyles } from "@/hooks/use-drama-styles";
+import { useRemoteModels } from "@/hooks/use-models";
+import { useRetained } from "@/hooks/use-retained";
+import { cn } from "@/lib/utils";
+import type { ModelInfo } from "@/api/model/type";
+import {
+  CUSTOM_STYLE_KEY,
+  DEFAULT_EPISODE_SECONDS,
+  DEFAULT_STYLE_KEY,
+  MAX_EPISODE_SECONDS,
+  MIN_EPISODE_SECONDS,
+} from "@/utils/drama/options";
+import {
+  DEFAULT_START_RATIO,
+  START_RATIOS,
+  assetParamFields,
+  buildCreateInput,
+  builtinPrompts,
+  charsLabel,
+  durationLabel,
+  emptyImageModels,
+  emptyImageParams,
+  episodesLabel,
+  loadStartPrefs,
+  normalizeRangeEnd,
+  reconcilePrompts,
+  saveStartPrefs,
+  secondsLock,
+  settleAssetParams,
+  startBlockReason,
+  unitWord,
+  type AssetParamPicks,
+  type AssetSlot,
+  type StartForm,
+  type StartKind,
+} from "@/utils/drama/start-settings";
+import { pickVideoModel } from "@/utils/drama/video-models";
+import { isCurrentPreset, PROMPT_STEPS } from "@/utils/drama/prompts";
+
+import { useSourceEstimate } from "./use-source-estimate";
+
+/** 预检结果里识别出的类型；认不出为 null（用户必须手选） */
+const guessedKind = (pre: SourcePreflight): StartKind | null =>
+  pre.kindGuess === "unknown" ? null : pre.kindGuess;
+
+/** 弹窗初始内容：上次记住的选择 + 预检识别的类型；范围默认全部 */
+function initialForm(pre: SourcePreflight): StartForm {
+  const prefs = loadStartPrefs();
+  return {
+    kind: guessedKind(pre),
+    rangeEnd: 0,
+    ratio: prefs?.ratio ?? DEFAULT_START_RATIO,
+    genre: prefs?.genre ?? "",
+    styleKey: prefs?.styleKey ?? "",
+    styleCustom: prefs?.styleCustom ?? "",
+    seconds: prefs?.seconds ?? DEFAULT_EPISODE_SECONDS,
+    textModel: prefs?.textModel ?? "",
+    videoModel: prefs?.videoModel ?? "",
+    imageModels: prefs?.imageModels ?? emptyImageModels(),
+    imageParams: prefs?.imageParams ?? emptyImageParams(),
+    prompts: prefs?.prompts ?? builtinPrompts(),
+  };
+}
+
+/** 资产图片的三行：键对应请求里的 image_models / image_params，前缀是模型胶囊上的字样 */
+const IMAGE_MODEL_SLOTS = [
+  { key: "character", prefix: "人物" },
+  { key: "scene", prefix: "场景" },
+  { key: "prop", prefix: "物品" },
+] as const;
+
+/** 选的模型已被下线（清单加载完且里面没有）时回落为空串；只在读取时推导，不回写 */
+const liveModelKey = (key: string, remote: { status: string; models: ModelInfo[] }): string =>
+  key && remote.status === "ready" && !remote.models.some((m) => m.key === key) ? "" : key;
+
+/**
+ * 一类资产的比例、分辨率：胶囊上显示落好的取值，点开是和画布节点一样的参数面板。
+ * 模型两个参数都没有时不显示。
+ */
+function AssetParamChip({
+  model,
+  settled,
+  onPick,
+}: {
+  model: ModelInfo | undefined;
+  /** settleAssetParams 落好的取值 */
+  settled: Record<string, string>;
+  onPick: (change: Partial<AssetParamPicks>) => void;
+}) {
+  const { ratio, resolution } = assetParamFields(model?.capabilities);
+  if (!ratio && !resolution) return null;
+  const ratioValue = ratio && settled[ratio.name];
+  const label = [ratioValue, resolution && settled[resolution.name]].filter(Boolean).join(" · ");
+  return (
+    <ChipPopover
+      variant="field"
+      ariaLabel="图片参数"
+      icon={ratioValue ? <RatioIcon ratio={ratioValue} /> : undefined}
+      label={label}
+      width="w-80"
+      contentClassName="gap-2.5 p-3"
+    >
+      {() =>
+        [ratio, resolution].map(
+          (field) =>
+            field && (
+              <ParamRow
+                key={field.name}
+                field={field}
+                params={settled}
+                onChange={(name, value) =>
+                  onPick(
+                    name === ratio?.name ? { ratio: String(value) } : { resolution: String(value) },
+                  )
+                }
+              />
+            ),
+        )
+      }
+    </ChipPopover>
+  );
+}
+
+/** 两行之间的分隔线 */
+const Divider = () => <div className="bg-chrome-border h-px" />;
+
+/** 一个带标签的设置项 */
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-2 px-3">
+      <div className="text-muted-foreground text-[13px]">{label}</div>
+      {children}
+    </div>
+  );
+}
+
+/** 画幅按钮：带比例示意框 */
+function RatioButton({
+  ratio,
+  active,
+  onPick,
+}: {
+  ratio: (typeof START_RATIOS)[number];
+  active: boolean;
+  onPick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onPick}
+      className={cn(
+        "focus-visible:ring-ring/50 flex h-16 w-28 flex-col items-center justify-center gap-1.5 rounded-2xl text-[13px] tabular-nums outline-none focus-visible:ring-2",
+        active
+          ? "bg-chrome-hover ring-foreground/60 font-medium ring-1.5"
+          : "bg-chrome-hover/50 ring-chrome-border hover:bg-chrome-hover ring-1",
+      )}
+    >
+      <i
+        aria-hidden
+        className="rounded-[3px] border-[1.5px] border-current"
+        style={{ width: ratio.w, height: ratio.h }}
+      />
+      {ratio.key}
+    </button>
+  );
+}
+
+/** 规划范围下拉：全部 / 几个常用值 / 自己输入第 N 个 */
+function RangeList({
+  total,
+  word,
+  rangeEnd,
+  onPick,
+  close,
+}: {
+  total: number;
+  word: string;
+  rangeEnd: number;
+  onPick: (rangeEnd: number) => void;
+  close: () => void;
+}) {
+  const [draft, setDraft] = useState(String(rangeEnd || Math.min(total, 120)));
+  const commit = () => {
+    onPick(normalizeRangeEnd(Number(draft), total));
+    close();
+  };
+  return (
+    <>
+      <OptionRow
+        active={rangeEnd === 0}
+        onClick={() => {
+          onPick(0);
+          close();
+        }}
+      >
+        全部（{total.toLocaleString("en-US")} {word}）
+      </OptionRow>
+      {[20, 60, 120, 300]
+        .filter((n) => n < total)
+        .map((n) => (
+          <OptionRow
+            key={n}
+            active={rangeEnd === n}
+            onClick={() => {
+              onPick(n);
+              close();
+            }}
+          >
+            规划到第 {n} {word}
+          </OptionRow>
+        ))}
+      <div className="flex items-center gap-1.5 px-2 py-1 text-[13px]">
+        第
+        <Input
+          type="number"
+          min={1}
+          max={total}
+          value={draft}
+          aria-label={`规划到第几${word}`}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && commit()}
+          onBlur={commit}
+          className="h-8 w-24 tabular-nums"
+        />
+        {word}
+      </div>
+    </>
+  );
+}
+
+/**
+ * 开拍设置（弹窗主体，单页，自上而下：来源 → 规划范围 → 画幅 → 题材 / 画风 / 单集时长 → 文本模型 → 提示词 → 取消 / 开始）。
+ * 提示词行的「新建 / 编辑」会让整页向左滑到编辑器，← 返回原位。
+ * 剧本型输入：剧本改编置灰；有「第N集」时单集时长锁成「按原分集 · N 集」；规划范围不可选（一次切完）。
+ * 识别不出原文类型时胶囊显示「请选择」并描边警示，「开始」禁用直到选好。
+ */
+export function StartBody({
+  pre,
+  library,
+  onCancel,
+  onSubmit,
+}: {
+  /** 预检结果 */
+  pre: SourcePreflight;
+  /** 提示词库（内置正文、我的提示词、技能） */
+  library: PromptLibrary;
+  /** 取消：保留卡片里的文件 / 文本 */
+  onCancel: () => void;
+  /** 点「开始」：调用方用请求体建剧；失败时抛出，错误在弹窗里就地显示 */
+  onSubmit: (input: CreateDramaInput) => Promise<void>;
+}) {
+  const { genres, styles } = useDramaStyles();
+  const [form, setForm] = useState<StartForm>(() => initialForm(pre));
+  const [secondsDraft, setSecondsDraft] = useState(() => form.seconds);
+  const [editor, setEditor] = useState<{ step: PromptStep; item: MyPrompt | null } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [openedPresets, setOpenedPresets] = useState<PromptLibrary["presets"] | null>(null);
+  if (!openedPresets && library.ready && library.presetStatus === "ready") {
+    setOpenedPresets(library.presets);
+  }
+  const patch = useCallback((change: Partial<StartForm>) => {
+    setForm((prev) => ({ ...prev, ...change }));
+  }, []);
+
+  /** 提示词选择：库加载完后，被删的我的提示词 / 停用的技能回落为内置（读取时推导，不回写） */
+  const prompts = useMemo(
+    () =>
+      openedPresets
+        ? reconcilePrompts(form.prompts, library.mine, library.skills, openedPresets)
+        : form.prompts,
+    [form.prompts, library.mine, library.skills, openedPresets],
+  );
+
+  const word = unitWord(pre.unitKind);
+  const script = form.kind === "script";
+  const lock = secondsLock(form.kind, pre);
+  /** 画风：用户没选时取默认（清单里有就用默认 key，没有取第一个） */
+  const styleKey =
+    (styles.some((item) => item.key === form.styleKey) || form.styleKey === CUSTOM_STYLE_KEY
+      ? form.styleKey
+      : "") ||
+    (styles.find((item) => item.key === DEFAULT_STYLE_KEY) ?? styles[0])?.key ||
+    "";
+  const styleName =
+    styleKey === CUSTOM_STYLE_KEY
+      ? "自定义画风"
+      : (styles.find((item) => item.key === styleKey)?.name ?? "画风");
+  const genreName = genres.find((item) => item.key === form.genre)?.name ?? form.genre;
+
+  const videoRemote = useRemoteModels("video");
+  const imageRemote = useRemoteModels("image");
+  const videoModel = liveModelKey(form.videoModel, videoRemote);
+  const imageModels = {
+    character: liveModelKey(form.imageModels.character, imageRemote),
+    scene: liveModelKey(form.imageModels.scene, imageRemote),
+    prop: liveModelKey(form.imageModels.prop, imageRemote),
+  };
+  /** 跟随默认的类型按默认图片模型（清单第一个）落参数，和画布节点没选模型时一致 */
+  const imageModelInfo = (slot: AssetSlot) =>
+    imageRemote.models.find((m) => m.key === imageModels[slot]) ?? imageRemote.models[0];
+  const imageParams = {} as Record<AssetSlot, Record<string, string>>;
+  for (const { key } of IMAGE_MODEL_SLOTS) {
+    imageParams[key] = settleAssetParams(
+      imageModelInfo(key)?.capabilities,
+      key,
+      form.imageParams[key],
+    );
+  }
+  const modelsLoading = (remote: { status: string }) =>
+    remote.status === "idle" || remote.status === "loading";
+
+  const estimate = useSourceEstimate(
+    pre.sourceToken,
+    form.kind
+      ? {
+          sourceKind: form.kind,
+          rangeEnd: script ? 0 : form.rangeEnd,
+          episodeSeconds: form.seconds,
+          textModel: form.textModel,
+          ...(!script && prompts.plan.source !== "builtin" ? { planPrompt: prompts.plan } : {}),
+        }
+      : null,
+    {
+      input: {
+        sourceKind: guessedKind(pre) ?? "novel",
+        rangeEnd: 0,
+        episodeSeconds: DEFAULT_EPISODE_SECONDS,
+        textModel: "",
+      },
+      estimate: pre.estimate,
+    },
+  );
+  const est = estimate.estimate ?? pre.estimate;
+  const plan = prompts.plan;
+  const estimateConflict = estimate.status === "error" && estimate.code === DRAMA_ERR.presetChanged;
+  const rejectedPlan = useRef("");
+  const { refreshPresets } = library;
+  useEffect(() => {
+    if (!estimateConflict || plan.source !== "preset") return;
+    const key = `${plan.id}:${plan.revision}`;
+    if (rejectedPlan.current === key) return;
+    rejectedPlan.current = key;
+    refreshPresets();
+  }, [estimateConflict, plan, refreshPresets]);
+  /** 所选模型装不下原文里最长的一章：后端估价按实际原文判断（67022），原因写在模型下面 */
+  const modelBlocked = estimate.status === "error" && estimate.code === DRAMA_ERR.contextTooSmall;
+  const stale = PROMPT_STEPS.find(({ key }) => {
+    if (script && (key === "plan" || key === "scripts")) return false;
+    const choice = prompts[key];
+    return choice.source === "preset" && !isCurrentPreset(choice, library.presets[key]);
+  });
+  const promptBlock = stale || estimateConflict;
+  const block =
+    library.presetStatus === "error"
+      ? "内置提示词加载失败"
+      : library.presetStatus !== "ready" || !library.ready
+        ? "请等待提示词目录加载完成"
+        : stale
+          ? `${stale.name}的内置提示词已变更，请重新选择`
+          : estimateConflict
+            ? "分集规划的内置提示词已变更，请重新选择"
+            : startBlockReason({ kind: form.kind, styleKey, modelBlocked });
+  const alert = library.presetStatus === "error" ? block : (error ?? (promptBlock ? block : null));
+
+  const submit = async () => {
+    if (block || submitting) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const next = { ...form, styleKey, prompts, videoModel, imageModels };
+      await onSubmit(buildCreateInput(pre, next, imageParams));
+      saveStartPrefs(next);
+    } catch (e) {
+      if (isDramaError(e, DRAMA_ERR.presetChanged)) {
+        refreshPresets();
+      }
+      setError(dramaErrorMessage(e, "创建失败，请稍后重试"));
+      setSubmitting(false);
+    }
+  };
+
+  const basis = [
+    pre.kindSignals && `依据：${pre.kindSignals}`,
+    form.kind === "novel" && "先改编成剧本",
+    script && (pre.unitKind === "episode" ? "按原分集直接导入" : "未找到分集标记，将按场次切集"),
+  ].filter(Boolean);
+
+  return (
+    <div className="overflow-hidden rounded-[inherit]">
+      {/* 两页并排侧滑；顶端对齐，且编辑器打开时收起开拍设置那页，弹窗高度跟着当前页走，不被长的那页撑高 */}
+      <div
+        className="flex w-[200%] items-start transition-transform duration-300 ease-out motion-reduce:transition-none"
+        style={{ transform: `translateX(${editor ? "-50%" : "0"})` }}
+      >
+        <div
+          aria-hidden={editor ? true : undefined}
+          inert={editor ? true : undefined}
+          className={cn(
+            "grid w-1/2 shrink-0 content-start gap-4 overflow-y-auto px-5",
+            editor ? "max-h-0 py-0" : "max-h-[86vh] py-5",
+          )}
+        >
+          <h2 className="px-3 text-base font-semibold">开拍设置</h2>
+
+          <div className="bg-chrome-hover/50 ring-chrome-border flex items-center gap-3 rounded-2xl p-3 ring-1">
+            <span className="bg-chrome-hover grid size-10 shrink-0 place-items-center rounded-xl">
+              <FileText className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium">{pre.filename}</div>
+              <div className="text-muted-foreground text-[12.5px] tabular-nums">
+                {charsLabel(pre.chars)} · {pre.unitsTotal.toLocaleString("en-US")} {word}
+              </div>
+            </div>
+            <ChipPopover
+              variant="field"
+              tone={form.kind ? undefined : "warn"}
+              label={form.kind ? (form.kind === "script" ? "剧本" : "小说") : "请选择"}
+              width="w-56"
+            >
+              {(close) => (
+                <>
+                  {(
+                    [
+                      ["novel", "小说", "先改编成剧本"],
+                      ["script", "剧本", "直接导入，不改编"],
+                    ] as const
+                  ).map(([key, name, note]) => (
+                    <OptionRow
+                      key={key}
+                      active={form.kind === key}
+                      onClick={() => {
+                        patch({ kind: key });
+                        close();
+                      }}
+                    >
+                      <span className="min-w-0">
+                        <span className="block">{name}</span>
+                        <span className="text-muted-foreground block text-xs">{note}</span>
+                      </span>
+                    </OptionRow>
+                  ))}
+                </>
+              )}
+            </ChipPopover>
+          </div>
+          {(basis.length > 0 || pre.issues.length > 0) && (
+            <div className="text-muted-foreground -mt-2 px-4 text-[12.5px] leading-5">
+              {basis.join(" · ")}
+              {pre.issues.length > 0 && (
+                <>
+                  {basis.length > 0 && " · "}
+                  <details className="inline">
+                    <summary className="inline cursor-pointer underline decoration-dotted">
+                      已处理 {pre.issues.length} 处
+                    </summary>
+                    <ul className="grid gap-0.5 pt-1">
+                      {pre.issues.map((issue) => (
+                        <li key={`${issue.kind}-${issue.message}`}>{issue.message}</li>
+                      ))}
+                    </ul>
+                  </details>
+                </>
+              )}
+            </div>
+          )}
+
+          <Divider />
+
+          <Field label="规划范围">
+            {script ? (
+              <span className="text-muted-foreground text-[13.5px] tabular-nums">
+                剧本一次切完 · {episodesLabel(est)} 集
+              </span>
+            ) : (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <ChipPopover
+                  variant="field"
+                  label={
+                    form.rangeEnd === 0
+                      ? "全部"
+                      : `规划到第 ${form.rangeEnd.toLocaleString("en-US")} ${word}`
+                  }
+                  width="w-64"
+                >
+                  {(close) => (
+                    <RangeList
+                      total={pre.unitsTotal}
+                      word={word}
+                      rangeEnd={form.rangeEnd}
+                      onPick={(rangeEnd) => patch({ rangeEnd })}
+                      close={close}
+                    />
+                  )}
+                </ChipPopover>
+                <EstimateLine state={estimate} />
+              </div>
+            )}
+            {script && estimate.status === "error" && <EstimateLine state={estimate} />}
+          </Field>
+
+          <Field label="画幅">
+            <div className="flex gap-2">
+              {START_RATIOS.map((ratio) => (
+                <RatioButton
+                  key={ratio.key}
+                  ratio={ratio}
+                  active={form.ratio === ratio.key}
+                  onPick={() => patch({ ratio: ratio.key as StartRatio })}
+                />
+              ))}
+            </div>
+          </Field>
+
+          <Field label="风格">
+            <div className="flex flex-wrap gap-2">
+              <ChipPopover
+                variant="field"
+                label={genreName || "题材"}
+                set={!!form.genre}
+                width="w-80"
+              >
+                {(close) => (
+                  <GenreList
+                    genres={genres}
+                    value={form.genre}
+                    onPick={(key) => {
+                      patch({ genre: key });
+                      close();
+                    }}
+                  />
+                )}
+              </ChipPopover>
+              <ChipPopover
+                variant="field"
+                label={styleName}
+                width="w-[46rem] max-w-[92vw] max-h-[min(70vh,560px)] overflow-y-auto"
+              >
+                {() => (
+                  <StyleGrid
+                    styles={styles}
+                    value={styleKey}
+                    custom={form.styleCustom}
+                    onPick={(key) => patch({ styleKey: key })}
+                    onCustomChange={(text) => patch({ styleCustom: text })}
+                  />
+                )}
+              </ChipPopover>
+              <ChipPopover
+                variant="field"
+                disabled={lock.locked}
+                title={lock.locked ? "剧本按原分集" : undefined}
+                label={lock.label ?? `${form.seconds}s/集${script ? "（参考）" : ""}`}
+                width="w-[220px]"
+                onOpen={() => setSecondsDraft(form.seconds)}
+                onClose={() => {
+                  if (
+                    Number.isInteger(secondsDraft) &&
+                    secondsDraft >= MIN_EPISODE_SECONDS &&
+                    secondsDraft <= MAX_EPISODE_SECONDS
+                  ) {
+                    patch({ seconds: secondsDraft });
+                  }
+                }}
+              >
+                {() => <SecondsList seconds={secondsDraft} onSeconds={setSecondsDraft} />}
+              </ChipPopover>
+            </div>
+          </Field>
+
+          <Field label="文本模型">
+            <div className="grid gap-1.5">
+              <div>
+                <AgentModelPicker
+                  variant="field"
+                  value={form.textModel}
+                  onChange={(textModel) => patch({ textModel })}
+                />
+              </div>
+              {modelBlocked && (
+                <p role="alert" className="text-destructive text-[13px]">
+                  {estimate.message}
+                </p>
+              )}
+            </div>
+          </Field>
+
+          <Field label="视频模型">
+            <div>
+              <VideoModelMenu
+                variant="field"
+                models={videoRemote.models}
+                loading={modelsLoading(videoRemote)}
+                model={videoRemote.models.find((m) => m.key === videoModel)}
+                fallback={pickVideoModel(videoRemote.models, "")}
+                onPick={(key) => patch({ videoModel: key })}
+                defaultLabel="跟随默认"
+              />
+            </div>
+          </Field>
+
+          <Field label="资产图片">
+            <div className="grid gap-2">
+              {IMAGE_MODEL_SLOTS.map(({ key, prefix }) => (
+                <div key={key} className="flex flex-wrap gap-2">
+                  <ModelMenu
+                    variant="field"
+                    prefix={prefix}
+                    kindName="图片"
+                    models={imageRemote.models}
+                    loading={modelsLoading(imageRemote)}
+                    model={imageRemote.models.find((m) => m.key === imageModels[key])}
+                    fallback={imageModelInfo(key)}
+                    onPick={(picked) => patch({ imageModels: { ...imageModels, [key]: picked } })}
+                    defaultLabel="跟随默认"
+                  />
+                  <AssetParamChip
+                    model={imageModelInfo(key)}
+                    settled={imageParams[key]}
+                    onPick={(change) =>
+                      patch({
+                        imageParams: {
+                          ...form.imageParams,
+                          [key]: { ...form.imageParams[key], ...change },
+                        },
+                      })
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          </Field>
+
+          <Divider />
+
+          <div className="grid gap-1">
+            <div className="text-muted-foreground px-3 text-[13px]">提示词</div>
+            <PromptRows
+              kind={form.kind}
+              value={prompts}
+              library={library}
+              onChange={(step: PromptStep, choice: PromptChoice) => {
+                setError(null);
+                setForm((previous) => ({
+                  ...previous,
+                  prompts: { ...previous.prompts, [step]: choice },
+                }));
+              }}
+              onEdit={(step, item) => setEditor({ step, item })}
+            />
+          </div>
+
+          {alert && (
+            <div className="bg-destructive/10 text-destructive flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13px]">
+              <span role="alert">{alert}</span>
+              {library.presetStatus === "error" && (
+                <Button variant="ghost" size="sm" onClick={refreshPresets}>
+                  重试加载
+                </Button>
+              )}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 px-1">
+            <Button variant="ghost" className="rounded-full" onClick={onCancel}>
+              取消
+            </Button>
+            <Button
+              className="rounded-full px-6"
+              disabled={!!block || submitting}
+              title={block ?? undefined}
+              onClick={() => void submit()}
+            >
+              {submitting && <Loader2 className="animate-spin" />}
+              开始
+            </Button>
+          </div>
+        </div>
+
+        <div
+          aria-hidden={editor ? undefined : true}
+          inert={editor ? undefined : true}
+          className="max-h-[86vh] w-1/2 shrink-0 overflow-y-auto p-5"
+        >
+          {editor && (
+            <PromptEditorPane
+              key={`${editor.step}:${editor.item?.id ?? "new"}`}
+              step={editor.step}
+              item={editor.item}
+              library={library}
+              onClose={(saved) => {
+                if (saved) {
+                  patch({
+                    prompts: { ...prompts, [saved.step]: { source: "mine", id: saved.id } },
+                  });
+                }
+                setEditor(null);
+              }}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 预估一行：预计约 900–1,400 集 · 研读与规划约 3,200 积分 · 约 40 分钟 */
+function EstimateLine({ state }: { state: ReturnType<typeof useSourceEstimate> }) {
+  const est = state.estimate;
+  /** 模型装不下原文的原因已写在文本模型下面，这里不重复 */
+  if (
+    state.status === "error" &&
+    (state.code === DRAMA_ERR.contextTooSmall || state.code === DRAMA_ERR.presetChanged)
+  ) {
+    return null;
+  }
+  if (state.status === "error") {
+    return (
+      <span role="alert" className="text-destructive text-[12.5px]">
+        {state.message}
+      </span>
+    );
+  }
+  if (!est) return null;
+  return (
+    <div
+      className={cn(
+        "text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] leading-5 tabular-nums transition-opacity",
+        state.status === "loading" && "opacity-50",
+      )}
+    >
+      <span className="whitespace-nowrap">预计约 {episodesLabel(est)} 集</span>
+      <span aria-hidden="true" className="text-muted-foreground/50">
+        ·
+      </span>
+      <span className="whitespace-nowrap">
+        {platformEnabled ? (
+          gatewayQuote(est.credits)
+        ) : (
+          <>
+            研读与规划约 <span className="text-credit">{est.credits.toLocaleString("en-US")}</span>{" "}
+            积分
+          </>
+        )}
+      </span>
+      <span aria-hidden="true" className="text-muted-foreground/50">
+        ·
+      </span>
+      <span className="whitespace-nowrap">约 {durationLabel(est.minutes)}</span>
+    </div>
+  );
+}
+
+/** 弹窗打开后才加载提示词库（内置正文、我的提示词、技能），关闭即释放 */
+function StartDialogBody({
+  pre,
+  onCancel,
+  onSubmit,
+}: {
+  pre: SourcePreflight;
+  onCancel: () => void;
+  onSubmit: (input: CreateDramaInput) => Promise<void>;
+}) {
+  const library = usePromptLibrary();
+  return <StartBody pre={pre} library={library} onCancel={onCancel} onSubmit={onSubmit} />;
+}
+
+/**
+ * 开拍设置弹窗：预检成功后由上传卡片打开。宽 640、最高 86vh 内部滚动，清透风格；
+ * 取消 / 关闭保留卡片里的文件和文本。
+ */
+export function StartDialog({
+  open,
+  onOpenChange,
+  pre,
+  onSubmit,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** 预检结果；弹窗关闭时可以为 null */
+  pre: SourcePreflight | null;
+  /** 点「开始」建剧 */
+  onSubmit: (input: CreateDramaInput) => Promise<void>;
+}) {
+  // 草稿过期时外面会同时关弹窗、清掉 pre：留住上一份，退出动画期间内容不消失
+  const shown = useRetained(pre);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        aria-label="开拍设置"
+        className="bg-chrome ring-chrome-border w-160 max-w-[calc(100%-2rem)] gap-0 rounded-3xl p-0 shadow-lg ring-1 backdrop-blur-xl backdrop-saturate-150 sm:max-w-160"
+      >
+        <DialogSession open={open}>
+          {shown && (
+            <StartDialogBody
+              key={shown.sourceToken}
+              pre={shown}
+              onCancel={() => onOpenChange(false)}
+              onSubmit={onSubmit}
+            />
+          )}
+        </DialogSession>
+      </DialogContent>
+    </Dialog>
+  );
+}

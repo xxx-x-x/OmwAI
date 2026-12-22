@@ -1,0 +1,319 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Clapperboard } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+
+import { getAuthConfig, login, verifyLogin, type AuthConfig } from "@/api/auth";
+import { Logo } from "@/components/brand/logo";
+import { LanguageSwitcher } from "@/components/language-menu";
+import { ShowcaseCaption } from "@/components/showcase/showcase-caption";
+import { ShowcaseLayers } from "@/components/showcase/showcase-layers";
+import { ShowcaseProgress } from "@/components/showcase/showcase-progress";
+import { usePageTitle } from "@/hooks/use-page-title";
+import { useShowcase } from "@/hooks/use-showcase";
+import { useShowcasePlayer } from "@/hooks/use-showcase-player";
+import type { ShowcaseItemDto } from "@/api/showcase/type";
+import { DURATION, EASE_OUT, TAP } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+import { gatewayUrl, loginDestination } from "@/utils/auth/gateway";
+import { mapAuthError } from "@/utils/auth/register-rules";
+import { saveCarry } from "@/utils/home/carry";
+import { ApiError } from "@/utils/requests/request";
+import { formatPageTitle } from "@/utils/page-title";
+import { getToken, setToken } from "@/utils/storage/token";
+
+import { AuthPanel, type AuthMode } from "./auth-panel";
+import { IdeaDock } from "./idea-dock";
+import { LoginStage } from "./login-stage";
+import { useTurnstile } from "./use-turnstile";
+import { WordSwapTitle } from "./word-swap-title";
+
+/** 还没取到作品时给播放器的空列表：用常量是为了引用稳定，别让播放器每次渲染都重算 */
+const NO_ITEMS: ShowcaseItemDto[] = [];
+
+/** 登录成功后「欢迎」过渡停留多久再进首页 */
+const ENTER_MS = 700;
+
+/**
+ * 登录页（设计稿 docs/品牌包装/登录与首页改版原型）：整屏是一块深色舞台，
+ * 顶栏是连镜 Logo 和 Slogan，中间是「从一句话，到一部片。」（末尾的词轮换）和一颗写想法的胶囊；
+ * 点「开始创作」胶囊原地展开成登录 / 注册卡片，写下的想法登录后带到创作页。成功后黑场里亮出 Logo 和欢迎语，再进首页。
+ * 保留 ?next= 跳转和 ?tab=register；带着 next 或 tab 来的（被拦截到登录页、点了注册链接）直接展开卡片。
+ * 进页面先取 /auth/config：注册关闭时不显示注册入口；无需验证码时隐藏验证码。
+ */
+export default function Login() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { t } = useTranslation(["auth", "common"]);
+  usePageTitle(formatPageTitle(t("pageTitle")));
+  const params = new URLSearchParams(location.search);
+  const destination = loginDestination(params.get("next"));
+  const wantsRegister = params.get("tab") === "register";
+  const [config, setConfig] = useState<AuthConfig | null>(null);
+  const [cardOpen, setCardOpen] = useState(!!gatewayUrl || wantsRegister || params.has("next"));
+  const [mode, setMode] = useState<AuthMode>(wantsRegister ? "register" : "login");
+  const [challenge, setChallenge] = useState("");
+  const { container, verify } = useTurnstile(config?.turnstile_site_key);
+  const [configPending, setConfigPending] = useState(true);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [loginError, setLoginError] = useState(
+    gatewayUrl && params.has("gatewayError") ? t("gateway.failed") : "",
+  );
+  /** 胶囊里写的想法（或「做同款」填进来的提示词）：登录或注册成功后记进 sessionStorage，创作页读走 */
+  const [idea, setIdea] = useState("");
+  /** 登录成功后的欢迎语；有值时盖上进入过渡，随后跳转 */
+  const [welcome, setWelcome] = useState("");
+  const reducedMotion = useReducedMotion();
+  const showcase = useShowcase();
+  const player = useShowcasePlayer(
+    showcase?.items ?? NO_ITEMS,
+    showcase?.settings.clipSeconds ?? 7,
+    showcase?.settings.posterOnSaveData ?? true,
+  );
+  const enterTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(enterTimer.current), []);
+
+  useEffect(() => {
+    let alive = true;
+    getAuthConfig()
+      .then((value) => alive && setConfig(value))
+      // 取不到配置时只保留登录；失败的全局 toast 已弹
+      .catch(() => undefined)
+      .finally(() => alive && setConfigPending(false));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const closeCard = useCallback(() => setCardOpen(false), [setCardOpen]);
+
+  if (getToken() && !welcome) return <Navigate to={destination} replace />;
+
+  const registerOpen = config?.register_enabled === true;
+  const registerClosedHint = wantsRegister && config !== null && !registerOpen;
+  const activeMode: AuthMode =
+    mode === "forgot" && !config?.gateway
+      ? "forgot"
+      : mode === "register" && registerOpen
+        ? "register"
+        : "login";
+
+  /** 展开卡片：开始创作优先引到注册（注册开着时），顶栏「登录」永远是登录 */
+  const openCard = (target: AuthMode) => {
+    if (loading && cardOpen) return;
+    setChallenge("");
+    setMode(target);
+    setLoginError("");
+    setCardOpen(true);
+  };
+
+  /** 登录 / 注册成功：带上想法，盖上欢迎过渡，稍后进首页（减少动态效果时立刻进） */
+  const enter = (name: string) => {
+    saveCarry(idea.trim());
+    setWelcome(name ? t("welcome.named", { name }) : t("welcome.default"));
+    enterTimer.current = window.setTimeout(
+      () => navigate(destination, { replace: true }),
+      reducedMotion ? 0 : ENTER_MS,
+    );
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (loading || configPending || (config?.gateway && config.password_login_enabled === false))
+      return;
+    const code = challenge
+      ? (event.currentTarget.elements.namedItem("code") as HTMLInputElement).value.trim()
+      : "";
+    setLoading(true);
+    setLoginError("");
+
+    try {
+      const result = challenge
+        ? await verifyLogin({ challenge_id: challenge, method: "2fa", code })
+        : await login({ username: username.trim(), password, ...(await verify()) });
+      if ("challenge_id" in result) {
+        setPassword("");
+        if (result.challenge_id && result.methods.includes("2fa"))
+          setChallenge(result.challenge_id);
+        else setLoginError(t("gateway.failed"));
+        return;
+      }
+      setToken(result.token, result.expire_at, result.role);
+      enter(username.trim());
+    } catch (error) {
+      if (!(error instanceof ApiError)) setLoginError(t("gateway.turnstileFailed"));
+      const hint = error instanceof ApiError ? mapAuthError(error.code) : null;
+      if (hint?.field === "form") setLoginError(hint.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRegistered = (firstUser: boolean) => {
+    if (firstUser) toast.success(t("welcome.firstAdmin"));
+    enter("");
+  };
+
+  /** 点字幕里的「做同款」：把这条提示词填进胶囊并展开卡片，注册开着引到注册 */
+  const handleSame = (prompt: string) => {
+    setIdea(prompt);
+    openCard(registerOpen ? "register" : "login");
+  };
+
+  return (
+    <main className="bg-stage text-on-stage relative h-svh min-h-[620px] overflow-hidden">
+      <LoginStage>{player.count > 0 && <ShowcaseLayers player={player} />}</LoginStage>
+
+      <header className="absolute inset-x-0 top-0 z-10 flex h-16 items-center justify-between px-4 md:h-18 md:px-8">
+        <div className="flex items-center gap-2.5 text-lg font-semibold tracking-wide">
+          <Logo size={32} bright />
+          {t("common:brand.name")}
+          <span className="border-stage-glass-border text-on-stage-muted ml-1 border-l pl-3 text-[13px] font-normal tracking-normal max-md:hidden">
+            {t("common:brand.slogan")}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <LanguageSwitcher className="hover:bg-stage-glass text-on-stage h-9 rounded-full px-3" />
+          <motion.button
+            type="button"
+            whileTap={TAP}
+            onClick={() => openCard("login")}
+            className="hover:bg-stage-glass focus-visible:ring-on-stage/60 h-9 rounded-full px-3.5 outline-none focus-visible:ring-2"
+          >
+            {t("header.login")}
+          </motion.button>
+          {registerOpen && (
+            <motion.button
+              type="button"
+              whileTap={TAP}
+              onClick={() => openCard("register")}
+              className="bg-stage-glass border-stage-glass-border hover:bg-stage-glass/80 focus-visible:ring-on-stage/60 h-9 rounded-full border px-4 font-medium backdrop-blur-xl outline-none focus-visible:ring-2 max-md:hidden"
+            >
+              {t("header.register")}
+            </motion.button>
+          )}
+        </div>
+      </header>
+
+      {/* 卡片展开时标题上移、缩小，副标题和角标淡出，把位置让给卡片 */}
+      <div className="absolute inset-0 z-[5] flex flex-col items-center justify-center px-4 pb-[10svh]">
+        <span
+          className={cn(
+            "bg-stage-glass border-stage-glass-border text-on-stage-muted inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs tracking-[0.12em] backdrop-blur-md transition-opacity duration-200",
+            cardOpen && "pointer-events-none opacity-0",
+          )}
+        >
+          <Clapperboard className="size-3.5" />
+          {t("hero.tagline")}
+        </span>
+        <WordSwapTitle
+          className={cn(
+            "mt-5 text-center text-[clamp(40px,5.8vw,78px)] leading-[1.06] font-semibold tracking-[-0.035em] [text-shadow:0_2px_30px_oklch(0_0_0/0.35)]",
+            "transition-transform duration-[440ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+            cardOpen && "-translate-y-3 scale-[0.86]",
+          )}
+        />
+        <p
+          className={cn(
+            "text-on-stage-muted mx-auto mt-4 max-w-[560px] text-center text-[15px] leading-relaxed transition-opacity duration-200 md:text-[16.5px]",
+            cardOpen && "pointer-events-none opacity-0",
+          )}
+        >
+          {t("hero.description")}
+        </p>
+        <div className="mt-9">
+          <IdeaDock
+            open={cardOpen}
+            idea={idea}
+            title={
+              activeMode === "login"
+                ? t("card.login")
+                : activeMode === "forgot"
+                  ? t("card.forgot")
+                  : t("card.register")
+            }
+            onIdeaChange={setIdea}
+            onStart={() => openCard(registerOpen ? "register" : "login")}
+            onClose={closeCard}
+          >
+            <AuthPanel
+              mode={activeMode}
+              config={config}
+              registerOpen={registerOpen}
+              registerClosedHint={registerClosedHint}
+              username={username}
+              password={password}
+              loading={loading || configPending}
+              challenge={!!challenge}
+              turnstileRef={container}
+              onRequireLogin={(name) => {
+                setUsername(name);
+                setPassword("");
+                openCard("login");
+                toast.success(t("gateway.registered"));
+              }}
+              loginError={loginError}
+              onModeChange={openCard}
+              onUsernameChange={setUsername}
+              onPasswordChange={setPassword}
+              onSubmit={handleSubmit}
+              onRegistered={handleRegistered}
+            />
+          </IdeaDock>
+        </div>
+      </div>
+
+      {player.current && (
+        <footer className="absolute inset-x-4 bottom-5 z-[5] flex flex-col items-stretch gap-3.5 md:inset-x-8 md:bottom-7 md:flex-row md:items-end md:justify-between md:gap-6">
+          <ShowcaseCaption
+            item={player.current}
+            instant={player.reducedMotion}
+            onSame={handleSame}
+          />
+          <ShowcaseProgress
+            player={player}
+            showPause={false}
+            className={cn(
+              "transition-opacity duration-180",
+              cardOpen && "pointer-events-none opacity-0",
+            )}
+          />
+        </footer>
+      )}
+
+      {/* 进入过渡：黑场里亮出 Logo 两笔和欢迎语，随后跳到首页 */}
+      <AnimatePresence>
+        {welcome && (
+          <motion.div
+            key="enter"
+            role="status"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: DURATION.slow, ease: EASE_OUT }}
+            className="bg-stage fixed inset-0 z-50 flex flex-col items-center justify-center gap-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.5, ease: EASE_OUT, delay: 0.1 }}
+            >
+              <Logo size={52} bright />
+            </motion.div>
+            <motion.p
+              initial={{ opacity: 0, y: reducedMotion ? 0 : 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: EASE_OUT, delay: 0.25 }}
+              className="text-xl font-semibold tracking-tight"
+            >
+              {welcome}
+            </motion.p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </main>
+  );
+}

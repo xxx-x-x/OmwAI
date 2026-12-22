@@ -1,0 +1,91 @@
+# 安装：pip install pre-commit（或 brew install pre-commit），然后在仓库根目录执行 pre-commit install
+# 手动全量运行：pre-commit run --all-files
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-json
+        exclude: ^web/(tsconfig.*\.json|components\.json)$
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: detect-private-key
+
+  - repo: local
+    hooks:
+      # 与 backend/Makefile 的 make lint 一致：只检查相对 master 的增量
+      # 先清掉 git 给钩子设的 GIT_DIR / GIT_WORK_TREE / GIT_PREFIX：在 linked worktree 里它们会让 cd backend 之后
+      # git 把 backend/ 当成工作树根，「增量」变成「全部文件」，误报上百条旧告警
+      - id: golangci-lint
+        name: golangci-lint (backend)
+        entry: bash -c 'unset GIT_DIR GIT_WORK_TREE GIT_PREFIX; cd backend && golangci-lint run --new-from-merge-base=master ./...'
+        language: system
+        files: ^backend/.*\.(go|mod|sum)$|^backend/\.golangci\.yml$
+        pass_filenames: false
+
+      - id: gofmt
+        name: gofmt (backend)
+        entry: bash -c 'out=$(gofmt -l "$@"); [ -z "$out" ] || { echo "需要格式化:"; echo "$out"; exit 1; }' --
+        language: system
+        types: [go]
+
+      # web 的钩子都先 unset BUN_OPTIONS：它带 --preload 时 `bun run <脚本>` 只打印帮助并返回 0，
+      # 钩子假通过，格式 / lint / 类型问题全漏到 CI。
+      # 格式只查本次暂存的文件，别人留下的存量问题不挡提交；修复：cd web && bun run format
+      - id: web-format
+        name: oxfmt (web)
+        entry: bash -c 'unset BUN_OPTIONS; cd web || exit 1; files=(); for f in "$@"; do files+=("${f#web/}"); done; bun node_modules/oxfmt/bin/oxfmt --check "${files[@]}" || { echo "修复：cd web && bun run format"; exit 1; }' --
+        language: system
+        files: ^web/.*\.(ts|tsx|js|jsx|json|css|md)$
+        exclude: ^web/(src/components/ui/|dist/)
+
+      - id: web-lint
+        name: oxlint (web)
+        entry: bash -c 'unset BUN_OPTIONS; cd web && bun run lint'
+        language: system
+        files: ^web/src/.*\.(ts|tsx|js|jsx)$
+        pass_filenames: false
+
+      # agent/ 与 web 用同一套 oxfmt / oxlint 规则；格式只查暂存文件，修复：cd agent && npm run format
+      - id: agent-format
+        name: oxfmt (agent)
+        entry: bash -c 'cd agent || exit 1; files=(); for f in "$@"; do files+=("${f#agent/}"); done; npx --no-install oxfmt --check "${files[@]}" || { echo "修复：cd agent && npm run format"; exit 1; }' --
+        language: system
+        files: ^agent/.*\.(ts|js|mjs|cjs|json|md)$
+        exclude: ^agent/(dist/|package-lock\.json$)
+
+      - id: agent-lint
+        name: oxlint (agent)
+        entry: bash -c 'cd agent && npm run lint'
+        language: system
+        files: ^agent/(src|test)/.*\.(ts|js|mjs|cjs)$
+        pass_filenames: false
+
+      # cli/ 同 agent：oxfmt 只查暂存文件，修复：cd cli && npm run format
+      - id: cli-format
+        name: oxfmt (cli)
+        entry: bash -c 'cd cli || exit 1; files=(); for f in "$@"; do files+=("${f#cli/}"); done; npx --no-install oxfmt --check "${files[@]}" || { echo "修复：cd cli && npm run format"; exit 1; }' --
+        language: system
+        files: ^cli/.*\.(ts|js|mjs|cjs|json|md)$
+        exclude: ^cli/(dist/|package-lock\.json$)
+
+      - id: cli-lint
+        name: oxlint (cli)
+        entry: bash -c 'cd cli && npm run lint'
+        language: system
+        files: ^cli/(src|test)/.*\.(ts|js|mjs|cjs)$
+        pass_filenames: false
+
+      - id: web-typecheck
+        name: tsc typecheck (web)
+        entry: bash -c 'unset BUN_OPTIONS; cd web && bun run typecheck'
+        language: system
+        files: ^web/(src/.*\.(ts|tsx)|tsconfig.*\.json)$
+        pass_filenames: false
