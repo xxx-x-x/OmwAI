@@ -1,0 +1,1181 @@
+diff --git a/backend/README.md b/backend/README.md
+index ff8b0157a..b4756d19a 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -6,6 +6,10 @@ Gin + GORM + go-redis + Viper + Zap 的 Go 后端骨架。
+ 
+ 设置 `OMWAI_GATEWAY_URL` 后，创作页以 `/api/v1/auth` 为前缀请求 `GET /config`、`POST /gateway/register/code`、`POST /gateway/register`、`POST /login` 和 `POST /login/verify`。邮箱验证开启时将 `code` 转为 New API 的 `verification_code`。成功返回创作令牌；需要二步验证时返回 `challenge_id` 和 `methods`；已注册但未登录时返回 `registered: true`。不启用本地注册和密码校验。下表中本地账户策略仅适用于独立模式。
+ 
++## 网关智能体配置
++
++统一计费模式下，`GET /api/v1/admin/agent/config` 返回 `enabled`、`default_model`、`allowed_models`、`system_prompt` 及管理员当前网关 `models`。`PUT` 提交除 `models` 外全部字段，空列表允许全部，空默认值表示自动。只允许管理员访问。策略保存在创作库 `system_settings.gateway_agent_policy`，不缓存用户模型目录，不改变渠道或价格。画布运行及续跑会在内置系统提示词后追加配置内容。
++
+ ## 网关计费
+ 
+ `OMWAI_GATEWAY_URL` 非空且 `OMWAI_SERVICE_SECRET` 至少 32 字节时，模型调用由网关计费，本地只推进任务、记录用量并保留并发和幂等校验。未设置服务密钥时沿用本地计费；非空但无效的密钥使启动失败。切换前应先清空在途任务，避免旧冻结额未解冻。网关模式禁用本地支付和调账；不能由网关保证的本地积分上限请求会被拒绝。
+diff --git a/backend/internal/handler/gateway_platform.go b/backend/internal/handler/gateway_platform.go
+index d0807fad0..27fb90074 100644
+--- a/backend/internal/handler/gateway_platform.go
++++ b/backend/internal/handler/gateway_platform.go
+@@ -8,7 +8,30 @@ import (
+ 	"video-canvas/internal/service"
+ )
+ 
+-type GatewayPlatformHandler struct{ Platform *service.GatewayPlatform }
++type GatewayPlatformHandler struct {
++	Platform    *service.GatewayPlatform
++	AgentPolicy *service.AgentPolicyService
++}
++
++func (h *GatewayPlatformHandler) AgentConfig(c *gin.Context) {
++	view, err := h.AgentPolicy.Admin(c.Request.Context())
++	gatewayResponse(c, view, err)
++}
++
++func (h *GatewayPlatformHandler) UpdateAgentConfig(c *gin.Context) {
++	var req struct {
++		Enabled       *bool    `json:"enabled" binding:"required"`
++		DefaultModel  *string  `json:"default_model" binding:"required,max=256"`
++		AllowedModels []string `json:"allowed_models" binding:"required,max=2048,dive,required,max=256"`
++		SystemPrompt  *string  `json:"system_prompt" binding:"required,max=4000"`
++	}
++	if !BindJSON(c, &req) {
++		return
++	}
++	cfg := model.AgentPolicy{Enabled: *req.Enabled, DefaultModel: *req.DefaultModel, AllowedModels: req.AllowedModels, SystemPrompt: *req.SystemPrompt}
++	view, err := h.AgentPolicy.Update(c.Request.Context(), actorID(c), cfg)
++	gatewayResponse(c, view, err)
++}
+ 
+ // Estimate 由当前登录用户的模型目录解析上游名称，不使用浏览器提交的分组或用户编号。
+ func (h *GatewayPlatformHandler) Estimate(c *gin.Context) {
+diff --git a/backend/internal/initialize/app.go b/backend/internal/initialize/app.go
+index cca969067..4e3f05349 100644
+--- a/backend/internal/initialize/app.go
++++ b/backend/internal/initialize/app.go
+@@ -353,10 +353,17 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 	if buildSHA == "none" {
+ 		buildSHA = "" // 没有注入构建号（本地 go run）：不记，免得把占位文字当成真实的 commit
+ 	}
++	agentModels := agentsvc.NewRegistryAgentModels(registry)
++	var agentPolicy *service.AgentPolicyService
++	if platform != nil {
++		agentPolicy = service.NewAgentPolicy(settingsSvc, agentModels)
++		platformHandler.AgentPolicy = agentPolicy
++	}
+ 	agentSvc := agentsvc.NewAgentService(agentsvc.AgentDeps{
++		Policy:  agentPolicy,
+ 		Harness: agentsvc.CurrentHarness(buildSHA),
+ 		Repo:    agentRepo, Canvas: agentCanvasSvc,
+-		Models: agentsvc.NewRegistryAgentModels(registry), Registry: registry, Skills: skillSvc,
++		Models: agentModels, Registry: registry, Skills: skillSvc,
+ 		Generator: agentsvc.NewAgentGenerator(taskSvc, agentCanvasSvc, registry), // 批准生成后创建任务并绑定到节点
+ 	})
+ 	// 切换到独立 Agent 服务之前留在 Go 库里的旧运行：没有人会再推进它们，不该一直显示成进行中。幂等
+diff --git a/backend/internal/model/agent_policy.go b/backend/internal/model/agent_policy.go
+new file mode 100644
+index 000000000..a303ba662
+--- /dev/null
++++ b/backend/internal/model/agent_policy.go
+@@ -0,0 +1,13 @@
++package model
++
++type AgentPolicy struct {
++	Enabled       bool     `json:"enabled"`
++	DefaultModel  string   `json:"default_model"`
++	AllowedModels []string `json:"allowed_models"`
++	SystemPrompt  string   `json:"system_prompt"`
++}
++
++type AgentPolicyView struct {
++	AgentPolicy
++	Models []AgentModelView `json:"models"`
++}
+diff --git a/backend/internal/router/router.go b/backend/internal/router/router.go
+index 375322db4..cdb305654 100644
+--- a/backend/internal/router/router.go
++++ b/backend/internal/router/router.go
+@@ -535,6 +535,12 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 		presetAdmin.PUT("/:step/:id", h.Drama.UpdatePromptPreset)
+ 		presetAdmin.PUT("/:step/:id/state", h.Drama.SetPromptPresetState)
+ 
++		if h.Platform != nil && h.Platform.AgentPolicy != nil {
++			config := auth.Group("/admin/agent/config", middleware.RequireAdmin(h.AdminRole))
++			config.GET("", h.Platform.AgentConfig)
++			config.PUT("", h.Platform.UpdateAgentConfig)
++		}
++
+ 		// Agent 技能管理：admin 与 super_admin 都能导入、启停、删除（产品决定，不收紧）；全部写操作进审计。
+ 		// imports 是静态段，与 /:name 同层；Gin 优先匹配静态段。
+ 		skillsAdmin := auth.Group("/admin/agent/skills", middleware.RequireAdmin(h.AdminRole))
+diff --git a/backend/internal/service/agent/admin_tools.go b/backend/internal/service/agent/admin_tools.go
+index 7bc301216..f9184d5bc 100644
+--- a/backend/internal/service/agent/admin_tools.go
++++ b/backend/internal/service/agent/admin_tools.go
+@@ -28,6 +28,21 @@ func (b *AgentBridge) requireAdminRun(ctx context.Context, rc RunContext) error
+ }
+ 
+ func (b *AgentBridge) authorizePlatformRun(ctx context.Context, rc RunContext) error {
++	_, err := b.runPolicy(ctx, rc)
++	return err
++}
++
++func (b *AgentBridge) runPolicy(ctx context.Context, rc RunContext) (string, error) {
++	if err := b.checkRunAccess(ctx, rc); err != nil {
++		return "", err
++	}
++	if rc.Mode != model.AgentModeAdmin && b.d.Agent != nil && b.d.Agent.policy != nil {
++		return b.d.Agent.policy.Check(ctx, rc.ModelKey)
++	}
++	return "", nil
++}
++
++func (b *AgentBridge) checkRunAccess(ctx context.Context, rc RunContext) error {
+ 	if rc.Mode == model.AgentModeAdmin {
+ 		return b.requireAdminRun(ctx, rc)
+ 	}
+diff --git a/backend/internal/service/agent/agent.go b/backend/internal/service/agent/agent.go
+index 4b7ca3314..b7265be02 100644
+--- a/backend/internal/service/agent/agent.go
++++ b/backend/internal/service/agent/agent.go
+@@ -9,6 +9,7 @@ import (
+ 	"video-canvas/internal/pkg/errcode"
+ 	"video-canvas/internal/provider"
+ 	"video-canvas/internal/repository"
++	"video-canvas/internal/service"
+ )
+ 
+ // defaultRunMaxSteps 是一轮运行最多的工具调用步数（运行准备时给 Agent 服务的默认值）。
+@@ -32,6 +33,7 @@ type AgentService struct {
+ 	repo   AgentRepo
+ 	canvas *AgentCanvasService
+ 	models AgentModels
++	policy *service.AgentPolicyService
+ 	exec   AgentGenerationExecutor
+ 	// registry 用来校验消息里引用的生成模型；为 nil 时不校验模型引用
+ 	registry provider.Registry
+@@ -44,19 +46,23 @@ type AgentService struct {
+ 
+ // AgentDeps 是创建 AgentService 需要的依赖。
+ type AgentDeps struct {
+-	Repo      AgentRepo               // 数据访问
+-	Canvas    *AgentCanvasService     // 改画布
+-	Models    AgentModels             // Agent 模型清单
+-	Generator AgentGenerationExecutor // 批准生成后执行，为 nil 时只记录审批不执行
+-	Registry  provider.Registry       // 校验消息里引用的生成模型，为 nil 时不校验
+-	Skills    SkillLibrary            // 校验消息里引用的技能，为 nil 时只认内置技能
+-	Harness   Harness                 // 当前的 Agent 版本；零值表示不记版本
+-	Now       func() time.Time        // 为 nil 取系统时间，测试里注入
++	Repo      AgentRepo                   // 数据访问
++	Canvas    *AgentCanvasService         // 改画布
++	Models    AgentModels                 // Agent 模型清单
++	Policy    *service.AgentPolicyService // 网关模式下替代直接读取模型目录
++	Generator AgentGenerationExecutor     // 批准生成后执行，为 nil 时只记录审批不执行
++	Registry  provider.Registry           // 校验消息里引用的生成模型，为 nil 时不校验
++	Skills    SkillLibrary                // 校验消息里引用的技能，为 nil 时只认内置技能
++	Harness   Harness                     // 当前的 Agent 版本；零值表示不记版本
++	Now       func() time.Time            // 为 nil 取系统时间，测试里注入
+ }
+ 
+ // NewAgentService 创建服务。
+ func NewAgentService(d AgentDeps) *AgentService {
+ 	s := &AgentService{repo: d.Repo, canvas: d.Canvas, models: d.Models, exec: d.Generator, registry: d.Registry, skills: d.Skills, now: d.Now, harness: d.Harness}
++	if d.Policy != nil {
++		s.policy, s.models = d.Policy, d.Policy
++	}
+ 	if s.now == nil {
+ 		s.now = time.Now
+ 	}
+diff --git a/backend/internal/service/agent/run_setup.go b/backend/internal/service/agent/run_setup.go
+index 48f7e156d..241d173b0 100644
+--- a/backend/internal/service/agent/run_setup.go
++++ b/backend/internal/service/agent/run_setup.go
+@@ -99,7 +99,8 @@ func (b *AgentBridge) PrepareRun(ctx context.Context, rc RunContext, req Prepare
+ 		return nil, err
+ 	}
+ 	ctx = logger.WithUser(ctx, rc.UserID)
+-	if err := b.authorizePlatformRun(ctx, rc); err != nil {
++	prompt, err := b.runPolicy(ctx, rc)
++	if err != nil {
+ 		return nil, err
+ 	}
+ 	if rc.Mode == model.AgentModeDrama {
+@@ -115,6 +116,9 @@ func (b *AgentBridge) PrepareRun(ctx context.Context, rc RunContext, req Prepare
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	if prompt != "" {
++		setup.SystemPrompt += "\n\n" + prompt
++	}
+ 	if req.Message == "" {
+ 		return setup, nil
+ 	}
+diff --git a/backend/internal/service/agent_policy.go b/backend/internal/service/agent_policy.go
+new file mode 100644
+index 000000000..6a7682c6f
+--- /dev/null
++++ b/backend/internal/service/agent_policy.go
+@@ -0,0 +1,141 @@
++package service
++
++import (
++	"context"
++	"encoding/json"
++	"slices"
++	"strings"
++	"unicode/utf8"
++
++	"video-canvas/internal/model"
++	"video-canvas/internal/pkg/errcode"
++)
++
++const agentPolicyKey = "gateway_agent_policy"
++
++type AgentCatalog interface {
++	List(context.Context) ([]model.AgentModelView, error)
++}
++
++type AgentPolicyService struct {
++	settings *SettingsService
++	catalog  AgentCatalog
++}
++
++func NewAgentPolicy(settings *SettingsService, catalog AgentCatalog) *AgentPolicyService {
++	return &AgentPolicyService{settings: settings, catalog: catalog}
++}
++
++func (s *AgentPolicyService) load(ctx context.Context) (model.AgentPolicy, error) {
++	var cfg model.AgentPolicy
++	values, err := s.settings.repo.GetAll(ctx)
++	if err != nil {
++		return cfg, err
++	}
++	raw, ok := values[agentPolicyKey]
++	if !ok {
++		return model.AgentPolicy{Enabled: true, AllowedModels: []string{}}, nil
++	}
++	if json.Unmarshal([]byte(raw), &cfg) != nil || cfg.AllowedModels == nil {
++		return cfg, errcode.ErrInternal
++	}
++	return cfg, nil
++}
++
++// 管理员读取自己的完整网关目录，不受已保存的白名单限制，否则无法重新启用模型。
++func (s *AgentPolicyService) Admin(ctx context.Context) (*model.AgentPolicyView, error) {
++	cfg, err := s.load(ctx)
++	if err != nil {
++		return nil, err
++	}
++	models, err := s.catalog.List(ctx)
++	if err != nil {
++		return nil, err
++	}
++	return &model.AgentPolicyView{AgentPolicy: cfg, Models: models}, nil
++}
++
++func (s *AgentPolicyService) Update(ctx context.Context, actor uint64, cfg model.AgentPolicy) (*model.AgentPolicyView, error) {
++	if utf8.RuneCountInString(cfg.SystemPrompt) > 4000 || strings.ContainsRune(cfg.SystemPrompt, 0) {
++		return nil, errcode.ErrInvalidParams
++	}
++	view, err := s.Admin(ctx)
++	if err != nil {
++		return nil, err
++	}
++	available := make(map[string]bool, len(view.Models))
++	for _, m := range view.Models {
++		available[m.Key] = true
++	}
++	// 可以保留旧目录中的选项，但不能凭空添加其他分组的模型。
++	selected := make(map[string]bool, len(cfg.AllowedModels))
++	for _, key := range cfg.AllowedModels {
++		if key == "" || selected[key] || (!available[key] && !slices.Contains(view.AllowedModels, key)) {
++			return nil, errcode.ErrAgentModelNA
++		}
++		selected[key] = true
++	}
++	if key := cfg.DefaultModel; key != "" && ((!available[key] && key != view.DefaultModel) || (len(selected) > 0 && !selected[key])) {
++		return nil, errcode.ErrAgentModelNA
++	}
++	if cfg.AllowedModels == nil {
++		cfg.AllowedModels = []string{}
++	}
++	cfg.SystemPrompt = strings.TrimSpace(cfg.SystemPrompt)
++	data, err := json.Marshal(cfg)
++	if err != nil {
++		return nil, errcode.ErrInternal
++	}
++	if err = s.settings.repo.SetMany(ctx, map[string]string{agentPolicyKey: string(data)}, actor); err != nil {
++		return nil, err
++	}
++	adminAudit(ctx, s.settings.audit, actor, "settings.agent", model.AdminAuditTargetSettings, 0, map[string]any{"enabled": cfg.Enabled, "default_model": cfg.DefaultModel, "allowed_models": cfg.AllowedModels, "prompt_changed": cfg.SystemPrompt != view.SystemPrompt})
++	view.AgentPolicy = cfg
++	return view, nil
++}
++
++func allowed(cfg model.AgentPolicy, key string) bool {
++	return len(cfg.AllowedModels) == 0 || slices.Contains(cfg.AllowedModels, key)
++}
++
++// 每个用户只看到其 New API 分组已有权限的模型。首项是未手动指定时的默认值。
++func (s *AgentPolicyService) List(ctx context.Context) ([]model.AgentModelView, error) {
++	cfg, err := s.load(ctx)
++	if err != nil {
++		return nil, err
++	}
++	if !cfg.Enabled {
++		return []model.AgentModelView{}, nil
++	}
++	models, err := s.catalog.List(ctx)
++	if err != nil {
++		return nil, err
++	}
++	out := make([]model.AgentModelView, 0, len(models))
++	for _, m := range models {
++		if !allowed(cfg, m.Key) {
++			continue
++		}
++		if m.Key == cfg.DefaultModel {
++			out = slices.Insert(out, 0, m)
++		} else {
++			out = append(out, m)
++		}
++	}
++	return out, nil
++}
++
++// 已有会话也要重新检查策略；网关分组权限仍由执行时的模型快照校验。
++func (s *AgentPolicyService) Check(ctx context.Context, key string) (string, error) {
++	cfg, err := s.load(ctx)
++	if err != nil {
++		return "", err
++	}
++	if !cfg.Enabled {
++		return "", errcode.ErrAgentUnavailable
++	}
++	if !allowed(cfg, key) {
++		return "", errcode.ErrAgentModelNA
++	}
++	return cfg.SystemPrompt, nil
++}
+diff --git a/backend/internal/tests/router/gateway_auth_test.go b/backend/internal/tests/router/gateway_auth_test.go
+index 1bd235cd1..e1c06663c 100644
+--- a/backend/internal/tests/router/gateway_auth_test.go
++++ b/backend/internal/tests/router/gateway_auth_test.go
+@@ -16,8 +16,22 @@ import (
+ 	"video-canvas/internal/pkg/utils"
+ 	"video-canvas/internal/router"
+ 	"video-canvas/internal/service"
++	agentsvc "video-canvas/internal/service/agent"
+ )
+ 
++type agentSettingStore map[string]string
++
++func (s agentSettingStore) GetAll(context.Context) (map[string]string, error) { return s, nil }
++func (s agentSettingStore) SetMany(_ context.Context, values map[string]string, actor uint64) error {
++	if actor != 42 {
++		return fmt.Errorf("unexpected actor %d", actor)
++	}
++	for k, v := range values {
++		s[k] = v
++	}
++	return nil
++}
++
+ type mappedUsers struct{}
+ 
+ func (mappedUsers) GatewayUser(_ context.Context, id uint64, name, role string) (*model.User, error) {
+@@ -36,7 +50,7 @@ func TestGatewayLoginRoutes(t *testing.T) {
+ 		}
+ 		switch r.URL.Path {
+ 		case "/api/app/models":
+-			fmt.Fprint(w, `{"success":true,"data":[{"key":"canvas-image","kind":"image","upstream_model":"art","capabilities":{"ops":["t2i"]}}]}`)
++			fmt.Fprint(w, `{"success":true,"data":[{"key":"canvas-image","kind":"image","upstream_model":"art","capabilities":{"ops":["t2i"]}},{"key":"agent-chat","label":"Chat","kind":"agent","upstream_model":"chat"}]}`)
+ 		case "/api/app/estimate":
+ 			fmt.Fprint(w, `{"success":true,"data":{"credits":77}}`)
+ 		case "/api/app/balance":
+@@ -110,12 +124,26 @@ func TestGatewayLoginRoutes(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+-	handlers.Platform = &handler.GatewayPlatformHandler{Platform: g}
++	request("GET", "/admin/agent/config", "", res.Data.Token, 404)
++	policy := service.NewAgentPolicy(service.NewSettingsService(agentSettingStore{}, nil), agentsvc.NewRegistryAgentModels(g))
++	handlers.Platform = &handler.GatewayPlatformHandler{Platform: g, AgentPolicy: policy}
+ 	handlers.AIModel = handler.NewAIModelHandler(g)
+ 	r = router.New("test", proxyJWTSecret, handlers)
+ 	for _, path := range []string{"/admin/ai/channels", "/admin/ai/models", "/admin/ai/plugins", "/payment/store", "/admin/payment/settings", "/admin/settings/pricing", "/admin/settings/smtp", "/admin/usage", "/admin/assistant/sessions"} {
+ 		request("GET", path, "", res.Data.Token, 404)
+ 	}
++	for _, method := range []string{"GET", "PUT"} {
++		request(method, "/admin/agent/config", "", res.Data.Token, 403)
++	}
++	handlers.AdminRole = func(context.Context, uint64) (string, error) { return "admin", nil }
++	r = router.New("test", proxyJWTSecret, handlers)
++	configPath := "/admin/agent/config"
++	request("PUT", configPath, `{}`, res.Data.Token, 400)
++	request("PUT", configPath, `{"enabled":false,"default_model":"","allowed_models":[],"system_prompt":""}`, res.Data.Token, 200)
++	w = request("GET", configPath, "", res.Data.Token, 200)
++	if !strings.Contains(w.Body.String(), `"enabled":false`) || !strings.Contains(w.Body.String(), `"name":"Chat"`) || strings.Contains(w.Body.String(), "canvas-image") {
++		t.Fatal(w.Body.String())
++	}
+ 	request("GET", "/credits", "", old, 401)
+ 	request("POST", "/models/estimate", "{}", res.Data.Token, 400)
+ 	for path, want := range map[string]string{"/models?kind=image": `"key":"canvas-image"`, "/credits": `"available":988`, "/me/credits/ledger": `"items":[]`} {
+diff --git a/backend/internal/tests/service/agent/gateway_policy_test.go b/backend/internal/tests/service/agent/gateway_policy_test.go
+new file mode 100644
+index 000000000..ec627bb80
+--- /dev/null
++++ b/backend/internal/tests/service/agent/gateway_policy_test.go
+@@ -0,0 +1,78 @@
++package agent_test
++
++import (
++	"context"
++	"strings"
++	"testing"
++
++	"video-canvas/internal/model"
++	"video-canvas/internal/pkg/errcode"
++	"video-canvas/internal/provider"
++	"video-canvas/internal/service"
++	. "video-canvas/internal/service/agent"
++)
++
++type policyStore map[string]string
++
++func (s policyStore) GetAll(context.Context) (map[string]string, error) { return s, nil }
++func (s policyStore) SetMany(_ context.Context, values map[string]string, _ uint64) error {
++	for k, v := range values {
++		s[k] = v
++	}
++	return nil
++}
++
++func TestGatewayAgentPolicy(t *testing.T) {
++	ctx := context.Background()
++	e := newBridgeEnv(t)
++	e.reg.models = append(e.reg.models, provider.ModelInfo{Key: "other", Kind: "agent", Label: "Other"})
++	store := policyStore{}
++	policy := service.NewAgentPolicy(service.NewSettingsService(store, nil), NewRegistryAgentModels(e.reg))
++	initial, err := policy.Admin(ctx)
++	if err != nil || !initial.Enabled || len(initial.Models) != 2 {
++		t.Fatalf("initial: %+v %v", initial, err)
++	}
++	cfg := model.AgentPolicy{Enabled: true, DefaultModel: "other", SystemPrompt: "Use short sentences."}
++	if _, err = policy.Update(ctx, 3, cfg); err != nil {
++		t.Fatal(err)
++	}
++	models, err := policy.List(ctx)
++	if err != nil || len(models) != 2 || models[0].Key != "other" {
++		t.Fatalf("default: %+v %v", models, err)
++	}
++	cfg.AllowedModels = []string{"claude"}
++	if _, err = policy.Update(ctx, 3, cfg); err == nil {
++		t.Fatal("accepted excluded default")
++	}
++	cfg.AllowedModels = []string{"seedream"}
++	cfg.DefaultModel = ""
++	if _, err = policy.Update(ctx, 3, cfg); err == nil {
++		t.Fatal("accepted image model")
++	}
++	cfg.AllowedModels = []string{"claude"}
++	if _, err = policy.Update(ctx, 3, cfg); err != nil {
++		t.Fatal(err)
++	}
++	bridge := NewAgentBridge(BridgeDeps{Agent: NewAgentService(AgentDeps{Policy: policy, Models: NewRegistryAgentModels(e.reg)}), Registry: e.reg, Secrets: fakeSecrets{"channel:ch1": "test"}})
++	rc := platformCtx(1, "all")
++	setup, err := bridge.PrepareRun(ctx, rc, PrepareRequest{})
++	if err != nil || !strings.HasSuffix(setup.SystemPrompt, cfg.SystemPrompt) || setup.SystemPrompt == cfg.SystemPrompt {
++		t.Fatalf("missing combined system prompt: %v", err)
++	}
++	rc.ModelKey = "other"
++	if _, err = bridge.PrepareRun(ctx, rc, PrepareRequest{}); err != errcode.ErrAgentModelNA {
++		t.Fatalf("excluded model: %v", err)
++	}
++	e.reg.models = e.reg.models[2:]
++	if list, err := bridge.AgentModels(ctx); err != nil || len(list) != 0 {
++		t.Fatalf("user group restriction lost: %v %v", list, err)
++	}
++	cfg.Enabled = false
++	if _, err = policy.Update(ctx, 3, cfg); err != nil {
++		t.Fatal(err)
++	}
++	rc.ModelKey = "claude"
++	if err = bridge.ProxyModelPlatform(ctx, rc, nil, nil, nil); err != errcode.ErrAgentUnavailable {
++		t.Fatalf("cached session still usable: %v", err)
++	}
++}
+diff --git a/web/src/api/admin/agent-config/index.ts b/web/src/api/admin/agent-config/index.ts
+new file mode 100644
+index 000000000..80fe7aa25
+--- /dev/null
++++ b/web/src/api/admin/agent-config/index.ts
+@@ -0,0 +1,38 @@
++import service from "@/utils/requests/service";
++import type { AgentConfigDto, BackendAgentConfigDto } from "./type";
++
++const endpoint = "/admin/agent/config";
++
++function mapConfig(data: BackendAgentConfigDto): AgentConfigDto {
++  return {
++    enabled: data.enabled,
++    defaultModel: data.default_model,
++    allowedModels: data.allowed_models ?? [],
++    systemPrompt: data.system_prompt,
++    models: data.models ?? [],
++  };
++}
++
++/**
++ * 获取画布智能体配置
++ * @returns 配置与管理员当前的 New API 目录
++ */
++export async function getAgentConfig() {
++  return mapConfig(await service.get<BackendAgentConfigDto>(endpoint));
++}
++
++/**
++ * 保存画布智能体配置
++ * @param config 可编辑的配置项
++ * @returns 服务端确认的配置与目录
++ */
++export async function updateAgentConfig(config: Omit<AgentConfigDto, "models">) {
++  return mapConfig(
++    await service.put<BackendAgentConfigDto>(endpoint, {
++      enabled: config.enabled,
++      default_model: config.defaultModel,
++      allowed_models: config.allowedModels,
++      system_prompt: config.systemPrompt,
++    }),
++  );
++}
+diff --git a/web/src/api/admin/agent-config/type.d.ts b/web/src/api/admin/agent-config/type.d.ts
+new file mode 100644
+index 000000000..fad5fe342
+--- /dev/null
++++ b/web/src/api/admin/agent-config/type.d.ts
+@@ -0,0 +1,35 @@
++/** 当前管理员的 New API 语言模型 */
++export interface AgentConfigModel {
++  /** 网关模型标识 */
++  key: string;
++  /** 显示名称 */
++  name: string;
++}
++
++/** 画布智能体配置 */
++export interface AgentConfigDto {
++  /** 是否允许使用画布智能体 */
++  enabled: boolean;
++  /** 空串表示自动 */
++  defaultModel: string;
++  /** 空数组表示全部 */
++  allowedModels: string[];
++  /** 追加的系统提示词，最多 4000 字符 */
++  systemPrompt: string;
++  /** 当前目录，可能不包含已配置的模型 */
++  models: AgentConfigModel[];
++}
++
++/** 配置接口返回的原始数据 */
++export interface BackendAgentConfigDto {
++  /** 画布智能体开关 */
++  enabled: boolean;
++  /** 默认模型 */
++  default_model: string;
++  /** 可选模型 */
++  allowed_models: string[] | null;
++  /** 追加的系统提示词 */
++  system_prompt: string;
++  /** New API 目录 */
++  models: AgentConfigModel[] | null;
++}
+diff --git a/web/src/locales/en-US/admin.json b/web/src/locales/en-US/admin.json
+index a6508fbde..2fd7d8fb4 100644
+--- a/web/src/locales/en-US/admin.json
++++ b/web/src/locales/en-US/admin.json
+@@ -211,7 +211,22 @@
+     "monthsAgo": "{{count}} months ago",
+     "yearsAgo": "{{count}} years ago"
+   },
++  "agentConfig": {
++    "enabled": "Enable canvas agent",
++    "allowed": "User-selectable models · New API",
++    "all": "All models",
++    "subset": "Selected models",
++    "required": "Select at least one model",
++    "missing": "{{key}} (not in current catalog)",
++    "empty": "No language models available in the current New API catalog",
++    "default": "Default language model",
++    "auto": "Automatic",
++    "prompt": "Additional system prompt",
++    "save": "Save",
++    "saved": "Agent configuration saved"
++  },
+   "nav": {
++    "agentConfig": "Agent configuration",
+     "ai": "AI configuration",
+     "overview": "Overview",
+     "plugins": "Plugins",
+diff --git a/web/src/locales/en-US/canvas.json b/web/src/locales/en-US/canvas.json
+index 7bbcf68f4..98bbff6a8 100644
+--- a/web/src/locales/en-US/canvas.json
++++ b/web/src/locales/en-US/canvas.json
+@@ -1,4 +1,5 @@
+ {
++  "agentUnavailable": "No agent models are available. Ask an administrator to check the agent settings and model permissions.",
+   "characterUi": {
+     "namedPlayPause": "{{label}} (click to preview or pause)",
+     "pauseNamed": "Pause preview: {{label}}",
+diff --git a/web/src/locales/zh-CN/admin.json b/web/src/locales/zh-CN/admin.json
+index 4ec11f2d4..5625e7c89 100644
+--- a/web/src/locales/zh-CN/admin.json
++++ b/web/src/locales/zh-CN/admin.json
+@@ -211,7 +211,22 @@
+     "monthsAgo": "{{count}} 月前",
+     "yearsAgo": "{{count}} 年前"
+   },
++  "agentConfig": {
++    "enabled": "启用画布智能体",
++    "allowed": "用户可选模型 · New API",
++    "all": "全部模型",
++    "subset": "指定模型",
++    "required": "请至少选择一个模型",
++    "missing": "{{key}}（不在当前目录）",
++    "empty": "当前 New API 目录没有可用的语言模型",
++    "default": "默认语言模型",
++    "auto": "自动",
++    "prompt": "追加系统提示词",
++    "save": "保存",
++    "saved": "智能体配置已保存"
++  },
+   "nav": {
++    "agentConfig": "智能体配置",
+     "ai": "AI 配置",
+     "overview": "总览",
+     "plugins": "插件",
+diff --git a/web/src/locales/zh-CN/canvas.json b/web/src/locales/zh-CN/canvas.json
+index b6920fe39..0c984d1d3 100644
+--- a/web/src/locales/zh-CN/canvas.json
++++ b/web/src/locales/zh-CN/canvas.json
+@@ -1,4 +1,5 @@
+ {
++  "agentUnavailable": "暂无可用的智能体模型，请联系管理员检查智能体配置和模型权限。",
+   "characterUi": {
+     "namedPlayPause": "{{label}}（点击试听 / 暂停）",
+     "pauseNamed": "暂停试听：{{label}}",
+diff --git a/web/src/pages/admin/admin-nav.ts b/web/src/pages/admin/admin-nav.ts
+index dc989a868..36ee1563c 100644
+--- a/web/src/pages/admin/admin-nav.ts
++++ b/web/src/pages/admin/admin-nav.ts
+@@ -2,6 +2,7 @@ import { platformEnabled } from "@/utils/auth/platform";
+ import {
+   Activity,
+   ArrowUpCircle,
++  Bot,
+   Clapperboard,
+   Coins,
+   Film,
+@@ -57,6 +58,7 @@ const sections: AdminNavSection[] = [
+     items: [
+       { to: "ai/overview", label: "overview", icon: LayoutDashboard },
+       { to: "ai/plugins", label: "plugins", icon: Puzzle },
++      ...(platformEnabled ? [{ to: "agent/config", label: "agentConfig", icon: Bot }] : []),
+       { to: "agent/skills", label: "skills", icon: Lightbulb },
+       { to: "ai/queue", label: "queue", icon: ListOrdered },
+       { to: "ai/channels", label: "channels", icon: RadioTower },
+diff --git a/web/src/pages/admin/agent-config.tsx b/web/src/pages/admin/agent-config.tsx
+new file mode 100644
+index 000000000..40b200522
+--- /dev/null
++++ b/web/src/pages/admin/agent-config.tsx
+@@ -0,0 +1,187 @@
++import { Loader2 } from "lucide-react";
++import { useState } from "react";
++import { useTranslation } from "react-i18next";
++import { Link } from "react-router";
++import { toast } from "sonner";
++
++import { getAgentConfig, updateAgentConfig } from "@/api/admin/agent-config";
++import type { AgentConfigDto } from "@/api/admin/agent-config/type";
++import { FormField } from "@/components/admin-ui/form-field";
++import { GLASS_PANEL } from "@/components/admin-ui/glass";
++import { OptionSelect } from "@/components/admin-ui/option-select";
++import {
++  PageHeader,
++  PageHeaderHeading,
++  PageHeaderTitle,
++  PageHeaderActions,
++} from "@/components/admin-ui/page-header";
++import { ToggleChip } from "@/components/admin-ui/toggle-chip";
++import { Button, buttonVariants } from "@/components/ui/button";
++import { Card, CardContent, CardFooter } from "@/components/ui/card";
++import { Switch } from "@/components/ui/switch";
++import { Textarea } from "@/components/ui/textarea";
++import { SettingsError, SettingsSkeleton } from "./settings/settings-state";
++import { useSettings } from "./settings/use-settings";
++
++const PROMPT_LIMIT = 4000;
++
++export default function AgentConfigPage() {
++  const { t } = useTranslation("admin");
++  const { data, status, reload } = useSettings(getAgentConfig);
++  const link = buttonVariants({ variant: "outline", size: "sm" });
++  return (
++    <div className="h-full overflow-y-auto">
++      <main className="px-4 py-6 lg:px-6">
++        <PageHeader>
++          <PageHeaderHeading>
++            <PageHeaderTitle>{t("nav.agentConfig")}</PageHeaderTitle>
++          </PageHeaderHeading>
++          <PageHeaderActions>
++            <Link className={link} to="/admin/agent/skills">
++              {t("nav.skills")}
++            </Link>
++            <Link className={link} to="/admin/agent/runs">
++              {t("nav.runs")}
++            </Link>
++          </PageHeaderActions>
++        </PageHeader>
++        {status === "loading" && <SettingsSkeleton />}
++        {status === "error" && <SettingsError onRetry={reload} />}
++        {data && <AgentConfigForm initial={data} />}
++      </main>
++    </div>
++  );
++}
++
++function AgentConfigForm({ initial }: { initial: AgentConfigDto }) {
++  const { t } = useTranslation("admin");
++  const [config, setConfig] = useState(initial);
++  const [restricted, setRestricted] = useState(initial.allowedModels.length > 0);
++  const [saving, setSaving] = useState(false);
++  const { enabled, defaultModel, allowedModels, systemPrompt, models } = config;
++  const patch = (changes: Partial<AgentConfigDto>) =>
++    setConfig((prev) => ({ ...prev, ...changes }));
++  const selected = new Set(allowedModels);
++  const invalid = restricted && !selected.size;
++  const catalog = new Map(models.map(({ key, name }) => [key, name || key]));
++  for (const key of [...allowedModels, defaultModel]) {
++    if (key && !catalog.has(key)) catalog.set(key, t("agentConfig.missing", { key }));
++  }
++  const options = [...catalog].map(([value, label]) => ({ value, label }));
++  const chooseScope = (subset: boolean) => {
++    if (subset && defaultModel && !selected.has(defaultModel))
++      patch({ allowedModels: [...allowedModels, defaultModel] });
++    setRestricted(subset);
++  };
++  const toggle = (key: string) => {
++    if (selected.has(key)) selected.delete(key);
++    else selected.add(key);
++    patch({
++      allowedModels: [...selected],
++      defaultModel: selected.has(defaultModel) ? defaultModel : "",
++    });
++  };
++  const save = async () => {
++    if (saving || invalid) return;
++    setSaving(true);
++    try {
++      const next = await updateAgentConfig({
++        enabled,
++        systemPrompt,
++        allowedModels: restricted ? allowedModels : [],
++        defaultModel: !restricted || selected.has(defaultModel) ? defaultModel : "",
++      });
++      setConfig(next);
++      setRestricted(next.allowedModels.length > 0);
++      toast.success(t("agentConfig.saved"));
++    } catch {
++      /** 全局请求层已提示，保留表单供重试。 */
++    } finally {
++      setSaving(false);
++    }
++  };
++  return (
++    <Card className={GLASS_PANEL}>
++      <CardContent className="flex flex-col gap-5">
++        <div className="flex items-center justify-between gap-4">
++          <label className="text-sm font-medium" htmlFor="agent-enabled">
++            {t("agentConfig.enabled")}
++          </label>
++          <Switch
++            id="agent-enabled"
++            checked={enabled}
++            disabled={saving}
++            onCheckedChange={(checked) => patch({ enabled: checked })}
++          />
++        </div>
++        <FormField
++          label={t("agentConfig.allowed")}
++          error={invalid ? t("agentConfig.required") : undefined}
++        >
++          <div className="flex gap-2">
++            <ToggleChip pressed={!restricted} disabled={saving} onClick={() => chooseScope(false)}>
++              {t("agentConfig.all")}
++            </ToggleChip>
++            <ToggleChip pressed={restricted} disabled={saving} onClick={() => chooseScope(true)}>
++              {t("agentConfig.subset")}
++            </ToggleChip>
++          </div>
++          {restricted && (
++            <div className="flex max-h-64 flex-wrap gap-2 overflow-y-auto py-1">
++              {options.map(({ value, label }) => (
++                <ToggleChip
++                  className="max-w-full"
++                  key={value}
++                  pressed={selected.has(value)}
++                  disabled={saving}
++                  onClick={() => toggle(value)}
++                >
++                  <span className="truncate" title={value}>
++                    {label}
++                  </span>
++                </ToggleChip>
++              ))}
++            </div>
++          )}
++          {!models.length && (
++            <p className="text-muted-foreground text-sm">{t("agentConfig.empty")}</p>
++          )}
++        </FormField>
++        <FormField label={t("agentConfig.default")} htmlFor="agent-default">
++          <OptionSelect
++            id="agent-default"
++            disabled={saving}
++            value={defaultModel}
++            onValueChange={(value) => patch({ defaultModel: value })}
++            options={[
++              { value: "", label: t("agentConfig.auto") },
++              ...options.filter((o) => !restricted || selected.has(o.value)),
++            ]}
++          />
++        </FormField>
++        <FormField label={t("agentConfig.prompt")} htmlFor="agent-prompt">
++          <Textarea
++            className="min-h-32 max-h-80 overflow-y-auto"
++            id="agent-prompt"
++            value={systemPrompt}
++            disabled={saving}
++            onChange={(event) =>
++              patch({
++                systemPrompt: Array.from(event.target.value).slice(0, PROMPT_LIMIT).join(""),
++              })
++            }
++          />
++          <span className="text-muted-foreground self-end text-xs tabular-nums">
++            {Array.from(systemPrompt).length} / {PROMPT_LIMIT}
++          </span>
++        </FormField>
++      </CardContent>
++      <CardFooter className="justify-end">
++        <Button disabled={saving || invalid} onClick={save}>
++          {saving && <Loader2 className="animate-spin" />}
++          {t("agentConfig.save")}
++        </Button>
++      </CardFooter>
++    </Card>
++  );
++}
+diff --git a/web/src/pages/admin/settings/use-settings.ts b/web/src/pages/admin/settings/use-settings.ts
+index be6911d26..5417f72d1 100644
+--- a/web/src/pages/admin/settings/use-settings.ts
++++ b/web/src/pages/admin/settings/use-settings.ts
+@@ -16,7 +16,7 @@ import { useAliveRef, type LoadStatus } from "../use-admin";
+  * @param fetcher 读取接口
+  * @returns 数据、加载状态、刷新与直接替换数据的方法
+  */
+-function useSettings<T>(fetcher: () => Promise<T>) {
++export function useSettings<T>(fetcher: () => Promise<T>) {
+   const aliveRef = useAliveRef();
+   const [data, setData] = useState<T | null>(null);
+   const [status, setStatus] = useState<LoadStatus>("loading");
+diff --git a/web/src/pages/canvas/agent-host.tsx b/web/src/pages/canvas/agent-host.tsx
+index 341b2458c..7309ff20d 100644
+--- a/web/src/pages/canvas/agent-host.tsx
++++ b/web/src/pages/canvas/agent-host.tsx
+@@ -6,6 +6,8 @@ import {
+ import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+ import { useReactFlow } from "@xyflow/react";
+ import { AnimatePresence } from "motion/react";
++import i18n from "i18next";
++import { toast } from "sonner";
+ import type { ReactNode } from "react";
+ 
+ import { useCanvasEditorNodes } from "@/components/canvas-editor/editor-api";
+@@ -66,8 +68,18 @@ export function AgentHostProvider({
+     enabled,
+   });
+   const toggle = useCallback(() => {
+-    if (!enabled || (!open && models?.length === 0)) return;
++    if (!enabled) return;
++    if (models?.length === 0) {
++      toast.info(i18n.t("canvas:agentUnavailable"), { id: "agent-unavailable" });
++      return;
++    }
+     setOpen((current) => !current);
++  }, [enabled, models]);
++  /** 点击时目录还在加载，返回空列表也要给出反馈。 */
++  useEffect(() => {
++    if (enabled && open && models?.length === 0) {
++      toast.info(i18n.t("canvas:agentUnavailable"), { id: "agent-unavailable" });
++    }
+   }, [enabled, models, open]);
+   useEffect(() => {
+     if (!enabled) return;
+diff --git a/web/src/pages/canvas/chrome/agent-launcher.tsx b/web/src/pages/canvas/chrome/agent-launcher.tsx
+index 444435814..c8b9b38a1 100644
+--- a/web/src/pages/canvas/chrome/agent-launcher.tsx
++++ b/web/src/pages/canvas/chrome/agent-launcher.tsx
+@@ -1,4 +1,5 @@
+ import { Sparkles } from "lucide-react";
++import { useTranslation } from "react-i18next";
+ 
+ import { ChromeButton, ChromePill, ChromeTooltip } from "@/components/canvas/chrome/chrome";
+ import { ASSISTANT_NAME } from "@/constants/agent";
+@@ -19,13 +20,14 @@ export function AgentLauncher({
+   running: boolean;
+   onToggle: () => void;
+ }) {
++  const { t } = useTranslation("canvas");
+   const disabled = available === false;
+   return (
+     <ChromePill>
+       <ChromeTooltip
+         label={
+           disabled
+-            ? "管理员尚未配置 Agent 模型"
++            ? t("agentUnavailable")
+             : open
+               ? `收起${ASSISTANT_NAME}`
+               : `打开${ASSISTANT_NAME}`
+@@ -41,7 +43,7 @@ export function AgentLauncher({
+           size="lg"
+           // 不用 disabled 属性：禁用的按钮不触发 Tooltip，用户就看不到为什么不能点
+           className={cn("gap-1.5 px-3 text-[13px] font-medium", disabled && "opacity-40")}
+-          onClick={() => !disabled && onToggle()}
++          onClick={onToggle}
+         >
+           <Sparkles className="text-preset" />
+           <span>{ASSISTANT_NAME}</span>
+diff --git a/web/src/pages/canvas/pet/pet-layer.tsx b/web/src/pages/canvas/pet/pet-layer.tsx
+index 815052b52..ad1ae167a 100644
+--- a/web/src/pages/canvas/pet/pet-layer.tsx
++++ b/web/src/pages/canvas/pet/pet-layer.tsx
+@@ -9,6 +9,7 @@ import {
+   type RefObject,
+ } from "react";
+ 
++import { useTranslation } from "react-i18next";
+ import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
+ import { ASSISTANT_NAME } from "@/constants/agent";
+ import { useIsMobile } from "@/hooks/use-mobile";
+@@ -104,6 +105,7 @@ function PetStage({
+   mode: Exclude<PetMode, "hidden">;
+ }) {
+   const mobile = useIsMobile() === true;
++  const { t } = useTranslation("canvas");
+   const { open, toggle, models, ctl } = useAgentHost();
+   const stageRef = useRef<HTMLDivElement>(null);
+   const petRef = useRef<HTMLDivElement>(null);
+@@ -263,9 +265,7 @@ function PetStage({
+     onCommit: (next) => {
+       if (area) useAgentSettings.getState().patchPet({ anchor: anchorOf(next, area) });
+     },
+-    onClick: () => {
+-      if (available) toggle();
+-    },
++    onClick: toggle,
+   });
+ 
+   return (
+@@ -299,7 +299,7 @@ function PetStage({
+                     aria-label={ASSISTANT_NAME}
+                     aria-pressed={open}
+                     aria-disabled={available === false}
+-                    title={available === false ? "管理员尚未配置 Agent 模型" : undefined}
++                    title={available === false ? t("agentUnavailable") : undefined}
+                     className={cn(
+                       "focus-visible:ring-node-ring/60 block size-full touch-none rounded-2xl outline-none focus-visible:ring-2",
+                       mobile ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
+diff --git a/web/src/router/index.tsx b/web/src/router/index.tsx
+index 6be36f05a..637244d03 100644
+--- a/web/src/router/index.tsx
++++ b/web/src/router/index.tsx
+@@ -203,6 +203,16 @@ export const router = createBrowserRouter([
+                 }),
+               },
+               { path: "agent", element: <Navigate to="skills" replace /> },
++              ...(platformEnabled
++                ? [
++                    {
++                      path: "agent/config",
++                      lazy: async () => ({
++                        Component: (await import("@/pages/admin/agent-config")).default,
++                      }),
++                    },
++                  ]
++                : []),
+               { path: "agent/skills", element: <AgentSkillsPage /> },
+               {
+                 path: "drama-prompt-presets",
+diff --git a/web/src/tests/pages/admin/agent-config.test.tsx b/web/src/tests/pages/admin/agent-config.test.tsx
+new file mode 100644
+index 000000000..a830bb8ce
+--- /dev/null
++++ b/web/src/tests/pages/admin/agent-config.test.tsx
+@@ -0,0 +1,55 @@
++import { expect, spyOn, test } from "bun:test";
++import { installDom } from "@/tests/helpers/dom";
++import service from "@/utils/requests/service";
++
++test("智能体配置保留目录外模型；移除默认项回到自动，空子集不能误存成全部", async () => {
++  const dom = await installDom();
++  const { MemoryRouter } = await import("react-router");
++  const { default: Page } = await import("@/pages/admin/agent-config");
++  const config = {
++    enabled: true,
++    default_model: "legacy",
++    allowed_models: ["legacy"],
++    system_prompt: "old",
++    models: [{ key: "new", name: "New Model" }],
++  };
++  const get = spyOn(service, "get").mockResolvedValue(config);
++  const put = spyOn(service, "put").mockImplementation(async (_, body) => ({
++    ...config,
++    ...(body as object),
++    system_prompt: "saved",
++  }));
++  const { container, unmount } = await dom.mount(
++    <MemoryRouter>
++      <Page />
++    </MemoryRouter>,
++  );
++  try {
++    expect(get.mock.calls[0]?.[0]).toBe("/admin/agent/config");
++    const button = (text: string) =>
++      [...container.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
++    expect(button("legacy")?.getAttribute("aria-pressed")).toBe("true");
++    await dom.click(button("legacy"));
++    expect(button("保存")?.disabled).toBe(true);
++    await dom.click(button("New Model"));
++    await dom.click(container.querySelector('[role="switch"]'));
++    const prompt = container.querySelector("textarea");
++    await dom.type(prompt, "字".repeat(4001));
++    expect(prompt?.value.length).toBe(4000);
++    await dom.type(prompt, "new prompt");
++    await dom.click(button("保存"));
++    expect(put.mock.calls[0]).toEqual([
++      "/admin/agent/config",
++      { enabled: false, default_model: "", allowed_models: ["new"], system_prompt: "new prompt" },
++    ]);
++    expect(container.querySelector("textarea")?.value).toBe("saved");
++    await dom.click(button("全部"));
++    await dom.click(button("保存"));
++    expect(put.mock.calls[1]?.[1]).toMatchObject({ allowed_models: [] });
++  } finally {
++    await unmount();
++    get.mockRestore();
++    put.mockRestore();
++    dom.restore();
++  }
++});
+diff --git a/web/src/tests/pages/canvas/collaboration-tools.test.tsx b/web/src/tests/pages/canvas/collaboration-tools.test.tsx
+index a2a934646..60434ccd4 100644
+--- a/web/src/tests/pages/canvas/collaboration-tools.test.tsx
++++ b/web/src/tests/pages/canvas/collaboration-tools.test.tsx
+@@ -252,9 +252,14 @@ test("个人和协作共用工具、背景切换及小镜停靠布局", async ()
+   const { mapCanvasProject } = await import("@/api/canvas");
+   const { useAgentSettings } = await import("@/store/agent-settings");
+   const { useSettingsStore } = await import("@/store");
+-  const { pet, docked, dockWidth } = useAgentSettings.getState();
++  const { pet, docked, dockWidth, modelKey } = useAgentSettings.getState();
+   const { background, updateSettings } = useSettingsStore.getState();
+-  useAgentSettings.setState({ pet: { ...pet, mode: "hidden" }, docked: true, dockWidth: 400 });
++  useAgentSettings.setState({
++    pet: { ...pet, mode: "hidden" },
++    docked: true,
++    dockWidth: 400,
++    modelKey: "removed",
++  });
+   const raw = {
+     id: "toolbar-parity",
+     title: "画布",
+@@ -268,7 +273,10 @@ test("个人和协作共用工具、背景切换及小镜停靠布局", async ()
+     if (url.endsWith("/events")) return { role: "owner", epoch: 1, revision: 8, events: [] };
+     if (url.endsWith("/agent/sessions")) return [];
+     if (url === "/agent/models")
+-      return [{ key: "test-model", name: "测试模型", vision: false, context_window: 0 }];
++      return [
++        { key: "z-default", name: "默认模型", vision: false, context_window: 0 },
++        { key: "a-other", name: "备选模型", vision: false, context_window: 0 },
++      ];
+     return { items: [] };
+   });
+   const labels: string[][] = [];
+@@ -357,6 +365,19 @@ test("个人和协作共用工具、背景切换及小镜停靠布局", async ()
+           expect(dock?.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
+         }
+         expect(dock?.querySelector('[contenteditable="true"]')).not.toBeNull();
++        const model = dock?.querySelector('[aria-label="Agent 模型"]');
++        if (mode === "personal") {
++          expect(model?.textContent).toContain("默认模型");
++          await dom.click(model);
++          const choices = [
++            ...document.querySelectorAll(
++              '[role="radiogroup"][aria-label="Agent 模型"] [role="radio"]',
++            ),
++          ];
++          expect(choices[0]?.textContent).toContain("默认模型");
++          await dom.click(choices[1]);
++        }
++        expect(model?.textContent).toContain("备选模型");
+ 
+         const backgroundControl = (label: string) =>
+           workbench!.querySelector(
+@@ -397,7 +418,7 @@ test("个人和协作共用工具、背景切换及小镜停靠布局", async ()
+     expect(labels[0]).toEqual(labels[1]);
+   } finally {
+     get.mockRestore();
+-    useAgentSettings.setState({ pet, docked, dockWidth });
++    useAgentSettings.setState({ pet, docked, dockWidth, modelKey });
+     updateSettings("background", background);
+     dom.restore();
+   }
+@@ -494,12 +515,25 @@ test.each([
+         '[data-position="bottom-right"] [aria-label="小镜"]',
+       );
+       expect(Boolean(assistant)).toBe(showCredits);
+-      if (showCredits) expect(assistant?.getAttribute("aria-disabled")).toBe("true");
++      if (showCredits) {
++        expect(assistant?.getAttribute("aria-disabled")).toBe("true");
++        const { toast } = await import("sonner");
++        const info = spyOn(toast, "info").mockReturnValue("empty");
++        try {
++          await dom.click(assistant);
++          expect(info.mock.calls[0]?.[0]).toContain("暂无可用的智能体模型");
++        } finally {
++          info.mockRestore();
++        }
++      }
+       expect(get.mock.calls.some(([url]) => url === "/agent/models")).toBe(showCredits);
+       expect(get.mock.calls.some(([url]) => url.endsWith("/agent/sessions"))).toBe(showCredits);
+       const credits = view.container.querySelector('[data-position="top-right"]');
+       expect(credits?.querySelector('[aria-label="账户"]') !== null).toBe(true);
+-      expect(credits?.querySelector('button[aria-label^="我的积分"]') !== null).toBe(showCredits);
++      const { platformEnabled } = await import("@/utils/auth/platform");
++      const balanceLabel = platformEnabled ? "余额（quota）" : "我的积分";
++      const balance = credits?.querySelector(`button[aria-label^="${balanceLabel}"]`);
++      expect(Boolean(balance)).toBe(showCredits);
+       await dom.click(credits?.querySelector('[aria-label="更多"]'));
+       const canvasSettings = [...document.querySelectorAll('[role="menuitem"]')].find(
+         (item) => item.textContent?.trim() === "画布设置",
+@@ -516,7 +550,7 @@ test.each([
+       if (showCredits) {
+         expect(credits?.textContent).not.toContain("我的积分");
+         expect(credits?.querySelector('[title="实时进度已连接"]')).toBeNull();
+-        await dom.click(credits?.querySelector('button[aria-label^="我的积分"]'));
++        await dom.click(balance);
+         expect(document.body.textContent).toContain("总余额");
+         await dom.act(async () =>
+           window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),

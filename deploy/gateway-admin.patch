@@ -1,0 +1,872 @@
+diff --git a/backend/internal/initialize/app.go b/backend/internal/initialize/app.go
+index d71327932..cca969067 100644
+--- a/backend/internal/initialize/app.go
++++ b/backend/internal/initialize/app.go
+@@ -99,8 +99,8 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 	// 发信与主机校验都经 netguard，拒绝内网 / 回环 / 链路本地
+ 	auditRepo := repository.NewAdminAuditRepository(db)
+ 	settingsSvc := service.NewSettingsService(repository.NewSystemSettingRepository(db), auditRepo)
+-	pricingRepo := repository.NewSystemSettingRepository(db)
+-	pricingSvc := service.NewPricingSettingsService(pricingRepo, nil)
++	var pricingSvc *service.PricingSettingsService
++	var exchangeRates *fx.Service
+ 	smtpSvc := service.NewSMTPService(repository.NewSMTPSettingRepository(db), mailer.NewSMTPSender(nil), auditRepo, cfg.AI.SecretKey, service.NewNetguardHostChecker())
+ 	userSvc := service.NewUserService(service.UserDeps{
+ 		Repo: userRepo, Cache: userCache, Codes: cache.NewRegisterCodeStore(rdb),
+@@ -128,11 +128,21 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 	canvasProjectRepo := repository.NewCanvasProjectRepository(db)
+ 
+ 	// 命令行：设备授权签发的是同一套 JWT（含 token_version，改密码后同样失效）。
+-	cliDeviceRepo := repository.NewCLIDeviceRepository(db)
+-	cliDeviceSvc := service.NewCLIDeviceService(service.CLIDeviceDeps{
+-		Repo: cliDeviceRepo, Users: userRepo, Issuer: userSvc, TokenDays: settingsSvc,
+-		Limiter: cache.NewRegisterCodeStore(rdb), // 申请设备码免登录，按 IP 限频；Redis 关闭时降级为进程内存
+-	})
++	var cliDevice *handler.CLIDeviceHandler
++	var cliInstall *handler.CLIInstallHandler
++	var cliCleaner *service.CLIDeviceCleaner
++	var loginCleaner *service.LoginLogCleaner
++	if gatewayAuth == nil {
++		cliDeviceRepo := repository.NewCLIDeviceRepository(db)
++		cliDeviceSvc := service.NewCLIDeviceService(service.CLIDeviceDeps{
++			Repo: cliDeviceRepo, Users: userRepo, Issuer: userSvc, TokenDays: settingsSvc,
++			Limiter: cache.NewRegisterCodeStore(rdb), // 申请设备码免登录，按 IP 限频；Redis 关闭时降级为进程内存
++		})
++		cliDevice = handler.NewCLIDeviceHandler(cliDeviceSvc)
++		cliInstall = handler.NewCLIInstallHandler()
++		cliCleaner = service.NewCLIDeviceCleaner(cliDeviceRepo, nil)
++		loginCleaner = service.NewLoginLogCleaner(userRepo)
++	}
+ 
+ 	// AI 配置（平台协议 / 模型 / 凭证）：service 同时是 provider.Registry 与 provider.SecretResolver
+ 	aiConfigRepo := repository.NewAIConfigRepository(db)
+@@ -199,27 +209,32 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 	// 实时推送：Redis 开启时 ticket 存 Redis，关闭时降级为进程内存
+ 	ticketStore := ws.NewTicketStore(rdb)
+ 
+-	runnerClient, runnerStop, err := newPluginRunnerClient(cfg)
+-	if err != nil {
+-		closeRedis(rdb)
+-		closeDB(db)
+-		return nil, err
+-	}
+ 	virtualHumanRepo := repository.NewVirtualHumanRepository(db)
+ 	filedAssets := service.NewFiledAssetResolver(virtualHumanRepo)
+-	localExecutor := plugin.New(plugin.Options{
+-		Runner:      runnerClient,
+-		Codes:       pluginCodeStore{repo: aiPluginRepo},
+-		Secrets:     aiCfgSvc,
+-		Assets:      assetSvc,
+-		Saver:       assetSvc,
+-		FiledAssets: filedAssets, // 真人库里备案可用的图片换成 asset://
+-		IPAllowed:   outboundIPPolicy(cfg),
+-	})
+-
+-	var executor provider.Executor = localExecutor
++	var executor provider.Executor
++	var runnerClient plugin.RunnerClient
++	var runnerStop func()
++	var localExecutor *plugin.Executor
+ 	if platform != nil {
+ 		executor = appgateway.New(platform, assetSvc, assetSvc)
++	} else {
++		runnerClient, runnerStop, err = newPluginRunnerClient(cfg)
++		if err != nil {
++			closeRedis(rdb)
++			closeDB(db)
++			return nil, err
++		}
++		localExecutor = plugin.New(plugin.Options{
++			Runner:      runnerClient,
++			Codes:       pluginCodeStore{repo: aiPluginRepo},
++			Secrets:     aiCfgSvc,
++			Assets:      assetSvc,
++			Saver:       assetSvc,
++			FiledAssets: filedAssets, // 真人库里备案可用的图片换成 asset://
++			IPAllowed:   outboundIPPolicy(cfg),
++		})
++
++		executor = localExecutor
+ 	}
+ 	// 生成任务：提交 / 对账 / 取消 / 积分事务
+ 	taskRepo := repository.NewGenerationTaskRepository(db)
+@@ -313,8 +328,10 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 	})
+ 
+ 	// 配置服务反向依赖插件宿主与任务服务，所以组装完后再注入。
+-	aiCfgSvc.SetDryRunner(localExecutor)
+-	aiCfgSvc.SetTestTaskCreator(taskSvc)
++	if localExecutor != nil {
++		aiCfgSvc.SetDryRunner(localExecutor)
++		aiCfgSvc.SetTestTaskCreator(taskSvc)
++	}
+ 
+ 	// 画布 Agent：模型清单来自后台已发布的 agent 类型模型；会话、运行、审批在独立的 Agent 服务里，按 agent.enabled 装配平台 API 和反向代理
+ 	agentRepo := repository.NewAgentRepository(db)
+@@ -352,7 +369,7 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 		logger.Warn("Go 库里有旧的 Agent 运行还停在进行中，已标为中断", zap.Int64("runs", n))
+ 	}
+ 	// 插件与渠道管理同助手共用服务；审批写入复用原有预检、校验与版本分配。
+-	aiPluginSvc := service.NewAIPluginService(aiPluginRepo, aiCfgSvc, aiChannelRepo, plugin.NewPrechecker(runnerClient), aiCfgSvc)
++	var aiPluginSvc *service.AIPluginService
+ 	aiChannelSvc := service.NewAIChannelService(aiChannelRepo, aiCfgSvc, aiCfgSvc, localExecutor, aiChannelRepo, aiCfgSvc)
+ 	// 方舟虚拟人像库：真人库和生成时的审核状态查询共用一个客户端；解析器比渠道服务先建，这里补上备案目标
+ 	arkAssets := arkasset.New(arkasset.Options{})
+@@ -365,22 +382,30 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 		Batches:  virtualHumanRepo,
+ 		Workflow: &service.FilingWorkflow{Store: virtualHumanRepo, Client: arkAssets, LoadTargetKeys: aiChannelSvc.LoadFilingKeys},
+ 	})
+-	adminAuditRepo := repository.NewAdminAssistantRepository(db)
+-	adminUsers := service.NewAdminUserService(userRepo, auditRepo, settingsSvc, service.WithAdminControls(service.AdminControls{
+-		Credits: taskRepo, // 积分调整与任务冻结 / 结算共用 LockCredit 行锁
+-		Users:   userSvc,  // 封禁 / 启用 / 改并发后清用户状态缓存
+-		Tasks:   taskSvc,  // 封禁并取消任务：复用任务服务的取消与退款流程
+-		Conns:   hub,      // 封禁后断开该用户全部 WebSocket
+-	}))
+-	adminUsage := service.NewAdminUsageService(repository.NewAdminUsageRepository(db))
+ 	adminLogs := service.NewAuditLogService(auditRepo)
+-	management := agentsvc.AdminManagementDeps{Users: adminUsers, Register: settingsSvc, SMTP: smtpSvc, Storages: storageSvc, Processors: processorSvc, Usage: adminUsage, Logs: adminLogs, Operations: adminAuditRepo}
+-	if gatewayAuth != nil {
+-		management.Users, management.Register = nil, nil
+-	}
+-	adminAssistant := agentsvc.NewAdminAssistantService(agentsvc.AdminAssistantDeps{Management: &management, Models: aiConfigRepo, Writer: aiCfgSvc, Users: userRepo, Channels: aiChannelRepo, Settings: pricingSvc, Audit: adminAuditRepo, History: adminAuditRepo, Plugins: aiPluginRepo, PluginWriter: aiPluginSvc, ChannelWriter: aiChannelSvc, Checker: plugin.NewDraftChecker(runnerClient), Trials: aiCfgSvc, TrialAssets: assetRepo, TrialPreview: aiCfgSvc, Attempts: adminAuditRepo})
+-	if platform != nil {
+-		adminAssistant = nil
++	var adminAssistant *agentsvc.AdminAssistantService
++	var management agentsvc.AdminManagementDeps
++	var adminUsers *service.AdminUserService
++	var adminUsage *service.AdminUsageService
++	if platform == nil {
++		pricingRepo := repository.NewSystemSettingRepository(db)
++		pricingSvc = service.NewPricingSettingsService(pricingRepo, nil)
++		exchangeRates = fx.New(pricingRepo, outboundIPPolicy(cfg))
++		aiPluginSvc = service.NewAIPluginService(aiPluginRepo, aiCfgSvc, aiChannelRepo, plugin.NewPrechecker(runnerClient), aiCfgSvc)
++		adminAuditRepo := repository.NewAdminAssistantRepository(db)
++		adminUsers = service.NewAdminUserService(userRepo, auditRepo, settingsSvc, service.WithAdminControls(service.AdminControls{
++			Credits: taskRepo, // 积分调整与任务冻结 / 结算共用 LockCredit 行锁
++			Users:   userSvc,  // 封禁 / 启用 / 改并发后清用户状态缓存
++			Tasks:   taskSvc,  // 封禁并取消任务：复用任务服务的取消与退款流程
++			Conns:   hub,      // 封禁后断开该用户全部 WebSocket
++		}))
++		adminUsage = service.NewAdminUsageService(repository.NewAdminUsageRepository(db))
++
++		management = agentsvc.AdminManagementDeps{Users: adminUsers, Register: settingsSvc, SMTP: smtpSvc, Storages: storageSvc, Processors: processorSvc, Usage: adminUsage, Logs: adminLogs, Operations: adminAuditRepo}
++		if gatewayAuth != nil {
++			management.Users, management.Register = nil, nil
++		}
++		adminAssistant = agentsvc.NewAdminAssistantService(agentsvc.AdminAssistantDeps{Management: &management, Models: aiConfigRepo, Writer: aiCfgSvc, Users: userRepo, Channels: aiChannelRepo, Settings: pricingSvc, Audit: adminAuditRepo, History: adminAuditRepo, Plugins: aiPluginRepo, PluginWriter: aiPluginSvc, ChannelWriter: aiChannelSvc, Checker: plugin.NewDraftChecker(runnerClient), Trials: aiCfgSvc, TrialAssets: assetRepo, TrialPreview: aiCfgSvc, Attempts: adminAuditRepo})
+ 	}
+ 	agentRT, err := newAgentRuntime(cfg, agentDeps{admin: adminAssistant, tasks: taskSvc, assets: assetSvc, assetLinks: assetSvc, frames: newVideoFrames(), frameStore: assetFrameStore{assetSvc}, repo: agentRepo, agent: agentSvc, canvas: agentCanvasSvc, registry: registry, secrets: secrets, skills: skillSvc, drama: dramaSvc, segments: dramaSegments, toolCalls: observeRepo, modelRequests: observeRepo, ipAllowed: outboundIPPolicy(cfg), broadcaster: hub})
+ 	if err != nil {
+@@ -392,9 +417,11 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 
+ 	// 插件与渠道管理：aiChannelRepo 同时负责审计日志；变更后经 aiCfgSvc 刷新 Registry
+ 	// 内置插件按 key + version 登记（在 runner 就绪之后）；失败只记日志，不阻止启动
+-	regCtx, regCancel := context.WithTimeout(context.Background(), time.Minute)
+-	registerBuiltinPlugins(regCtx, aiPluginSvc)
+-	regCancel()
++	if aiPluginSvc != nil {
++		regCtx, regCancel := context.WithTimeout(context.Background(), time.Minute)
++		registerBuiltinPlugins(regCtx, aiPluginSvc)
++		regCancel()
++	}
+ 
+ 	// 生成任务队列（River）：任务调度、并发、重试之外的实例心跳与救回都交给它；业务处理仍是 worker。
+ 	// 入队和后台操作总是可用，是否在本实例执行任务由 ai.worker.enabled 决定（API-only 实例关闭它）。
+@@ -494,13 +521,14 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 		gateway = &handler.GatewayHandler{Auth: gatewayAuth}
+ 	}
+ 	modelHandler := handler.NewAIModelHandler(registry)
++	var statsModels service.AIStatsModels
+ 	if platform == nil {
++		statsModels = aiCfgSvc
+ 		modelHandler.WithFilingSupport(taskSvc)
+ 	}
+-	engineHTTP := router.New(cfg.Server.Mode, cfg.JWT.Secret, router.Handlers{
++	handlers := router.Handlers{
+ 		Gateway:             gateway,
+ 		Platform:            platformHandler,
+-		PricingSettings:     handler.NewPricingSettingsHandler(pricingSvc),
+ 		AgentProxy:          agentProxy,
+ 		Health:              handler.NewHealthHandler(db, rdb),
+ 		User:                handler.NewUserHandler(userSvc),
+@@ -527,8 +555,8 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 		CanvasCut:    handler.NewCanvasCutHandler(canvasCutSvc, taskQueue),
+ 		Conversation: handler.NewConversationHandler(service.NewConversationService(repository.NewConversationRepository(db), taskSvc)),
+ 		AgentSkill:   agenthandler.NewSkillHandler(skillSvc),
+-		CLIDevice:    handler.NewCLIDeviceHandler(cliDeviceSvc),
+-		CLIInstall:   handler.NewCLIInstallHandler(),
++		CLIDevice:    cliDevice,
++		CLIInstall:   cliInstall,
+ 		AgentObserve: agenthandler.NewAgentObserveHandler(observeSvc),
+ 		AnalysisToken: func(ctx context.Context, plain string) (uint64, uint64, error) {
+ 			who, err := observeSvc.AuthenticateToken(ctx, plain)
+@@ -547,11 +575,7 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 		VirtualHuman: handler.NewVirtualHumanHandler(virtualHumans),
+ 		Files:        handler.NewFilesHandler(assetSvc),
+ 		AIModel:      modelHandler,
+-		AdminAI:      handler.NewAdminAIHandler(aiCfgSvc),
+-		AdminCatalog: handler.NewAdminCatalogHandler(service.NewAICatalogService(aiChannelSvc, aiPluginSvc, aiCfgSvc)),
+-		AdminPlugin:  handler.NewAdminPluginHandler(aiPluginSvc),
+-		AdminChannel: handler.NewAdminChannelHandler(aiChannelSvc, aiCfgSvc, arkAssets),
+-		AdminStats:   handler.NewAdminStatsHandler(service.NewAIStatsService(repository.NewAIStatsRepository(db), aiCfgSvc)),
++		AdminStats:   handler.NewAdminStatsHandler(service.NewAIStatsService(repository.NewAIStatsRepository(db), statsModels)),
+ 		AdminQueue:   handler.NewAdminQueueHandler(adminQueue),
+ 		// River UI 能重试和删除 job，只许仍然启用的 super_admin 打开：停用的账号即使 cookie 还没过期也立即失效
+ 		RiverUI: handler.NewRiverUIHandler(riverUI, ticketStore, func(ctx context.Context, id uint64) (string, error) {
+@@ -564,8 +588,6 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 		AdminStorage:   handler.NewAdminStorageHandler(storageSvc),
+ 		AdminImageProc: handler.NewAdminImageProcessorHandler(processorSvc),
+ 		AdminMe:        handler.NewAdminMeHandler(roleLookup),
+-		AdminUser:      handler.NewAdminUserHandler(adminUsers),
+-		AdminUsage:     handler.NewAdminUsageHandler(adminUsage),
+ 		AdminLogs:      handler.NewAdminLogHandler(adminLogs),
+ 		AdminSettings:  handler.NewAdminSettingsHandler(settingsSvc, smtpSvc),
+ 		AdminSystem:    newAdminSystemHandler(cfg, db, taskRepo, auditRepo),
+@@ -576,10 +598,20 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 		AdminPayment:   pay.admin,
+ 		AdminRole:      roleLookup,
+ 		UserState:      stateLookup,
+-	})
++	}
++	if platform == nil {
++		handlers.PricingSettings = handler.NewPricingSettingsHandler(pricingSvc)
++		handlers.AdminAI = handler.NewAdminAIHandler(aiCfgSvc)
++		handlers.AdminCatalog = handler.NewAdminCatalogHandler(service.NewAICatalogService(aiChannelSvc, aiPluginSvc, aiCfgSvc))
++		handlers.AdminPlugin = handler.NewAdminPluginHandler(aiPluginSvc)
++		handlers.AdminChannel = handler.NewAdminChannelHandler(aiChannelSvc, aiCfgSvc, arkAssets)
++		handlers.AdminUser = handler.NewAdminUserHandler(adminUsers)
++		handlers.AdminUsage = handler.NewAdminUsageHandler(adminUsage)
++	}
++	engineHTTP := router.New(cfg.Server.Mode, cfg.JWT.Secret, handlers)
+ 
+ 	return &App{
+-		fx:                  fx.New(pricingRepo, outboundIPPolicy(cfg)),
++		fx:                  exchangeRates,
+ 		cfg:                 cfg,
+ 		db:                  db,
+ 		rdb:                 rdb,
+@@ -593,8 +625,8 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 		queueConn:           queueConn,
+ 		runnerStop:          runnerStop,
+ 		assets:              assetSvc,
+-		loginLogs:           service.NewLoginLogCleaner(userRepo),
+-		cliDevices:          service.NewCLIDeviceCleaner(cliDeviceRepo, nil),
++		loginLogs:           loginCleaner,
++		cliDevices:          cliCleaner,
+ 		observe:             observeSvc,
+ 		payment:             pay.svc,
+ 		server: &http.Server{
+@@ -746,28 +778,32 @@ func (a *App) Run(ctx context.Context) error {
+ 	}()
+ 
+ 	// 登录记录清理：同样先于关库停止
+-	loginCtx, loginCancel := context.WithCancel(context.Background())
+-	loginDone := make(chan struct{})
+-	go func() {
+-		defer close(loginDone)
+-		a.cleanupLoginLogs(loginCtx)
+-	}()
+-	defer func() {
+-		loginCancel()
+-		<-loginDone
+-	}()
++	if a.loginLogs != nil {
++		loginCtx, loginCancel := context.WithCancel(context.Background())
++		loginDone := make(chan struct{})
++		go func() {
++			defer close(loginDone)
++			a.cleanupLoginLogs(loginCtx)
++		}()
++		defer func() {
++			loginCancel()
++			<-loginDone
++		}()
++	}
+ 
+ 	// 命令行设备码清理：同样先于关库停止
+-	cliCtx, cliCancel := context.WithCancel(context.Background())
+-	cliDone := make(chan struct{})
+-	go func() {
+-		defer close(cliDone)
+-		a.cleanupCLIDevices(cliCtx)
+-	}()
+-	defer func() {
+-		cliCancel()
+-		<-cliDone
+-	}()
++	if a.cliDevices != nil {
++		cliCtx, cliCancel := context.WithCancel(context.Background())
++		cliDone := make(chan struct{})
++		go func() {
++			defer close(cliDone)
++			a.cleanupCLIDevices(cliCtx)
++		}()
++		defer func() {
++			cliCancel()
++			<-cliDone
++		}()
++	}
+ 
+ 	// Agent 观测大字段清理：先于关库停止
+ 	observeCtx, observeCancel := context.WithCancel(context.Background())
+diff --git a/backend/internal/model/ai_stats.go b/backend/internal/model/ai_stats.go
+index fa473a9ff..d44872730 100644
+--- a/backend/internal/model/ai_stats.go
++++ b/backend/internal/model/ai_stats.go
+@@ -11,9 +11,10 @@ type AIStatsDay struct {
+ 
+ // AIStatsModelKind 是按（模型, 类型）分组的任务数，仓储层的一行；服务层再折成按模型、按类型两张表。
+ type AIStatsModelKind struct {
+-	Model string `json:"model"` // 模型 key（generation_tasks.model_id）
+-	Kind  string `json:"kind"`  // 任务类型：video / image / audio / text
+-	Count int    `json:"count"` // 任务数
++	SnapshotLabel string `json:"-"`
++	Model         string `json:"model"` // 模型 key（generation_tasks.model_id）
++	Kind          string `json:"kind"`  // 任务类型：video / image / audio / text
++	Count         int    `json:"count"` // 任务数
+ }
+ 
+ // AIStatsModelCount 是一个模型的调用数。
+diff --git a/backend/internal/repository/ai_stats.go b/backend/internal/repository/ai_stats.go
+index 069752837..a2b2e260a 100644
+--- a/backend/internal/repository/ai_stats.go
++++ b/backend/internal/repository/ai_stats.go
+@@ -42,7 +42,8 @@ func (r *AIStatsRepository) DailyBuckets(ctx context.Context, tz string, from, t
+ func (r *AIStatsRepository) ModelKindCounts(ctx context.Context, from, to time.Time) ([]model.AIStatsModelKind, error) {
+ 	var rows []model.AIStatsModelKind
+ 	err := r.db.WithContext(ctx).Raw(`
+-		SELECT model_id AS model, kind, COUNT(*) AS count
++		SELECT model_id AS model, kind, COUNT(*) AS count,
++          MAX(config_snapshot #>> '{model,label}') FILTER (WHERE provider = 'omwai_gateway') AS snapshot_label
+ 		FROM generation_tasks
+ 		WHERE is_test = FALSE AND created_at >= ? AND created_at < ?
+ 		GROUP BY model_id, kind`, from, to).Scan(&rows).Error
+diff --git a/backend/internal/router/router.go b/backend/internal/router/router.go
+index fdcbf744a..202341fd8 100644
+--- a/backend/internal/router/router.go
++++ b/backend/internal/router/router.go
+@@ -99,8 +99,8 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 	v1 := r.Group("/api/v1")
+ 	{
+ 		// 无需鉴权
+-		v1.GET("/auth/config", h.User.Config)
+ 		if h.Gateway == nil {
++			v1.GET("/auth/config", h.User.Config)
+ 			v1.POST("/auth/register/code", h.User.SendRegisterCode)
+ 			v1.POST("/auth/register", h.User.Register)
+ 			v1.POST("/auth/login", h.User.Login)
+@@ -109,10 +109,10 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 			// 命令行登录：设备授权（RFC 8628 简化版）。申请与轮询发生在拿到令牌之前，不能要求登录态。
+ 			v1.POST("/auth/cli/device", h.CLIDevice.Start)
+ 			v1.POST("/auth/cli/token", h.CLIDevice.Poll)
++			// 命令行一键安装：脚本是内嵌的固定内容，不读请求头；安装包从 GitHub Release 下载并校验 sha256
++			v1.GET("/cli/install.sh", h.CLIInstall.Unix)
++			v1.GET("/cli/install.ps1", h.CLIInstall.Windows)
+ 		}
+-		// 命令行一键安装：脚本是内嵌的固定内容，不读请求头；安装包从 GitHub Release 下载并校验 sha256
+-		v1.GET("/cli/install.sh", h.CLIInstall.Unix)
+-		v1.GET("/cli/install.ps1", h.CLIInstall.Windows)
+ 		v1.GET("/showcase", h.Showcase.Public) // 登录页背景轮播：未登录即可读取，只暴露播放所需字段
+ 		// 画风预览图：后台新上传的图落在平台存储里，<img> 需要直接引用。
+ 		// 与 /files 一样不鉴权（key 里是 uuid，猜不出来），但归属是预设而不是素材，所以按 preview_key 反查存储
+@@ -628,10 +628,12 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 
+ 		// 使用记录：全站生成任务的流水、摘要与详情，全部只读，admin 与 super_admin 同权。
+ 		// summary 是静态段，与 /:ref 同层，Gin 优先匹配静态段，不冲突（router 测试覆盖）
+-		adminUsage := auth.Group("/admin/usage", middleware.RequireAdmin(h.AdminRole))
+-		adminUsage.GET("", h.AdminUsage.List)
+-		adminUsage.GET("/summary", h.AdminUsage.Summary)
+-		adminUsage.GET("/:ref", h.AdminUsage.Get)
++		if h.Platform == nil {
++			adminUsage := auth.Group("/admin/usage", middleware.RequireAdmin(h.AdminRole))
++			adminUsage.GET("", h.AdminUsage.List)
++			adminUsage.GET("/summary", h.AdminUsage.Summary)
++			adminUsage.GET("/:ref", h.AdminUsage.Get)
++		}
+ 
+ 		// 日志管理 › 操作审计：两张审计表合并后的只读列表，admin 与 super_admin 同权
+ 		adminLogs := auth.Group("/admin/logs", middleware.RequireAdmin(h.AdminRole))
+@@ -648,7 +650,6 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 
+ 		// 系统设置（注册 / 邮件）：读 = admin 或 super_admin；写 = 仅 super_admin。SMTP 密码只写不读。
+ 		settings := auth.Group("/admin/settings", middleware.RequireAdmin(h.AdminRole))
+-		settings.GET("/register", h.AdminSettings.GetRegister)
+ 		if h.Platform == nil {
+ 			assistant := auth.Group("/admin/assistant", middleware.RequireAdmin(h.AdminRole))
+ 			assistant.GET("/sessions", agentRoute(h.AgentProxy))
+@@ -657,12 +658,15 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 			settings.PUT("/pricing", h.PricingSettings.Update)
+ 		}
+ 		if h.Gateway == nil {
++			settings.GET("/register", h.AdminSettings.GetRegister)
+ 			settings.PUT("/register", superOnly, h.AdminSettings.UpdateRegister)
+ 		}
+-		settings.GET("/smtp", h.AdminSettings.GetSMTP)
+-		settings.PUT("/smtp", superOnly, h.AdminSettings.UpdateSMTP)
+-		settings.PUT("/smtp/password", superOnly, h.AdminSettings.SetSMTPPassword)
+-		settings.POST("/smtp/test", superOnly, h.AdminSettings.TestSMTP)
++		if h.Platform == nil {
++			settings.GET("/smtp", h.AdminSettings.GetSMTP)
++			settings.PUT("/smtp", superOnly, h.AdminSettings.UpdateSMTP)
++			settings.PUT("/smtp/password", superOnly, h.AdminSettings.SetSMTPPassword)
++			settings.POST("/smtp/test", superOnly, h.AdminSettings.TestSMTP)
++		}
+ 
+ 		// 支付管理：读与商品、订单操作 = admin 或 super_admin；全局设置与渠道配置的写（含校验、启用、停用）= 仅 super_admin。
+ 		// 渠道密钥只写不读，响应里只有「是否已设置」。sort 是静态段，与 /:id 同层，Gin 优先匹配静态段。
+diff --git a/backend/internal/service/ai_stats.go b/backend/internal/service/ai_stats.go
+index f18b8b0c7..61624978e 100644
+--- a/backend/internal/service/ai_stats.go
++++ b/backend/internal/service/ai_stats.go
+@@ -75,13 +75,20 @@ func (s *AIStatsService) Stats(ctx context.Context, days int) (*model.AIStatsVie
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	items, err := s.models.ListConfigs(ctx)
+-	if err != nil {
+-		return nil, err
+-	}
+-	labels := make(map[string]string, len(items))
+-	for _, it := range items {
+-		labels[it.Key] = it.Label
++	// 网关模型键是不可读的稳定 ID，历史任务以生成时的名称展示，无需访问当前用户目录。
++	labels := make(map[string]string, len(counts))
++	if s.models == nil {
++		for _, row := range counts {
++			labels[row.Model] = row.SnapshotLabel
++		}
++	} else {
++		items, err := s.models.ListConfigs(ctx)
++		if err != nil {
++			return nil, err
++		}
++		for _, it := range items {
++			labels[it.Key] = it.Label
++		}
+ 	}
+ 	return &model.AIStatsView{Days: days, Daily: daily, ByModel: foldByModel(counts, labels), ByKind: foldByKind(counts)}, nil
+ }
+diff --git a/backend/internal/tests/repository/ai_stats_test.go b/backend/internal/tests/repository/ai_stats_test.go
+index 83ac2a0e4..bf4604a50 100644
+--- a/backend/internal/tests/repository/ai_stats_test.go
++++ b/backend/internal/tests/repository/ai_stats_test.go
+@@ -94,6 +94,19 @@ func TestAIStatsRepo_ModelKindCounts(t *testing.T) {
+ 	}
+ }
+ 
++func TestAIStatsRepo_GatewaySnapshotLabel(t *testing.T) {
++	db := gtTestDB(t)
++	from := time.Now().UTC().Truncate(time.Second)
++	gtChannelTask(t, NewGenerationTaskRepository(db), "omwai_gateway", model.TaskSucceeded, from, func(task *model.GenerationTask) {
++		task.ModelKey = "image-hash"
++		task.ConfigSnapshot = []byte(`{"model":{"label":"Studio Image"}}`)
++	})
++	rows, err := NewAIStatsRepository(db).ModelKindCounts(t.Context(), from, from.Add(time.Hour))
++	if err != nil || len(rows) != 1 || rows[0].SnapshotLabel != "Studio Image" {
++		t.Fatalf("snapshot label: %+v %v", rows, err)
++	}
++}
++
+ // 全站按时间范围聚合要走 created_at 单列索引，不能只有 (user_id, created_at)。
+ func TestGenerationTask_HasCreatedAtIndex(t *testing.T) {
+ 	db := gtTestDB(t)
+diff --git a/backend/internal/tests/router/gateway_auth_test.go b/backend/internal/tests/router/gateway_auth_test.go
+index a955a557e..a295f8fd9 100644
+--- a/backend/internal/tests/router/gateway_auth_test.go
++++ b/backend/internal/tests/router/gateway_auth_test.go
+@@ -84,7 +84,9 @@ func TestGatewayLoginRoutes(t *testing.T) {
+ 	for _, path := range []string{"/auth/login", "/auth/register", "/auth/cli/token", "/auth/forgot-password/reset"} {
+ 		request("POST", path, "{}", "", 404)
+ 	}
+-	request("GET", "/admin/users", "", "", 404)
++	for _, path := range []string{"/admin/users", "/auth/config", "/admin/settings/register", "/cli/install.sh", "/cli/install.ps1", "/admin/agent/tokens"} {
++		request("GET", path, "", "", 404)
++	}
+ 	request("POST", "/auth/gateway", "{}", "", 400)
+ 	payload := `{"code":"valid","verifier":"` + strings.Repeat("v", 43) + `"}`
+ 	request("POST", "/auth/gateway", strings.Replace(payload, "valid", "invalid", 1), "", 401)
+@@ -108,7 +110,7 @@ func TestGatewayLoginRoutes(t *testing.T) {
+ 	handlers.Platform = &handler.GatewayPlatformHandler{Platform: g}
+ 	handlers.AIModel = handler.NewAIModelHandler(g)
+ 	r = router.New("test", proxyJWTSecret, handlers)
+-	for _, path := range []string{"/admin/ai/channels", "/admin/ai/models", "/admin/ai/plugins", "/payment/store", "/admin/payment/settings", "/admin/settings/pricing"} {
++	for _, path := range []string{"/admin/ai/channels", "/admin/ai/models", "/admin/ai/plugins", "/payment/store", "/admin/payment/settings", "/admin/settings/pricing", "/admin/settings/smtp", "/admin/usage", "/admin/assistant/sessions"} {
+ 		request("GET", path, "", res.Data.Token, 404)
+ 	}
+ 	request("GET", "/credits", "", old, 401)
+diff --git a/backend/internal/tests/service/ai_stats_test.go b/backend/internal/tests/service/ai_stats_test.go
+index 160131fc5..f00c5b06f 100644
+--- a/backend/internal/tests/service/ai_stats_test.go
++++ b/backend/internal/tests/service/ai_stats_test.go
+@@ -118,6 +118,14 @@ func TestAIStatsService_Stats_ByModelAndKind(t *testing.T) {
+ 	}
+ }
+ 
++func TestAIStatsService_GatewayLabels(t *testing.T) {
++	repo := &aiconfigfake.StatsRepo{ModelKinds: []model.AIStatsModelKind{{Model: "image-hash", Kind: "image", Count: 3, SnapshotLabel: "Studio Image"}}}
++	got, err := NewAIStatsService(repo, nil).Stats(t.Context(), 7)
++	if err != nil || len(got.ByModel) != 1 || got.ByModel[0].Label != "Studio Image" {
++		t.Fatalf("gateway stats: %+v %v", got, err)
++	}
++}
++
+ func TestAIStatsService_Stats_EmptyIsNotNull(t *testing.T) {
+ 	got, err := newStatsSvc(&aiconfigfake.StatsRepo{}, statsModels{}).Stats(context.Background(), 7)
+ 	if err != nil {
+diff --git a/web/src/components/home/sidebar-account.tsx b/web/src/components/home/sidebar-account.tsx
+index a5fcae451..7e9bc62a2 100644
+--- a/web/src/components/home/sidebar-account.tsx
++++ b/web/src/components/home/sidebar-account.tsx
+@@ -1,3 +1,4 @@
++import { gatewayUrl } from "@/utils/auth/gateway";
+ import { useState, type ReactNode } from "react";
+ import { Terminal, User } from "lucide-react";
+ import { useNavigate } from "react-router";
+@@ -15,7 +16,7 @@ import { avatarInitial, displayName } from "@/utils/profile/profile-rules";
+ 
+ /**
+  * 侧栏底部的账号菜单，首页侧栏和后台侧栏共用，保证两边的头像、名称、菜单项一致：
+- * 头像和名称读当前用户资料（资料没拉到时用令牌里的用户名兜底），菜单里固定有「个人中心」和「连镜 CLI」。
++ * 头像和名称读当前用户资料（资料没拉到时用令牌里的用户名兜底），网关登录不提供本地 CLI 授权。
+  * 「连镜 CLI」打开 CLI 弹窗；弹窗挂在下拉菜单外面，菜单收起时不会把它一起卸掉。
+  * @param children 「个人中心」下面的额外菜单项，比如首页的「管理后台」；「连镜 CLI」排在它们后面
+  */
+@@ -45,12 +46,14 @@ export function SidebarAccount({ children }: { children?: ReactNode }) {
+           {t("account.profile")}
+         </DropdownMenuItem>
+         {children}
+-        <DropdownMenuItem onClick={() => setCLIOpen(true)}>
+-          <Terminal />
+-          {t("account.cli")}
+-        </DropdownMenuItem>
++        {!gatewayUrl && (
++          <DropdownMenuItem onClick={() => setCLIOpen(true)}>
++            <Terminal />
++            {t("account.cli")}
++          </DropdownMenuItem>
++        )}
+       </NavUser>
+-      <CLIAgentDialog open={cliOpen} onOpenChange={setCLIOpen} />
++      {!gatewayUrl && <CLIAgentDialog open={cliOpen} onOpenChange={setCLIOpen} />}
+     </>
+   );
+ }
+diff --git a/web/src/pages/admin/admin-nav.ts b/web/src/pages/admin/admin-nav.ts
+index 5838f5507..dc989a868 100644
+--- a/web/src/pages/admin/admin-nav.ts
++++ b/web/src/pages/admin/admin-nav.ts
+@@ -41,14 +41,15 @@ const managedPaths = new Set([
+   "ai/models/new",
+   "ai/channels",
+   "ai/plugins",
+-  "agent/tokens",
+   "payment",
+   "usage",
+   "settings/pricing",
+   "settings/email",
+ ]);
++const identityPaths = new Set(["users", "settings/register", "agent/tokens", "cli", "cli/docs"]);
+ export const platformManaged = (path?: string) =>
+-  platformEnabled && !!path && managedPaths.has(path);
++  !!path &&
++  ((!!gatewayUrl && identityPaths.has(path)) || (platformEnabled && managedPaths.has(path)));
+ 
+ const sections: AdminNavSection[] = [
+   {
+@@ -73,7 +74,7 @@ const sections: AdminNavSection[] = [
+   {
+     label: "users",
+     items: [
+-      ...(gatewayUrl ? [] : [{ to: "users", label: "userManagement", icon: Users }]),
++      { to: "users", label: "userManagement", icon: Users },
+       { to: "payment", label: "payment", icon: Wallet },
+       { to: "usage", label: "usage", icon: Activity },
+     ],
+@@ -87,7 +88,7 @@ const sections: AdminNavSection[] = [
+     items: [
+       { to: "settings/storage", label: "storage", icon: HardDrive },
+       { to: "settings/image-processor", label: "imageProcessor", icon: ImageDown },
+-      ...(gatewayUrl ? [] : [{ to: "settings/register", label: "register", icon: UserPlus }]),
++      { to: "settings/register", label: "register", icon: UserPlus },
+       { to: "settings/pricing", label: "pricing", icon: Coins },
+       { to: "settings/email", label: "email", icon: Mail },
+       { to: "settings/announcements", label: "announcements", icon: Megaphone },
+diff --git a/web/src/pages/admin/admin-sidebar.tsx b/web/src/pages/admin/admin-sidebar.tsx
+index 6bc30cc0d..1f9141276 100644
+--- a/web/src/pages/admin/admin-sidebar.tsx
++++ b/web/src/pages/admin/admin-sidebar.tsx
+@@ -1,7 +1,10 @@
++import { gatewayUrl } from "@/utils/auth/gateway";
++import { useAdminStore } from "@/store/admin";
++import { canManageInfra } from "@/utils/admin/role";
+ import { platformEnabled, platformLink } from "@/utils/auth/platform";
+ import { useEffect } from "react";
+ import { useTranslation } from "react-i18next";
+-import { ArrowLeft, RadioTower, Boxes } from "lucide-react";
++import { ArrowLeft, RadioTower, Boxes, Users, Coins, Activity } from "lucide-react";
+ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+ import { Link, useLocation } from "react-router";
+ 
+@@ -36,6 +39,7 @@ const VERSION_PATH = "settings/version";
+ 
+ export function AdminSidebar() {
+   const { t } = useTranslation("admin");
++  const root = useAdminStore((state) => canManageInfra(state.role));
+   const { pathname } = useLocation();
+   const { setOpenMobile } = useSidebar();
+   const check = useSystemUpdateStore((state) => state.check);
+@@ -50,29 +54,39 @@ export function AdminSidebar() {
+         </div>
+       </SidebarHeader>
+       <SidebarContent>
+-        {platformEnabled && (
++        {gatewayUrl && (
+           <SidebarGroup>
+             <SidebarGroupLabel>{t("common:platform.gateway")}</SidebarGroupLabel>
+             <SidebarMenu>
+               {(
+                 [
+-                  ["/channels", RadioTower, "channels"],
+-                  ["/models", Boxes, "models"],
++                  ["/users", Users, "nav.userManagement"],
++                  ["/channels", RadioTower, "common:platform.channels"],
++                  ["/models", Boxes, "common:platform.models"],
++                  ["/system-settings/billing/model-pricing", Coins, "nav.pricing"],
++                  ["/usage-logs", Activity, "nav.usage"],
+                 ] as const
+-              ).map(([path, Icon, label]) => (
+-                <SidebarMenuItem key={path}>
+-                  <SidebarMenuButton
+-                    className={NAV_LINK_CLASS}
+-                    tooltip={t(`common:platform.${label}`)}
+-                    render={
+-                      <a href={platformLink(path)} target="_blank" rel="noopener noreferrer" />
+-                    }
+-                  >
+-                    <Icon />
+-                    <span>{t(`common:platform.${label}`)}</span>
+-                  </SidebarMenuButton>
+-                </SidebarMenuItem>
+-              ))}
++              )
++                .filter(
++                  ([path]) =>
++                    path === "/users" ||
++                    (platformEnabled &&
++                      (path !== "/system-settings/billing/model-pricing" || root)),
++                )
++                .map(([path, Icon, label]) => (
++                  <SidebarMenuItem key={path}>
++                    <SidebarMenuButton
++                      className={NAV_LINK_CLASS}
++                      tooltip={t(label)}
++                      render={
++                        <a href={platformLink(path)} target="_blank" rel="noopener noreferrer" />
++                      }
++                    >
++                      <Icon />
++                      <span>{t(label)}</span>
++                    </SidebarMenuButton>
++                  </SidebarMenuItem>
++                ))}
+             </SidebarMenu>
+           </SidebarGroup>
+         )}
+diff --git a/web/src/router/index.tsx b/web/src/router/index.tsx
+index 3dd606463..6be36f05a 100644
+--- a/web/src/router/index.tsx
++++ b/web/src/router/index.tsx
+@@ -10,26 +10,17 @@ import CollaborationPage from "@/pages/canvas/collaboration";
+ import { DialogHost } from "@/components/dialog-host";
+ import { WsRuntime } from "@/components/ws-runtime";
+ import AdminLayout from "@/pages/admin/layout";
+-import ChannelsPage from "@/pages/admin/ai/channels";
+ import DramaPresetsPage from "@/pages/admin/drama-presets";
+ import { channelsPagePath, legacyModelsRedirect } from "@/utils/admin/channel-route";
+-import PluginsPage from "@/pages/admin/ai/plugins";
+ import ImageProcessorPage from "@/pages/admin/image-processor";
+ import AgentRunsPage from "@/pages/admin/agent-runs";
+ import AgentSkillsPage from "@/pages/admin/agent-skills";
+ import SkillDetailRedirect from "@/pages/admin/agent-skills/skill-detail";
+ import AgentStepsPage from "@/pages/admin/agent-steps";
+-import AgentTokensPage from "@/pages/admin/agent-tokens";
+ import StoragePage from "@/pages/admin/storage";
+-import UsersPage from "@/pages/admin/users";
+-import PaymentAdminPage from "@/pages/admin/payment";
+-import UsagePage from "@/pages/admin/usage";
+ import AuditsPage from "@/pages/admin/logs";
+-import EmailSettingsPage from "@/pages/admin/settings/email-settings";
+ import ShowcaseSettingsPage from "@/pages/admin/settings/showcase";
+ import AnnouncementsSettingsPage from "@/pages/admin/settings/announcements";
+-import PricingSettingsPage from "@/pages/admin/settings/pricing-settings";
+-import RegisterSettingsPage from "@/pages/admin/settings/register-settings";
+ import VersionSettingsPage from "@/pages/admin/settings/version-settings";
+ import Assets from "@/pages/assets";
+ import Canvas from "@/pages/canvas";
+@@ -125,7 +116,7 @@ export const router = createBrowserRouter([
+           /** 命令行登录的确认页：授权的就是当前账号，所以要登录；未登录会带着 ?code= 跳去登录再回来 */
+           {
+             path: "/cli/authorize",
+-            element: <CLIAuthorize />,
++            element: gatewayUrl ? <Navigate to="/" replace /> : <CLIAuthorize />,
+           },
+           {
+             /** 首页和所有画布共用侧栏 + 顶栏 */
+@@ -141,8 +132,11 @@ export const router = createBrowserRouter([
+               { path: "conversations/:id", element: <Conversation /> },
+               { path: "profile", element: <Profile /> },
+               /** 命令行（CLI）：自己那页，用户与后台共用同一个组件 */
+-              { path: "cli", element: <CLIPage /> },
+-              { path: "cli/docs", element: <CLIDocsPage /> },
++              { path: "cli", element: gatewayUrl ? <Navigate to="/" replace /> : <CLIPage /> },
++              {
++                path: "cli/docs",
++                element: gatewayUrl ? <Navigate to="/" replace /> : <CLIDocsPage />,
++              },
+             ],
+           },
+           {
+@@ -194,10 +188,20 @@ export const router = createBrowserRouter([
+               { path: "ai/models", element: <LegacyModelsRedirect /> },
+               // 旧链接：新建模型曾占用这个地址，现在模型在渠道与模型主从页里管理
+               { path: "ai/models/new", element: <Navigate to={channelsPagePath()} replace /> },
+-              { path: "ai/channels", element: <ChannelsPage /> },
++              {
++                path: "ai/channels",
++                lazy: async () => ({
++                  Component: (await import("@/pages/admin/ai/channels")).default,
++                }),
++              },
+               // 开拍设置的题材 / 画风目录：导航里紧跟在模型渠道下面
+               { path: "drama-presets", element: <DramaPresetsPage /> },
+-              { path: "ai/plugins", element: <PluginsPage /> },
++              {
++                path: "ai/plugins",
++                lazy: async () => ({
++                  Component: (await import("@/pages/admin/ai/plugins")).default,
++                }),
++              },
+               { path: "agent", element: <Navigate to="skills" replace /> },
+               { path: "agent/skills", element: <AgentSkillsPage /> },
+               {
+@@ -210,15 +214,26 @@ export const router = createBrowserRouter([
+               { path: "agent/skills/:name", element: <SkillDetailRedirect /> },
+               { path: "agent/steps", element: <AgentStepsPage /> },
+               { path: "agent/runs", element: <AgentRunsPage /> },
+-              { path: "agent/tokens", element: <AgentTokensPage /> },
++              {
++                path: "agent/tokens",
++                lazy: async () => ({
++                  Component: (await import("@/pages/admin/agent-tokens")).default,
++                }),
++              },
+               { path: "cli", element: <CLIPage /> },
+               { path: "cli/docs", element: <CLIDocsPage /> },
+               {
+                 path: "users",
+-                element: gatewayUrl ? <Navigate to="/admin" replace /> : <UsersPage />,
++                lazy: async () => ({ Component: (await import("@/pages/admin/users")).default }),
++              },
++              {
++                path: "payment",
++                lazy: async () => ({ Component: (await import("@/pages/admin/payment")).default }),
++              },
++              {
++                path: "usage",
++                lazy: async () => ({ Component: (await import("@/pages/admin/usage")).default }),
+               },
+-              { path: "payment", element: <PaymentAdminPage /> },
+-              { path: "usage", element: <UsagePage /> },
+               { path: "logs", element: <Navigate to="audits" replace /> },
+               { path: "logs/audits", element: <AuditsPage /> },
+               { path: "settings", element: <Navigate to="storage" replace /> },
+@@ -226,10 +241,22 @@ export const router = createBrowserRouter([
+               { path: "settings/image-processor", element: <ImageProcessorPage /> },
+               {
+                 path: "settings/register",
+-                element: gatewayUrl ? <Navigate to="/admin" replace /> : <RegisterSettingsPage />,
++                lazy: async () => ({
++                  Component: (await import("@/pages/admin/settings/register-settings")).default,
++                }),
++              },
++              {
++                path: "settings/pricing",
++                lazy: async () => ({
++                  Component: (await import("@/pages/admin/settings/pricing-settings")).default,
++                }),
++              },
++              {
++                path: "settings/email",
++                lazy: async () => ({
++                  Component: (await import("@/pages/admin/settings/email-settings")).default,
++                }),
+               },
+-              { path: "settings/pricing", element: <PricingSettingsPage /> },
+-              { path: "settings/email", element: <EmailSettingsPage /> },
+               { path: "settings/announcements", element: <AnnouncementsSettingsPage /> },
+               { path: "settings/showcase", element: <ShowcaseSettingsPage /> },
+               { path: "settings/version", element: <VersionSettingsPage /> },
+diff --git a/web/src/tests/pages/login/gateway-mode.test.tsx b/web/src/tests/pages/login/gateway-mode.test.tsx
+index f8107a2f1..6b2df8487 100644
+--- a/web/src/tests/pages/login/gateway-mode.test.tsx
++++ b/web/src/tests/pages/login/gateway-mode.test.tsx
+@@ -1,7 +1,8 @@
+ import { expect, test } from "bun:test";
+ import { renderToStaticMarkup } from "react-dom/server";
+ import { AuthPanel } from "@/pages/login/auth-panel";
+-import { findNav } from "@/pages/admin/admin-nav";
++import { platformLink } from "@/utils/auth/platform";
++import { findNav, platformManaged } from "@/pages/admin/admin-nav";
+ import { adminTargetPath } from "@/utils/admin/assistant/change-result";
+ 
+ test("登录卡和后台入口遵循网关配置", () => {
+@@ -27,6 +28,12 @@ test("登录卡和后台入口遵循网关配置", () => {
+   expect(markup.includes('name="password"')).toBe(local);
+   expect(markup.includes("忘记密码")).toBe(local);
+   expect(markup.includes("通过网关登录")).toBe(!local);
++  expect(platformManaged("cli")).toBe(!local);
++  expect(platformManaged("cli/docs")).toBe(!local);
++  expect(platformLink("/users")).toBe(
++    local ? undefined : new URL("/users", process.env.VITE_OMWAI_GATEWAY_URL).href,
++  );
++  expect(!!findNav("/admin/agent/tokens")).toBe(local);
+   expect(!!findNav("/admin/users")).toBe(local);
+   expect(!!findNav("/admin/settings/register")).toBe(local);
+   expect(!!adminTargetPath("user", "1")).toBe(local);
+diff --git a/web/src/tests/pages/login/platform-mode.test.ts b/web/src/tests/pages/login/platform-mode.test.ts
+index 821857ad8..4378226a9 100644
+--- a/web/src/tests/pages/login/platform-mode.test.ts
++++ b/web/src/tests/pages/login/platform-mode.test.ts
+@@ -18,7 +18,7 @@ test("只有平台模式隐藏网关接管的后台入口，创作功能仍可
+   for (const path of [
+     "ai/channels",
+     "ai/plugins",
+-    "agent/tokens",
++    "settings/email",
+     "settings/pricing",
+     "payment",
+     "usage",
+diff --git a/web/src/utils/auth/platform.ts b/web/src/utils/auth/platform.ts
+index d3861b601..5eb60d37e 100644
+--- a/web/src/utils/auth/platform.ts
++++ b/web/src/utils/auth/platform.ts
+@@ -5,8 +5,16 @@ export const platformEnabled =
+   !!gatewayUrl && import.meta.env.VITE_OMWAI_PLATFORM_ENABLED === "true";
+ 
+ /** 只链接网关的固定页面，不携带创作站点的凭据和查询参数。 */
+-export function platformLink(path: "/channels" | "/models" | "/wallet" | "/usage-logs") {
+-  if (!platformEnabled) return undefined;
++export function platformLink(
++  path:
++    | "/users"
++    | "/system-settings/billing/model-pricing"
++    | "/channels"
++    | "/models"
++    | "/wallet"
++    | "/usage-logs",
++) {
++  if (!gatewayUrl || (!platformEnabled && path !== "/users")) return undefined;
+   try {
+     const url = new URL(path, gatewayUrl);
+     if (/^https?:$/.test(url.protocol) && !url.username && !url.password) return url.href;

@@ -15,7 +15,7 @@ const platform =
   process.env.VITE_OMWAI_PLATFORM_ENABLED === "true";
 
 test("只有平台模式隐藏网关接管的后台入口，创作功能仍可访问", () => {
-  expect(findNav("/admin/ai/channels")?.item.label).toBe(platform ? "modelManagement" : "channels");
+  expect(findNav("/admin/ai/channels")?.item.label).toBe("channels");
   expect(adminTargetPath("model", "x")).toBe("/admin/ai/channels?model=x");
   for (const path of ["ai/plugins", "settings/email", "settings/pricing", "payment", "usage"])
     expect(!!findNav(`/admin/${path}`)).toBe(!platform);

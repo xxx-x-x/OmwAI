@@ -21,6 +21,8 @@ import { ModelRows } from "./model-rows";
  */
 export function ModelTable({
   list,
+  gateway = false,
+  disabled = false,
   onReorder,
   selected,
   onSelectedChange,
@@ -31,28 +33,45 @@ export function ModelTable({
   onDelete,
 }: {
   /** 模型分页列表（useAdminList）：当页的行、总数、搜索 / 筛选 / 翻页 */
-  list: ReturnType<typeof useAdminList<ModelListItem>>;
+  gateway?: boolean;
+  disabled?: boolean;
+  list: Pick<
+    ReturnType<typeof useAdminList<ModelListItem>>,
+    | "q"
+    | "setQ"
+    | "filters"
+    | "setFilter"
+    | "items"
+    | "total"
+    | "state"
+    | "filtering"
+    | "reload"
+    | "page"
+    | "pageSize"
+    | "setPage"
+    | "setPageSize"
+  >;
   /** 拖动排序松手后顺序变了：当页（筛选后）模型的新顺序 */
-  onReorder: (keys: string[]) => void;
+  onReorder?: (keys: string[]) => void;
   selected: string[];
   onSelectedChange: (keys: string[]) => void;
   busyKey: string | null;
   onEdit: (key: string) => void;
-  onTest: (key: string) => void;
+  onTest?: (key: string) => void;
   onToggleEnabled: (key: string, enabled: boolean) => void;
-  onDelete: (item: ModelListItem) => void;
+  onDelete?: (item: ModelListItem) => void;
 }) {
   const { t } = useTranslation("admin");
   const STATUS_OPTIONS = [
     { value: "", label: t("screens.allStatus") },
     { value: "online", label: t("screens.online") },
-    { value: "broken", label: t("screens.broken") },
+    ...(gateway ? [] : [{ value: "broken", label: t("screens.broken") }]),
     { value: "offline", label: t("screens.offline") },
   ];
   const KIND_OPTIONS = [
     { value: "", label: t("screens.allCapabilities") },
     ...KIND_ORDER.map((kind) => ({ value: kind, label: t(`screens.${kind}`) })),
-    { value: PENDING_FILTER, label: t("screens.needsConfig") },
+    ...(gateway ? [] : [{ value: PENDING_FILTER, label: t("screens.needsConfig") }]),
   ];
   return (
     <div className="bg-chrome ring-chrome-border ring-1 shadow-lg backdrop-blur-xl backdrop-saturate-150 flex min-h-64 flex-1 flex-col overflow-hidden rounded-3xl">
@@ -88,6 +107,8 @@ export function ModelTable({
         <ModelRows
           className="overflow-visible rounded-none border-0"
           models={list.items}
+          gateway={gateway}
+          disabled={disabled}
           status={list.state}
           selected={selected}
           onSelectedChange={onSelectedChange}

@@ -1,0 +1,1263 @@
+diff --git a/backend/internal/handler/gateway_auth.go b/backend/internal/handler/gateway_auth.go
+new file mode 100644
+index 000000000..806d24ca8
+--- /dev/null
++++ b/backend/internal/handler/gateway_auth.go
+@@ -0,0 +1,53 @@
++package handler
++
++import (
++	"strings"
++
++	"github.com/gin-gonic/gin"
++
++	"video-canvas/internal/middleware"
++	"video-canvas/internal/pkg/errcode"
++	"video-canvas/internal/pkg/logger"
++	"video-canvas/internal/pkg/response"
++	"video-canvas/internal/service"
++)
++
++type GatewayHandler struct {
++	Auth *service.GatewayAuth
++}
++
++// Login 兑换授权码，返回与原登录接口相同的响应。
++func (h *GatewayHandler) Login(c *gin.Context) {
++	var req struct {
++		Code     string `json:"code" binding:"required,max=256"`
++		Verifier string `json:"verifier" binding:"required,min=43,max=128"`
++	}
++	if !BindJSON(c, &req) {
++		return
++	}
++	view, err := h.Auth.Login(c.Request.Context(), req.Code, req.Verifier)
++	if err != nil {
++		response.Fail(c, err)
++		return
++	}
++	c.Header("Cache-Control", "no-store")
++	response.OK(c, view)
++}
++
++// RequireSession 替代本地密码登录签发的 JWT 校验，网关不可用时不回退。
++func (h *GatewayHandler) RequireSession(c *gin.Context) {
++	scheme, raw, ok := strings.Cut(c.GetHeader("Authorization"), " ")
++	if !ok || !strings.EqualFold(scheme, "Bearer") {
++		response.Fail(c, errcode.ErrUnauthorized)
++		return
++	}
++	u, err := h.Auth.Authenticate(c.Request.Context(), strings.TrimSpace(raw))
++	if err != nil {
++		response.Fail(c, err)
++		return
++	}
++	c.Set(middleware.CtxUserIDKey, uint(u.ID))
++	c.Set(middleware.CtxUsernameKey, u.Username)
++	c.Set(middleware.CtxTokenVersionKey, u.TokenVersion)
++	c.Request = c.Request.WithContext(logger.WithUser(c.Request.Context(), u.ID))
++}
+diff --git a/backend/internal/initialize/app.go b/backend/internal/initialize/app.go
+index c00c390d5..8b864098b 100644
+--- a/backend/internal/initialize/app.go
++++ b/backend/internal/initialize/app.go
+@@ -83,6 +83,15 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 
+ 	// 用户
+ 	userRepo := repository.NewUserRepository(db)
++	var gatewayAuth *service.GatewayAuth
++	if origin := os.Getenv("OMWAI_GATEWAY_URL"); origin != "" {
++		gatewayAuth, err = service.NewGatewayAuth(origin, cfg.JWT.Secret, userRepo)
++		if err != nil {
++			closeRedis(rdb)
++			closeDB(db)
++			return nil, err
++		}
++	}
+ 	userCache := cache.NewUserCache(rdb)
+ 	// 注册 / 系统设置 / 邮件：设置库值优先、config 兜底；SMTP 密码复用 ai_secrets 的加密（APP_AI_SECRET_KEY），
+ 	// 发信与主机校验都经 netguard，拒绝内网 / 回环 / 链路本地
+@@ -346,6 +355,9 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 	adminUsage := service.NewAdminUsageService(repository.NewAdminUsageRepository(db))
+ 	adminLogs := service.NewAuditLogService(auditRepo)
+ 	management := agentsvc.AdminManagementDeps{Users: adminUsers, Register: settingsSvc, SMTP: smtpSvc, Storages: storageSvc, Processors: processorSvc, Usage: adminUsage, Logs: adminLogs, Operations: adminAuditRepo}
++	if gatewayAuth != nil {
++		management.Users, management.Register = nil, nil
++	}
+ 	adminAssistant := agentsvc.NewAdminAssistantService(agentsvc.AdminAssistantDeps{Management: &management, Models: aiConfigRepo, Writer: aiCfgSvc, Users: userRepo, Channels: aiChannelRepo, Settings: pricingSvc, Audit: adminAuditRepo, History: adminAuditRepo, Plugins: aiPluginRepo, PluginWriter: aiPluginSvc, ChannelWriter: aiChannelSvc, Checker: plugin.NewDraftChecker(runnerClient), Trials: aiCfgSvc, TrialAssets: assetRepo, TrialPreview: aiCfgSvc, Attempts: adminAuditRepo})
+ 	agentRT, err := newAgentRuntime(cfg, agentDeps{admin: adminAssistant, tasks: taskSvc, assets: assetSvc, assetLinks: assetSvc, frames: newVideoFrames(), frameStore: assetFrameStore{assetSvc}, repo: agentRepo, agent: agentSvc, canvas: agentCanvasSvc, registry: aiCfgSvc, secrets: aiCfgSvc, skills: skillSvc, drama: dramaSvc, segments: dramaSegments, toolCalls: observeRepo, modelRequests: observeRepo, ipAllowed: outboundIPPolicy(cfg), broadcaster: hub})
+ 	if err != nil {
+@@ -409,6 +421,16 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 	// 鉴权用的用户状态查询：RequireActive 与 RequireAdmin / RequireSuperAdmin 共用同一套（Redis 缓存，无 Redis 直接查库）。
+ 	// 封禁、改角色、重置密码时由 UserService.InvalidateUser 主动删缓存，所以不再需要进程内的角色缓存
+ 	stateLookup := func(ctx context.Context, id uint64) (*middleware.UserState, error) {
++		if gatewayAuth != nil {
++			u, err := userRepo.GetByID(ctx, id)
++			if err != nil {
++				return nil, err
++			}
++			if u.GatewayUserID == nil {
++				return nil, nil
++			}
++			return &middleware.UserState{Role: u.Role, Status: u.Status, TokenVersion: u.TokenVersion}, nil
++		}
+ 		u, err := userSvc.State(ctx, id)
+ 		if err != nil || u == nil {
+ 			return nil, err
+@@ -441,7 +463,12 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 	if agentProxy != nil {
+ 		agentProxy.WithRoleLookup(roleLookup)
+ 	}
++	var gateway *handler.GatewayHandler
++	if gatewayAuth != nil {
++		gateway = &handler.GatewayHandler{Auth: gatewayAuth}
++	}
+ 	engineHTTP := router.New(cfg.Server.Mode, cfg.JWT.Secret, router.Handlers{
++		Gateway:             gateway,
+ 		PricingSettings:     handler.NewPricingSettingsHandler(pricingSvc),
+ 		AgentProxy:          agentProxy,
+ 		Health:              handler.NewHealthHandler(db, rdb),
+diff --git a/backend/internal/model/user.go b/backend/internal/model/user.go
+index 30274d069..ae0cf5679 100644
+--- a/backend/internal/model/user.go
++++ b/backend/internal/model/user.go
+@@ -18,6 +18,7 @@ const (
+ // User 是用户表。该结构同时被序列化进 Redis 缓存（user:<id>），所以鉴权要用到的字段都要带 json 标签。
+ type User struct {
+ 	BaseModel
++	GatewayUserID   *uint64    `gorm:"uniqueIndex" json:"-"`
+ 	Username        string     `gorm:"size:64;uniqueIndex;not null" json:"username"`                                                     // 用户名，唯一
+ 	Password        string     `gorm:"size:128;not null" json:"-"`                                                                       // bcrypt 哈希后的密码
+ 	Nickname        string     `gorm:"size:64" json:"nickname"`                                                                          // 昵称
+diff --git a/backend/internal/repository/gateway_user.go b/backend/internal/repository/gateway_user.go
+new file mode 100644
+index 000000000..e46f1fc19
+--- /dev/null
++++ b/backend/internal/repository/gateway_user.go
+@@ -0,0 +1,21 @@
++package repository
++
++import (
++	"context"
++	"gorm.io/gorm/clause"
++	"strconv"
++	"video-canvas/internal/model"
++)
++
++// GatewayUser 以网关 ID 原子建档；冲突时只同步权限，不覆盖本地创作偏好。
++func (r *UserRepository) GatewayUser(ctx context.Context, id uint64, name, role string) (*model.User, error) {
++	u := model.User{GatewayUserID: &id, Username: "omwai_" + strconv.FormatUint(id, 10), Nickname: name, Password: "!", Role: role, Status: model.UserStatusActive}
++	err := r.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "gateway_user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"role", "updated_at"})}, clause.Returning{}).Create(&u).Error
++	if err != nil {
++		return nil, translate(err)
++	}
++	if u.DeletedAt.Valid {
++		return nil, ErrNotFound
++	}
++	return &u, nil
++}
+diff --git a/backend/internal/router/router.go b/backend/internal/router/router.go
+index d326ac027..2fe34fbfd 100644
+--- a/backend/internal/router/router.go
++++ b/backend/internal/router/router.go
+@@ -12,6 +12,7 @@ import (
+ 
+ // Handlers 汇总所有 handler，新增模块时在这里加字段并注册路由。
+ type Handlers struct {
++	Gateway       *handler.GatewayHandler
+ 	Health        *handler.HealthHandler
+ 	User          *handler.UserHandler
+ 	Me            *handler.MeHandler // 个人中心：资料、头像、改密码、统计、热力图、积分流水
+@@ -98,14 +99,16 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 	{
+ 		// 无需鉴权
+ 		v1.GET("/auth/config", h.User.Config)
+-		v1.POST("/auth/register/code", h.User.SendRegisterCode)
+-		v1.POST("/auth/register", h.User.Register)
+-		v1.POST("/auth/login", h.User.Login)
+-		v1.POST("/auth/forgot-password/code", h.User.SendForgotPasswordCode)
+-		v1.POST("/auth/forgot-password/reset", h.User.ResetPasswordByEmail)
+-		// 命令行登录：设备授权（RFC 8628 简化版）。申请与轮询发生在拿到令牌之前，不能要求登录态。
+-		v1.POST("/auth/cli/device", h.CLIDevice.Start)
+-		v1.POST("/auth/cli/token", h.CLIDevice.Poll)
++		if h.Gateway == nil {
++			v1.POST("/auth/register/code", h.User.SendRegisterCode)
++			v1.POST("/auth/register", h.User.Register)
++			v1.POST("/auth/login", h.User.Login)
++			v1.POST("/auth/forgot-password/code", h.User.SendForgotPasswordCode)
++			v1.POST("/auth/forgot-password/reset", h.User.ResetPasswordByEmail)
++			// 命令行登录：设备授权（RFC 8628 简化版）。申请与轮询发生在拿到令牌之前，不能要求登录态。
++			v1.POST("/auth/cli/device", h.CLIDevice.Start)
++			v1.POST("/auth/cli/token", h.CLIDevice.Poll)
++		}
+ 		// 命令行一键安装：脚本是内嵌的固定内容，不读请求头；安装包从 GitHub Release 下载并校验 sha256
+ 		v1.GET("/cli/install.sh", h.CLIInstall.Unix)
+ 		v1.GET("/cli/install.ps1", h.CLIInstall.Windows)
+@@ -124,7 +127,12 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 		v1.GET("/admin/river", h.RiverUI.Redirect)
+ 		v1.Any("/admin/river/*path", h.RiverUI.Serve)
+ 		// 需要登录：JWT 校验之后再查用户状态（停用 → 403，token_version 不符 → 401），封禁与重置密码立即生效
+-		auth := v1.Group("", middleware.JWTAuth(jwtSecret), middleware.RequireActive(h.UserState))
++		authenticate := middleware.JWTAuth(jwtSecret)
++		if h.Gateway != nil {
++			v1.POST("/auth/gateway", h.Gateway.Login)
++			authenticate = h.Gateway.RequireSession
++		}
++		auth := v1.Group("", authenticate, middleware.RequireActive(h.UserState))
+ 		mediaSecret := jwtSecret + ":drama-media"
+ 		v1.GET("/drama-media/:id/:asset", func(c *gin.Context) {
+ 			ticket, _ := c.Cookie("drama_media")
+@@ -144,9 +152,11 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 		auth.GET("/announcements", h.Announcement.Public)
+ 
+ 		// CLI 设备授权的确认页：要认当前登录用户，未登录会被 middleware 挡回 401。
+-		auth.GET("/auth/cli/device", h.CLIDevice.Describe) // ?code=ABCD-EFGH
+-		auth.POST("/auth/cli/device/approve", h.CLIDevice.Approve)
+-		auth.POST("/auth/cli/device/deny", h.CLIDevice.Deny)
++		if h.Gateway == nil {
++			auth.GET("/auth/cli/device", h.CLIDevice.Describe) // ?code=ABCD-EFGH
++			auth.POST("/auth/cli/device/approve", h.CLIDevice.Approve)
++			auth.POST("/auth/cli/device/deny", h.CLIDevice.Deny)
++		}
+ 
+ 		// 个人中心：只操作当前登录用户自己的数据
+ 		me := auth.Group("/me")
+@@ -154,7 +164,9 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 		me.PATCH("", h.Me.Patch)
+ 		me.POST("/avatar", h.Me.UploadAvatar)
+ 		me.DELETE("/avatar", h.Me.DeleteAvatar)
+-		me.PUT("/password", h.Me.ChangePassword)
++		if h.Gateway == nil {
++			me.PUT("/password", h.Me.ChangePassword)
++		}
+ 		me.GET("/stats", h.Me.Stats)
+ 		me.GET("/activity", h.Me.Activity) // ?tz=Asia/Shanghai&year=2026
+ 		me.GET("/period-summary", h.Me.PeriodSummary)
+@@ -178,7 +190,9 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 			canvas.POST("/:id/collaboration/compose", collab.SubmitCompose)
+ 			canvas.GET("/:id/collaboration/compose/:jobId", collab.GetComposeJob)
+ 			canvas.DELETE("/:id/collaboration/compose/:jobId", collab.CancelComposeJob)
+-			registerCanvasAutomation(v1, canvas, collab, h.GenerationTask, h.UserState, canvasSecret)
++			if h.Gateway == nil {
++				registerCanvasAutomation(v1, canvas, collab, h.GenerationTask, h.UserState, canvasSecret)
++			}
+ 			canvas.POST("/:id/collaboration/ops", collab.Commit)
+ 			canvas.GET("/:id/collaboration/ops/:opId", collab.ReceiptStatus)
+ 			canvas.GET("/:id/collaboration/agent-suggestions", collab.AgentSuggestions)
+@@ -529,17 +543,22 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 
+ 		// Agent 运行观测：运行记录是只读接口，管理员 JWT 和后台签发的分析令牌（本地 agent-trace 用）都能访问；
+ 		// 令牌只挂在这一组只读接口上。令牌管理本身只接受管理员 JWT，不能用令牌签发或吊销令牌
+-		observe := v1.Group("/admin/agent", middleware.AdminOrAnalysisToken(h.AnalysisToken,
+-			middleware.JWTAuth(jwtSecret), middleware.RequireActive(h.UserState), middleware.RequireAdmin(h.AdminRole)))
++		observe := auth.Group("/admin/agent", middleware.RequireAdmin(h.AdminRole))
++		if h.Gateway == nil {
++			observe = v1.Group("/admin/agent", middleware.AdminOrAnalysisToken(h.AnalysisToken,
++				middleware.JWTAuth(jwtSecret), middleware.RequireActive(h.UserState), middleware.RequireAdmin(h.AdminRole)))
++		}
+ 		observe.GET("/runs", h.AgentObserve.ListRuns) // 摘要列表，游标分页
+ 		observe.GET("/runs/:rid", h.AgentObserve.Get)
+ 		observe.GET("/runs/:rid/export", h.AgentObserve.Export)     // ?format=md|json|both
+ 		observe.GET("/runs/:rid/requests", h.AgentObserve.Requests) // 各次模型调用实际发给上游的完整请求体，体量大，单独取
+ 		observe.GET("/stats", h.AgentObserve.Stats)                 // ?group_by=harness_key|prompt_version|model_key
+-		tokensAdmin := auth.Group("/admin/agent/tokens", middleware.RequireAdmin(h.AdminRole))
+-		tokensAdmin.GET("", h.AgentObserve.ListTokens)
+-		tokensAdmin.POST("", h.AgentObserve.IssueToken)
+-		tokensAdmin.DELETE("/:id", h.AgentObserve.RevokeToken)
++		if h.Gateway == nil {
++			tokensAdmin := auth.Group("/admin/agent/tokens", middleware.RequireAdmin(h.AdminRole))
++			tokensAdmin.GET("", h.AgentObserve.ListTokens)
++			tokensAdmin.POST("", h.AgentObserve.IssueToken)
++			tokensAdmin.DELETE("/:id", h.AgentObserve.RevokeToken)
++		}
+ 
+ 		// 存储配置（素材存到哪）：读 = admin 或 super_admin；测试 / 创建 / 修改 / 换密钥 / 设默认 / 删除 = 仅 super_admin。
+ 		// 密钥只写不读，和渠道 Key 同一套规则。
+@@ -572,20 +591,22 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 		processors.DELETE("/:id", superOnly, h.AdminImageProc.Delete)
+ 
+ 		// 用户管理：读 = admin 或 super_admin。原先任何登录用户都能调的 GET /users、GET /users/:id 已删除。
+-		adminUsers := auth.Group("/admin/users", middleware.RequireAdmin(h.AdminRole))
+-		adminUsers.GET("", h.AdminUser.List)
+-		// 批量接口的 batch 是静态段，与 /:id/... 在同一层；Gin 优先匹配静态段，不冲突（router 测试覆盖）
+-		adminUsers.POST("/batch/credits", h.AdminUser.BatchCredits)
+-		adminUsers.PUT("/batch/status", h.AdminUser.BatchStatus)
+-		adminUsers.GET("/:id", h.AdminUser.Get)
+-		adminUsers.GET("/:id/tasks", h.AdminUser.Tasks)
+-		adminUsers.GET("/:id/ledger", h.AdminUser.Ledger)
+-		adminUsers.GET("/:id/logins", h.AdminUser.Logins)
+-		adminUsers.POST("/:id/credits", h.AdminUser.AdjustCredits)
+-		adminUsers.PUT("/:id/limits", h.AdminUser.SetLimit)
+-		adminUsers.PUT("/:id/status", h.AdminUser.SetStatus)
+-		adminUsers.PUT("/:id/role", superOnly, h.AdminUser.SetRole)                  // 仅 super_admin
+-		adminUsers.POST("/:id/reset-password", superOnly, h.AdminUser.ResetPassword) // 仅 super_admin
++		if h.Gateway == nil {
++			adminUsers := auth.Group("/admin/users", middleware.RequireAdmin(h.AdminRole))
++			adminUsers.GET("", h.AdminUser.List)
++			// 批量接口的 batch 是静态段，与 /:id/... 在同一层；Gin 优先匹配静态段，不冲突（router 测试覆盖）
++			adminUsers.POST("/batch/credits", h.AdminUser.BatchCredits)
++			adminUsers.PUT("/batch/status", h.AdminUser.BatchStatus)
++			adminUsers.GET("/:id", h.AdminUser.Get)
++			adminUsers.GET("/:id/tasks", h.AdminUser.Tasks)
++			adminUsers.GET("/:id/ledger", h.AdminUser.Ledger)
++			adminUsers.GET("/:id/logins", h.AdminUser.Logins)
++			adminUsers.POST("/:id/credits", h.AdminUser.AdjustCredits)
++			adminUsers.PUT("/:id/limits", h.AdminUser.SetLimit)
++			adminUsers.PUT("/:id/status", h.AdminUser.SetStatus)
++			adminUsers.PUT("/:id/role", superOnly, h.AdminUser.SetRole)                  // 仅 super_admin
++			adminUsers.POST("/:id/reset-password", superOnly, h.AdminUser.ResetPassword) // 仅 super_admin
++		}
+ 
+ 		// 使用记录：全站生成任务的流水、摘要与详情，全部只读，admin 与 super_admin 同权。
+ 		// summary 是静态段，与 /:ref 同层，Gin 优先匹配静态段，不冲突（router 测试覆盖）
+@@ -615,7 +636,9 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 		assistant.POST("/sessions", agentRoute(h.AgentProxy))
+ 		settings.GET("/pricing", h.PricingSettings.Get)
+ 		settings.PUT("/pricing", h.PricingSettings.Update)
+-		settings.PUT("/register", superOnly, h.AdminSettings.UpdateRegister)
++		if h.Gateway == nil {
++			settings.PUT("/register", superOnly, h.AdminSettings.UpdateRegister)
++		}
+ 		settings.GET("/smtp", h.AdminSettings.GetSMTP)
+ 		settings.PUT("/smtp", superOnly, h.AdminSettings.UpdateSMTP)
+ 		settings.PUT("/smtp/password", superOnly, h.AdminSettings.SetSMTPPassword)
+diff --git a/backend/internal/service/agent/admin_management_change.go b/backend/internal/service/agent/admin_management_change.go
+index 238d0fbe8..d494ca8b0 100644
+--- a/backend/internal/service/agent/admin_management_change.go
++++ b/backend/internal/service/agent/admin_management_change.go
+@@ -264,6 +264,9 @@ func (s *AdminAssistantService) applyManagementItem(ctx context.Context, rc RunC
+ func (s *AdminAssistantService) executeManagement(ctx context.Context, actorID uint64, item AdminChangeItem) error {
+ 	// 1. 生命周期动作与更新分开分派；版本来自签名快照，不能通过补丁改写。
+ 	d := s.d.Management
++	if (item.Target == "user" && d.Users == nil) || (item.Target == "register_settings" && d.Register == nil) {
++		return errcode.ErrForbidden
++	}
+ 	id, _ := strconv.ParseUint(item.Key, 10, 64)
+ 	raw := item.After
+ 	switch item.Target {
+diff --git a/backend/internal/service/gateway_auth.go b/backend/internal/service/gateway_auth.go
+new file mode 100644
+index 000000000..4eac97334
+--- /dev/null
++++ b/backend/internal/service/gateway_auth.go
+@@ -0,0 +1,158 @@
++package service
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"errors"
++	"io"
++	"net/http"
++	"net/url"
++	"strings"
++	"time"
++
++	"github.com/golang-jwt/jwt/v5"
++	"video-canvas/internal/model"
++	"video-canvas/internal/pkg/errcode"
++)
++
++type GatewayUsers interface {
++	// GatewayUser 按网关 ID 查找或创建创作身份，不按用户名合并账户。
++	GatewayUser(ctx context.Context, id uint64, name, role string) (*model.User, error)
++}
++
++type GatewayAuth struct {
++	origin string
++	key    []byte
++	users  GatewayUsers
++	client http.Client
++}
++
++type gatewayClaims struct {
++	jwt.RegisteredClaims
++	LocalID   uint64 `json:"user_id"`
++	GatewayID uint64 `json:"gateway_id"`
++	Role      string `json:"role"`
++	Session   string `json:"session"`
++}
++
++type gatewayIdentity struct {
++	ID       uint64 `json:"id"`
++	Username string `json:"username"`
++	Role     int    `json:"role"`
++}
++
++// NewGatewayAuth 只允许向固定的受信源发送凭证；本机开发可用 HTTP。
++func NewGatewayAuth(origin, secret string, users GatewayUsers) (*GatewayAuth, error) {
++	u, err := url.Parse(origin)
++	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || secret == "" || (u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))) {
++		return nil, errors.New("invalid OMWAI_GATEWAY_URL or missing JWT secret")
++	}
++	return &GatewayAuth{origin: u.Scheme + "://" + u.Host, key: []byte(secret + ":omwai-app"), users: users, client: http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
++}
++
++// request 不转发浏览器 Cookie，也不向客户端泄露上游错误内容。
++func (g *GatewayAuth) request(ctx context.Context, path, token string, body io.Reader, out any) error {
++	method := http.MethodGet
++	if body != nil {
++		method = http.MethodPost
++	}
++	req, err := http.NewRequestWithContext(ctx, method, g.origin+"/api/app/"+path, body)
++	if err != nil {
++		return errcode.ErrInternal
++	}
++	if token != "" {
++		req.Header.Set("Authorization", "Bearer "+token)
++	}
++	if body != nil {
++		req.Header.Set("Content-Type", "application/json")
++	}
++	resp, err := g.client.Do(req)
++	if err != nil {
++		return errcode.ErrInternal
++	}
++	defer resp.Body.Close()
++	switch resp.StatusCode {
++	case 400, 401, 403:
++		return errcode.ErrUnauthorized
++	case 200:
++	default:
++		return errcode.ErrInternal
++	}
++	envelope := struct {
++		Success bool `json:"success"`
++		Data    any  `json:"data"`
++	}{Data: out}
++	if json.NewDecoder(io.LimitReader(resp.Body, 16384)).Decode(&envelope) != nil {
++		return errcode.ErrInternal
++	}
++	if !envelope.Success {
++		return errcode.ErrUnauthorized
++	}
++	return nil
++}
++
++// identify 每次回查网关，禁止缓存的本地管理员角色覆盖网关降权。
++func (g *GatewayAuth) identify(ctx context.Context, token string) (gatewayIdentity, string, error) {
++	var me gatewayIdentity
++	if err := g.request(ctx, "me", token, nil, &me); err != nil {
++		return me, "", err
++	}
++	role := map[int]string{1: model.RoleUser, 10: model.RoleAdmin, 100: model.RoleSuperAdmin}[me.Role]
++	if role == "" || me.ID == 0 || strings.TrimSpace(me.Username) == "" {
++		return me, "", errcode.ErrUnauthorized
++	}
++	return me, role, nil
++}
++
++// Login 用一次性授权码换取仅能访问应用接口的会话，不接受前端提交的用户 ID 或角色。
++func (g *GatewayAuth) Login(ctx context.Context, code, verifier string) (*model.LoginView, error) {
++	data, err := json.Marshal(map[string]string{"code": code, "verifier": verifier})
++	if err != nil {
++		return nil, errcode.ErrInternal
++	}
++	var session struct {
++		Token    string `json:"token"`
++		ExpireAt int64  `json:"expire_at"`
++	}
++	if err = g.request(ctx, "exchange", "", bytes.NewReader(data), &session); err != nil {
++		return nil, err
++	}
++	if session.Token == "" || session.ExpireAt <= time.Now().Unix() {
++		return nil, errcode.ErrUnauthorized
++	}
++	me, role, err := g.identify(ctx, session.Token)
++	if err != nil {
++		return nil, err
++	}
++	u, err := g.users.GatewayUser(ctx, me.ID, me.Username, role)
++	if err != nil {
++		return nil, err
++	}
++	if u.Status != model.UserStatusActive || u.Role != role {
++		return nil, errcode.ErrUnauthorized
++	}
++	claims := gatewayClaims{RegisteredClaims: jwt.RegisteredClaims{Issuer: g.origin, ExpiresAt: jwt.NewNumericDate(time.Unix(session.ExpireAt, 0))}, LocalID: u.ID, GatewayID: me.ID, Role: role, Session: session.Token}
++	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(g.key)
++	if err != nil {
++		return nil, errcode.ErrInternal
++	}
++	return &model.LoginView{Token: token, ExpireAt: session.ExpireAt, Role: role}, nil
++}
++
++// Authenticate 校验专用签名和网关会话，角色变化时要求重新登录。
++func (g *GatewayAuth) Authenticate(ctx context.Context, raw string) (*model.User, error) {
++	var claims gatewayClaims
++	_, err := jwt.ParseWithClaims(raw, &claims, func(*jwt.Token) (any, error) { return g.key, nil }, jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer(g.origin), jwt.WithExpirationRequired())
++	if err != nil || claims.Session == "" || claims.LocalID == 0 {
++		return nil, errcode.ErrUnauthorized
++	}
++	me, role, err := g.identify(ctx, claims.Session)
++	if err != nil {
++		return nil, err
++	}
++	if claims.GatewayID != me.ID || claims.Role != role {
++		return nil, errcode.ErrUnauthorized
++	}
++	return &model.User{BaseModel: model.BaseModel{ID: claims.LocalID}, Username: me.Username, Role: role, GatewayUserID: &me.ID}, nil
++}
+diff --git a/backend/internal/tests/repository/gateway_user_test.go b/backend/internal/tests/repository/gateway_user_test.go
+new file mode 100644
+index 000000000..24930990c
+--- /dev/null
++++ b/backend/internal/tests/repository/gateway_user_test.go
+@@ -0,0 +1,35 @@
++package repository_test
++
++import (
++	"testing"
++
++	"video-canvas/internal/model"
++	"video-canvas/internal/repository"
++)
++
++func TestGatewayUserMapping(t *testing.T) {
++	db := isolatedDB(t, &model.User{})
++	repo := repository.NewUserRepository(db)
++	ctx := t.Context()
++	first, err := repo.GatewayUser(ctx, 17, "creator", model.RoleUser)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if first.ID == 0 || first.Role != model.RoleUser {
++		t.Fatal("first login must not bootstrap an administrator")
++	}
++	again, err := repo.GatewayUser(ctx, 17, "renamed", model.RoleAdmin)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if first.ID != again.ID || again.Role != model.RoleAdmin || again.Nickname != "creator" {
++		t.Fatalf("wrong mapping: id=%d role=%s", again.ID, again.Role)
++	}
++	other, err := repo.GatewayUser(ctx, 18, "creator", model.RoleUser)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if other.ID == first.ID {
++		t.Fatal("same nickname must not merge accounts")
++	}
++}
+diff --git a/backend/internal/tests/router/gateway_auth_test.go b/backend/internal/tests/router/gateway_auth_test.go
+new file mode 100644
+index 000000000..ba67fd4aa
+--- /dev/null
++++ b/backend/internal/tests/router/gateway_auth_test.go
+@@ -0,0 +1,86 @@
++package router_test
++
++import (
++	"context"
++	"encoding/json"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++	"time"
++
++	"video-canvas/internal/handler"
++	"video-canvas/internal/middleware"
++	"video-canvas/internal/model"
++	"video-canvas/internal/pkg/utils"
++	"video-canvas/internal/router"
++	"video-canvas/internal/service"
++)
++
++type mappedUsers struct{}
++
++func (mappedUsers) GatewayUser(_ context.Context, id uint64, name, role string) (*model.User, error) {
++	return &model.User{BaseModel: model.BaseModel{ID: 42}, GatewayUserID: &id, Username: name, Role: role, Status: model.UserStatusActive}, nil
++}
++
++func TestGatewayLoginRoutes(t *testing.T) {
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		switch r.URL.Path {
++		case "/api/app/exchange":
++			var body map[string]string
++			if json.NewDecoder(r.Body).Decode(&body) != nil || body["code"] != "valid" {
++				w.WriteHeader(401)
++				return
++			}
++			fmt.Fprintf(w, `{"success":true,"data":{"token":"opaque","expire_at":%d}}`, time.Now().Add(time.Hour).Unix())
++		case "/api/app/me":
++			fmt.Fprint(w, `{"success":true,"data":{"id":7,"username":"creator","role":1}}`)
++		default:
++			t.Errorf("unexpected upstream: %s", r.URL.Path)
++		}
++	}))
++	defer server.Close()
++	svc, err := service.NewGatewayAuth(server.URL, proxyJWTSecret, mappedUsers{})
++	if err != nil {
++		t.Fatal(err)
++	}
++	r := router.New("test", proxyJWTSecret, router.Handlers{Gateway: &handler.GatewayHandler{Auth: svc}, UserState: func(_ context.Context, id uint64) (*middleware.UserState, error) {
++		if id != 42 {
++			t.Fatalf("unexpected user %d", id)
++		}
++		return &middleware.UserState{Role: "user", Status: "active"}, nil
++	}, AdminRole: func(context.Context, uint64) (string, error) { return "user", nil }})
++	request := func(method, path, body, token string, want int) *httptest.ResponseRecorder {
++		t.Helper()
++		w := httptest.NewRecorder()
++		req := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
++		req.Header.Set("Content-Type", "application/json")
++		req.Header.Set("Authorization", "Bearer "+token)
++		r.ServeHTTP(w, req)
++		if w.Code != want {
++			t.Fatalf("%s: %d want %d", path, w.Code, want)
++		}
++		return w
++	}
++	for _, path := range []string{"/auth/login", "/auth/register", "/auth/cli/token", "/auth/forgot-password/reset"} {
++		request("POST", path, "{}", "", 404)
++	}
++	request("GET", "/admin/users", "", "", 404)
++	request("POST", "/auth/gateway", "{}", "", 400)
++	payload := `{"code":"valid","verifier":"` + strings.Repeat("v", 43) + `"}`
++	request("POST", "/auth/gateway", strings.Replace(payload, "valid", "invalid", 1), "", 401)
++	w := request("POST", "/auth/gateway", payload, "", 200)
++	var res struct {
++		Data model.LoginView `json:"data"`
++	}
++	if json.Unmarshal(w.Body.Bytes(), &res) != nil || res.Data.Token == "" {
++		t.Fatal("missing login token")
++	}
++	request("GET", "/admin/ai/channels", "", res.Data.Token, 403)
++	old, _, err := utils.GenerateToken(42, "alice", 0, proxyJWTSecret, "test", 1)
++	if err != nil {
++		t.Fatal(err)
++	}
++	request("GET", "/admin/ai/channels", "", old, 401)
++}
+diff --git a/backend/internal/tests/service/gateway_auth_test.go b/backend/internal/tests/service/gateway_auth_test.go
+new file mode 100644
+index 000000000..c07c6d1ba
+--- /dev/null
++++ b/backend/internal/tests/service/gateway_auth_test.go
+@@ -0,0 +1,59 @@
++package service_test
++
++import (
++	"context"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"testing"
++	"time"
++	"video-canvas/internal/model"
++	"video-canvas/internal/pkg/errcode"
++	"video-canvas/internal/service"
++)
++
++type gatewayUsers struct{ user *model.User }
++
++func (g *gatewayUsers) GatewayUser(_ context.Context, id uint64, name, role string) (*model.User, error) {
++	if g.user == nil {
++		g.user = &model.User{BaseModel: model.BaseModel{ID: 42}, GatewayUserID: &id, Username: name, Role: role, Status: model.UserStatusActive}
++	}
++	return g.user, nil
++}
++func TestGatewaySession(t *testing.T) {
++	ctx := context.Background()
++	id, role, status := 9, 10, 200
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if r.URL.Path == "/api/app/exchange" && r.Method == "POST" {
++			fmt.Fprintf(w, `{"success":true,"data":{"token":"opaque","expire_at":%d}}`, time.Now().Add(time.Hour).Unix())
++			return
++		}
++		if r.URL.Path != "/api/app/me" || r.Header.Get("Authorization") != "Bearer opaque" {
++			t.Error("bad introspection request")
++		}
++		w.WriteHeader(status)
++		fmt.Fprintf(w, `{"success":true,"data":{"id":%d,"username":"creator","role":%d}}`, id, role)
++	}))
++	defer server.Close()
++	svc, err := service.NewGatewayAuth(server.URL, "secret", &gatewayUsers{})
++	if err != nil {
++		t.Fatal(err)
++	}
++	login, err := svc.Login(ctx, "code", "verifier")
++	if err != nil || login.Role != model.RoleAdmin {
++		t.Fatalf("login: %v", err)
++	}
++	user, err := svc.Authenticate(ctx, login.Token)
++	if err != nil || user.ID != 42 {
++		t.Fatalf("identity: %v", err)
++	}
++	for _, tc := range []struct {
++		id, role, status int
++		want             error
++	}{{11, 10, 200, errcode.ErrUnauthorized}, {9, 1, 200, errcode.ErrUnauthorized}, {9, 10, 401, errcode.ErrUnauthorized}, {9, 10, 503, errcode.ErrInternal}} {
++		id, role, status = tc.id, tc.role, tc.status
++		if _, err = svc.Authenticate(ctx, login.Token); err != tc.want {
++			t.Errorf("case %+v: %v", tc, err)
++		}
++	}
++}
+diff --git a/backend/migrations/0098_gateway_user_id.sql b/backend/migrations/0098_gateway_user_id.sql
+new file mode 100644
+index 000000000..540fd5fd1
+--- /dev/null
++++ b/backend/migrations/0098_gateway_user_id.sql
+@@ -0,0 +1,2 @@
++ALTER TABLE users ADD COLUMN gateway_user_id bigint;
++CREATE UNIQUE INDEX idx_users_gateway_user_id ON users (gateway_user_id);
+diff --git a/web/src/api/auth/index.ts b/web/src/api/auth/index.ts
+index a882de28b..d2b143fb4 100644
+--- a/web/src/api/auth/index.ts
++++ b/web/src/api/auth/index.ts
+@@ -48,6 +48,10 @@ export type RegisterResponse = LoginResponse;
+  */
+ export const login = (data: LoginRequest) => service.post<LoginResponse>("/auth/login", data);
+ 
++/** 用一次性授权码和本标签页的 PKCE verifier 换取本地会话。 */
++export const gatewayLogin = (data: { code: string; verifier: string }, signal: AbortSignal) =>
++  service.post<LoginResponse>("/auth/gateway", data, { signal, silent: true });
++
+ /**
+  * 注册页配置：决定是否显示注册入口、是否需要验证码
+  * @returns 注册开关与是否需要邮箱验证码
+diff --git a/web/src/locales/en-US/auth.json b/web/src/locales/en-US/auth.json
+index 1711171fc..af8299352 100644
+--- a/web/src/locales/en-US/auth.json
++++ b/web/src/locales/en-US/auth.json
+@@ -1,5 +1,9 @@
+ {
+   "pageTitle": "Sign in",
++  "gateway": {
++    "signIn": "Sign in with gateway",
++    "failed": "Gateway sign-in failed or expired. Please sign in again."
++  },
+   "header": {
+     "login": "Sign in",
+     "register": "Sign up free"
+diff --git a/web/src/locales/zh-CN/auth.json b/web/src/locales/zh-CN/auth.json
+index 6538351f4..e9a2f55a6 100644
+--- a/web/src/locales/zh-CN/auth.json
++++ b/web/src/locales/zh-CN/auth.json
+@@ -1,5 +1,9 @@
+ {
+   "pageTitle": "登录",
++  "gateway": {
++    "signIn": "通过网关登录",
++    "failed": "网关登录失败或已过期，请重新登录。"
++  },
+   "header": {
+     "login": "登录",
+     "register": "免费注册"
+diff --git a/web/src/pages/admin/admin-nav.ts b/web/src/pages/admin/admin-nav.ts
+index 4ea5091f8..dca9f721e 100644
+--- a/web/src/pages/admin/admin-nav.ts
++++ b/web/src/pages/admin/admin-nav.ts
+@@ -21,6 +21,7 @@ import {
+   Wallet,
+   type LucideIcon,
+ } from "lucide-react";
++import { gatewayUrl } from "@/utils/auth/gateway";
+ 
+ export type AdminNavEntry = {
+   /** 相对 /admin 的路径 */
+@@ -56,7 +57,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
+   {
+     label: "users",
+     items: [
+-      { to: "users", label: "userManagement", icon: Users },
++      ...(gatewayUrl ? [] : [{ to: "users", label: "userManagement", icon: Users }]),
+       { to: "payment", label: "payment", icon: Wallet },
+       { to: "usage", label: "usage", icon: Activity },
+     ],
+@@ -70,7 +71,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
+     items: [
+       { to: "settings/storage", label: "storage", icon: HardDrive },
+       { to: "settings/image-processor", label: "imageProcessor", icon: ImageDown },
+-      { to: "settings/register", label: "register", icon: UserPlus },
++      ...(gatewayUrl ? [] : [{ to: "settings/register", label: "register", icon: UserPlus }]),
+       { to: "settings/pricing", label: "pricing", icon: Coins },
+       { to: "settings/email", label: "email", icon: Mail },
+       { to: "settings/announcements", label: "announcements", icon: Megaphone },
+diff --git a/web/src/pages/login/auth-panel.tsx b/web/src/pages/login/auth-panel.tsx
+index 11cbd9d0f..9dbfaeb84 100644
+--- a/web/src/pages/login/auth-panel.tsx
++++ b/web/src/pages/login/auth-panel.tsx
+@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
+ import { ArrowRight, LoaderCircle, LockKeyhole, UserRound } from "lucide-react";
+ 
+ import type { AuthConfig } from "@/api/auth";
++import { gatewayUrl } from "@/utils/auth/gateway";
+ import { Notice } from "@/components/admin-ui/notice";
+ import { Segmented } from "@/components/home/segmented";
+ import { Button } from "@/components/ui/button";
+@@ -66,6 +67,21 @@ export function AuthPanel({
+   onRegistered: (firstUser: boolean) => void;
+ }) {
+   const { t } = useTranslation("auth");
++  if (gatewayUrl) {
++    return (
++      <form className="mt-4 space-y-3" onSubmit={onSubmit}>
++        {loginError && (
++          <p role="alert" className="text-destructive text-center text-sm">
++            {loginError}
++          </p>
++        )}
++        <Button type="submit" size="lg" disabled={loading} className={AUTH_SUBMIT}>
++          {loading && <LoaderCircle className="animate-spin" />}
++          {t("gateway.signIn")}
++        </Button>
++      </form>
++    );
++  }
+   return (
+     <>
+       {registerOpen && mode !== "forgot" && (
+diff --git a/web/src/pages/login/gateway-callback.ts b/web/src/pages/login/gateway-callback.ts
+new file mode 100644
+index 000000000..07f1014a6
+--- /dev/null
++++ b/web/src/pages/login/gateway-callback.ts
+@@ -0,0 +1,21 @@
++import { replace, type LoaderFunctionArgs } from "react-router";
++import { gatewayLogin } from "@/api/auth";
++import { consumeGatewayLogin } from "@/utils/auth/gateway";
++import { setToken } from "@/utils/storage/token";
++
++/** 在路由加载阶段兑换，不受组件重复挂载影响。失败时回到手动登录，避免自动重试循环。 */
++export async function gatewayCallback({ request }: LoaderFunctionArgs) {
++  const url = new URL(request.url);
++  window.history.replaceState(window.history.state, "", url.pathname);
++  try {
++    const { code, verifier, destination } = consumeGatewayLogin(url.searchParams);
++    const result = await gatewayLogin({ code, verifier }, request.signal);
++    if (request.signal.aborted || !result.token || !(result.expire_at > Date.now() / 1000)) {
++      throw new Error("Invalid gateway session");
++    }
++    setToken(result.token, result.expire_at, result.role);
++    return replace(destination);
++  } catch {
++    return replace("/login?gatewayError=1");
++  }
++}
+diff --git a/web/src/pages/login/index.tsx b/web/src/pages/login/index.tsx
+index 785376404..8430fdf3d 100644
+--- a/web/src/pages/login/index.tsx
++++ b/web/src/pages/login/index.tsx
+@@ -17,6 +17,7 @@ import { useShowcasePlayer } from "@/hooks/use-showcase-player";
+ import type { ShowcaseItemDto } from "@/api/showcase/type";
+ import { DURATION, EASE_OUT, TAP } from "@/lib/motion";
+ import { cn } from "@/lib/utils";
++import { beginGatewayLogin, gatewayUrl, loginDestination } from "@/utils/auth/gateway";
+ import { mapAuthError } from "@/utils/auth/register-rules";
+ import { saveCarry } from "@/utils/home/carry";
+ import { ApiError } from "@/utils/requests/request";
+@@ -34,13 +35,6 @@ const NO_ITEMS: ShowcaseItemDto[] = [];
+ /** 登录成功后「欢迎」过渡停留多久再进首页 */
+ const ENTER_MS = 700;
+ 
+-function getDestination(search: string) {
+-  const next = new URLSearchParams(search).get("next");
+-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login")
+-    ? next
+-    : "/";
+-}
+-
+ /**
+  * 登录页（设计稿 docs/品牌包装/登录与首页改版原型）：整屏是一块深色舞台，
+  * 顶栏是连镜 Logo 和 Slogan，中间是「从一句话，到一部片。」（末尾的词轮换）和一颗写想法的胶囊；
+@@ -54,15 +48,17 @@ export default function Login() {
+   const { t } = useTranslation(["auth", "common"]);
+   usePageTitle(formatPageTitle(t("pageTitle")));
+   const params = new URLSearchParams(location.search);
+-  const destination = getDestination(location.search);
+-  const wantsRegister = params.get("tab") === "register";
++  const destination = loginDestination(params.get("next"));
++  const wantsRegister = !gatewayUrl && params.get("tab") === "register";
+   const [config, setConfig] = useState<AuthConfig | null>(null);
+-  const [cardOpen, setCardOpen] = useState(wantsRegister || params.has("next"));
++  const [cardOpen, setCardOpen] = useState(!!gatewayUrl || wantsRegister || params.has("next"));
+   const [mode, setMode] = useState<AuthMode>(wantsRegister ? "register" : "login");
+   const [username, setUsername] = useState("");
+   const [password, setPassword] = useState("");
+   const [loading, setLoading] = useState(false);
+-  const [loginError, setLoginError] = useState("");
++  const [loginError, setLoginError] = useState(
++    gatewayUrl && params.has("gatewayError") ? t("gateway.failed") : "",
++  );
+   /** 胶囊里写的想法（或「做同款」填进来的提示词）：登录或注册成功后记进 sessionStorage，创作页读走 */
+   const [idea, setIdea] = useState("");
+   /** 登录成功后的欢迎语；有值时盖上进入过渡，随后跳转 */
+@@ -78,6 +74,7 @@ export default function Login() {
+   useEffect(() => () => window.clearTimeout(enterTimer.current), []);
+ 
+   useEffect(() => {
++    if (gatewayUrl) return;
+     let alive = true;
+     getAuthConfig()
+       .then((value) => alive && setConfig(value))
+@@ -88,7 +85,7 @@ export default function Login() {
+     };
+   }, []);
+ 
+-  const closeCard = useCallback(() => setCardOpen(false), []);
++  const closeCard = useCallback(() => setCardOpen(false), [setCardOpen]);
+ 
+   if (getToken() && !welcome) return <Navigate to={destination} replace />;
+ 
+@@ -121,10 +118,17 @@ export default function Login() {
+     setLoginError("");
+ 
+     try {
++      if (gatewayUrl) {
++        const url = await beginGatewayLogin(gatewayUrl, destination);
++        saveCarry(idea);
++        window.location.assign(url.href);
++        return;
++      }
+       const result = await login({ username: username.trim(), password });
+       setToken(result.token, result.expire_at, result.role);
+       enter(username.trim());
+     } catch (error) {
++      if (gatewayUrl) setLoginError(t("gateway.failed"));
+       const hint = error instanceof ApiError ? mapAuthError(error.code) : null;
+       if (hint?.field === "form") setLoginError(hint.message);
+     } finally {
+diff --git a/web/src/pages/profile/index.tsx b/web/src/pages/profile/index.tsx
+index 04b40c884..ddb3c96de 100644
+--- a/web/src/pages/profile/index.tsx
++++ b/web/src/pages/profile/index.tsx
+@@ -20,13 +20,14 @@ import { CreditsTab } from "./credits-tab";
+ import { OverviewTab } from "./overview-tab";
+ import { ProfileTab as ProfileFormTab } from "./profile-tab";
+ import { SecurityTab } from "./security-tab";
++import { gatewayUrl } from "@/utils/auth/gateway";
+ 
+ /** tab 的显示名，顺序即界面顺序 */
+ const TABS: { value: ProfileTab; label: string }[] = [
+   { value: "overview", label: "overview" },
+   { value: "credits", label: "credits" },
+   { value: "profile", label: "profile" },
+-  { value: "security", label: "security" },
++  ...(gatewayUrl ? [] : [{ value: "security" as const, label: "security" }]),
+ ];
+ 
+ /** 角色徽标：普通用户不显示 */
+@@ -114,7 +115,8 @@ function IdentityCard({ onEdit }: { onEdit: () => void }) {
+ export default function ProfilePage() {
+   const { t } = useTranslation("profile");
+   const [params, setParams] = useSearchParams();
+-  const tab = parseProfileTab(params.get("tab"));
++  const requestedTab = parseProfileTab(params.get("tab"));
++  const tab = gatewayUrl && requestedTab === "security" ? "overview" : requestedTab;
+   const fetchMe = useMeStore((state) => state.fetchMe);
+   const hasMe = useMeStore((state) => !!state.me);
+ 
+@@ -148,9 +150,11 @@ export default function ProfilePage() {
+         <TabsContent value="profile" className="pt-3">
+           <ProfileFormTab />
+         </TabsContent>
+-        <TabsContent value="security" className="pt-3">
+-          <SecurityTab />
+-        </TabsContent>
++        {!gatewayUrl && (
++          <TabsContent value="security" className="pt-3">
++            <SecurityTab />
++          </TabsContent>
++        )}
+       </Tabs>
+     </div>
+   );
+diff --git a/web/src/router/index.tsx b/web/src/router/index.tsx
+index 62279ba39..ba5ded1e9 100644
+--- a/web/src/router/index.tsx
++++ b/web/src/router/index.tsx
+@@ -40,6 +40,8 @@ import DramaWorkspace from "@/pages/drama/workspace";
+ import Home from "@/pages/home";
+ import HomeLayout from "@/pages/home/layout";
+ import Login from "@/pages/login";
++import { gatewayCallback } from "@/pages/login/gateway-callback";
++import { gatewayUrl } from "@/utils/auth/gateway";
+ import MarketingDetail from "@/pages/marketing/detail";
+ import MarketingList from "@/pages/marketing";
+ import PayReturn from "@/pages/pay/return";
+@@ -109,6 +111,7 @@ export const router = createBrowserRouter([
+         path: "/login",
+         element: <Login />,
+       },
++      ...(gatewayUrl ? [{ path: "/auth/gateway/callback", loader: gatewayCallback }] : []),
+       /** 付款完成后渠道把浏览器跳回这里：不要求登录态已就绪，页面自己处理未登录 */
+       {
+         path: "/pay/return",
+@@ -208,7 +211,10 @@ export const router = createBrowserRouter([
+               { path: "agent/tokens", element: <AgentTokensPage /> },
+               { path: "cli", element: <CLIPage /> },
+               { path: "cli/docs", element: <CLIDocsPage /> },
+-              { path: "users", element: <UsersPage /> },
++              {
++                path: "users",
++                element: gatewayUrl ? <Navigate to="/admin" replace /> : <UsersPage />,
++              },
+               { path: "payment", element: <PaymentAdminPage /> },
+               { path: "usage", element: <UsagePage /> },
+               { path: "logs", element: <Navigate to="audits" replace /> },
+@@ -216,7 +222,10 @@ export const router = createBrowserRouter([
+               { path: "settings", element: <Navigate to="storage" replace /> },
+               { path: "settings/storage", element: <StoragePage /> },
+               { path: "settings/image-processor", element: <ImageProcessorPage /> },
+-              { path: "settings/register", element: <RegisterSettingsPage /> },
++              {
++                path: "settings/register",
++                element: gatewayUrl ? <Navigate to="/admin" replace /> : <RegisterSettingsPage />,
++              },
+               { path: "settings/pricing", element: <PricingSettingsPage /> },
+               { path: "settings/email", element: <EmailSettingsPage /> },
+               { path: "settings/announcements", element: <AnnouncementsSettingsPage /> },
+diff --git a/web/src/tests/pages/login/gateway-callback.test.ts b/web/src/tests/pages/login/gateway-callback.test.ts
+new file mode 100644
+index 000000000..6f2d657b7
+--- /dev/null
++++ b/web/src/tests/pages/login/gateway-callback.test.ts
+@@ -0,0 +1,47 @@
++import { expect, test } from "bun:test";
++import { createMemoryRouter } from "react-router";
++import { gatewayCallback } from "@/pages/login/gateway-callback";
++import { installDom } from "@/tests/helpers/dom";
++import { beginGatewayLogin } from "@/utils/auth/gateway";
++import instance from "@/utils/requests/request";
++import { getRole, getToken } from "@/utils/storage/token";
++
++test("回调仅兑换一次，恢复本地身份和原路径，重放不发请求", async () => {
++  const dom = await installDom();
++  const original = instance.defaults.adapter;
++  const requests: unknown[] = [];
++  const callback = "/auth/gateway/callback";
++  const router = createMemoryRouter([{ path: callback, loader: gatewayCallback }, { path: "*" }]);
++  try {
++    instance.defaults.adapter = async (config) => {
++      requests.push([config.method, config.url, JSON.parse(config.data)]);
++      return {
++        config,
++        status: 200,
++        statusText: "OK",
++        headers: {},
++        data: {
++          code: 0,
++          msg: "",
++          data: { token: "session", expire_at: Math.floor(Date.now() / 1000) + 600, role: "admin" },
++        },
++      };
++    };
++    const url = await beginGatewayLogin("https://gateway.example", "/canvas/123?q=x");
++    const path = `${callback}?code=one&state=${url.searchParams.get("state")}`;
++    await router.navigate(path);
++    expect(router.state.location.pathname).toBe("/canvas/123");
++    expect(router.state.location.search).toBe("?q=x");
++    expect(getToken()).toBe("session");
++    expect(getRole()).toBe("admin");
++    await router.navigate(path);
++    expect(router.state.location.pathname).toBe("/login");
++    expect(requests).toEqual([
++      ["post", "/auth/gateway", { code: "one", verifier: expect.stringMatching(/^[\w-]{43}$/) }],
++    ]);
++  } finally {
++    router.dispose();
++    instance.defaults.adapter = original;
++    dom.restore();
++  }
++});
+diff --git a/web/src/tests/pages/login/gateway-mode.test.tsx b/web/src/tests/pages/login/gateway-mode.test.tsx
+new file mode 100644
+index 000000000..f8107a2f1
+--- /dev/null
++++ b/web/src/tests/pages/login/gateway-mode.test.tsx
+@@ -0,0 +1,34 @@
++import { expect, test } from "bun:test";
++import { renderToStaticMarkup } from "react-dom/server";
++import { AuthPanel } from "@/pages/login/auth-panel";
++import { findNav } from "@/pages/admin/admin-nav";
++import { adminTargetPath } from "@/utils/admin/assistant/change-result";
++
++test("登录卡和后台入口遵循网关配置", () => {
++  const noop = () => {};
++  const markup = renderToStaticMarkup(
++    <AuthPanel
++      mode="login"
++      config={null}
++      registerOpen
++      registerClosedHint={false}
++      username=""
++      password=""
++      loading={false}
++      loginError=""
++      onModeChange={noop}
++      onUsernameChange={noop}
++      onPasswordChange={noop}
++      onSubmit={noop}
++      onRegistered={noop}
++    />,
++  );
++  const local = !process.env.VITE_OMWAI_GATEWAY_URL?.trim();
++  expect(markup.includes('name="password"')).toBe(local);
++  expect(markup.includes("忘记密码")).toBe(local);
++  expect(markup.includes("通过网关登录")).toBe(!local);
++  expect(!!findNav("/admin/users")).toBe(local);
++  expect(!!findNav("/admin/settings/register")).toBe(local);
++  expect(!!adminTargetPath("user", "1")).toBe(local);
++  expect(!!adminTargetPath("register_settings", "")).toBe(local);
++});
+diff --git a/web/src/tests/utils/auth/gateway.test.ts b/web/src/tests/utils/auth/gateway.test.ts
+new file mode 100644
+index 000000000..3a5d5f9da
+--- /dev/null
++++ b/web/src/tests/utils/auth/gateway.test.ts
+@@ -0,0 +1,45 @@
++import { expect, test } from "bun:test";
++import { JSDOM } from "jsdom";
++import { beginGatewayLogin, consumeGatewayLogin, loginDestination } from "@/utils/auth/gateway";
++
++const storage = new JSDOM("", { url: "https://app.example" }).window.sessionStorage;
++
++test("网关只收到挑战和状态，正确回调只能消费一次", async () => {
++  const url = await beginGatewayLogin("https://gateway.example", "/cli/authorize?code=a", storage);
++  expect(url.pathname).toBe("/omwai/authorize");
++  const state = url.searchParams.get("state")!;
++  expect(state).toMatch(/^[\w-]{43}$/);
++  const query = new URLSearchParams({ code: "abc", state });
++  expect(() =>
++    consumeGatewayLogin(new URLSearchParams({ code: "abc", state: "wrong" }), storage),
++  ).toThrow();
++  const { verifier, destination, code } = consumeGatewayLogin(query, storage);
++  expect(code).toBe("abc");
++  expect(destination).toBe("/cli/authorize?code=a");
++  expect(url.href).not.toContain(verifier);
++  expect(url.searchParams.get("challenge")).toBe(
++    new Bun.CryptoHasher("sha256").update(verifier).digest("base64url"),
++  );
++  expect(() => consumeGatewayLogin(query, storage)).toThrow();
++});
++
++test("过期或重复参数不允许兑换", async () => {
++  const url = await beginGatewayLogin("https://gateway.example", "/", storage);
++  const query = new URLSearchParams({ code: "abc", state: url.searchParams.get("state")! });
++  expect(() => consumeGatewayLogin(new URLSearchParams(`${query}&state=x`), storage)).toThrow();
++  expect(() => consumeGatewayLogin(query, storage, Date.now() + 3600000)).toThrow();
++});
++
++test("拒绝站外、歧义路径和登录回环", () => {
++  for (const target of [
++    "//evil.example",
++    "/\\evil.example",
++    "/a/..//evil.example",
++    "/login",
++    "/auth/gateway/callback",
++    "/a/../LOGIN",
++    "/%6cogin",
++  ]) {
++    expect(loginDestination(target)).toBe("/");
++  }
++});
+diff --git a/web/src/utils/admin/assistant/change-result.ts b/web/src/utils/admin/assistant/change-result.ts
+index 0604affe1..3ddfff1f5 100644
+--- a/web/src/utils/admin/assistant/change-result.ts
++++ b/web/src/utils/admin/assistant/change-result.ts
+@@ -5,6 +5,7 @@ import type {
+   AdminChangeResult,
+ } from "@/api/agent/type";
+ import { channelsPagePath } from "@/utils/admin/channel-route";
++import { gatewayUrl } from "@/utils/auth/gateway";
+ 
+ /**
+  * 变更单执行后的结果卡：把已应用的条目按「页面 › 对象」分组，失败 / 跳过 / 未应用的条目另列原因。
+@@ -49,9 +50,9 @@ export function adminTargetPath(target: string, key: string): string | null {
+     case "plugin":
+       return "/admin/ai/plugins";
+     case "user":
+-      return "/admin/users";
++      return gatewayUrl ? null : "/admin/users";
+     case "register_settings":
+-      return "/admin/settings/register";
++      return gatewayUrl ? null : "/admin/settings/register";
+     case "smtp_settings":
+       return "/admin/settings/email";
+     case "storage":
+diff --git a/web/src/utils/auth/gateway.ts b/web/src/utils/auth/gateway.ts
+new file mode 100644
+index 000000000..1b10c0fb8
+--- /dev/null
++++ b/web/src/utils/auth/gateway.ts
+@@ -0,0 +1,75 @@
++export const gatewayUrl = import.meta.env.VITE_OMWAI_GATEWAY_URL?.trim();
++const KEY = "omwai:gateway-login";
++const MAX_AGE = 10 * 60 * 1000;
++
++/** 回跳只允许站内路径，规范化后再次排除双斜杠和登录回环。 */
++export function loginDestination(next: string | null) {
++  if (!next?.startsWith("/") || next.startsWith("//") || next.includes("\\")) return "/";
++  try {
++    const url = new URL(next, "https://local.invalid");
++    const path = decodeURIComponent(url.pathname);
++    if (
++      url.origin !== "https://local.invalid" ||
++      /^\/(?:[\\/]|login|auth\/gateway\/callback)/i.test(path)
++    )
++      return "/";
++    return url.pathname + url.search + url.hash;
++  } catch {
++    return "/";
++  }
++}
++
++function base64url(bytes: Uint8Array) {
++  return btoa(String.fromCharCode(...bytes))
++    .replaceAll("+", "-")
++    .replaceAll("/", "_")
++    .replace(/=+$/, "");
++}
++
++/** 每次点击开启独立的 PKCE 登录，verifier 和站内目的地只保存在本标签页。 */
++export async function beginGatewayLogin(
++  gateway: string,
++  destination: string,
++  storage = sessionStorage,
++) {
++  const url = new URL("/omwai/authorize", gateway);
++  if (!/^https?:$/.test(url.protocol) || url.username || url.password)
++    throw new Error("Invalid gateway");
++  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
++  const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
++  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
++  url.searchParams.set("challenge", base64url(new Uint8Array(digest)));
++  url.searchParams.set("state", state);
++  storage.setItem(KEY, JSON.stringify({ verifier, state, destination, created: Date.now() }));
++  return url;
++}
++
++/** 在请求发出前同步消费，避免重复兑换。错误 state 不影响正在进行的登录。 */
++export function consumeGatewayLogin(
++  query: URLSearchParams,
++  storage = sessionStorage,
++  now = Date.now(),
++) {
++  const pending = JSON.parse(storage.getItem(KEY) ?? "null");
++  const code = query.get("code");
++  if (
++    !code ||
++    query.getAll("code").length !== 1 ||
++    query.getAll("state").length !== 1 ||
++    pending?.state !== query.get("state")
++  )
++    throw new Error("Invalid callback");
++  storage.removeItem(KEY);
++  if (
++    !Number.isFinite(pending.created) ||
++    now < pending.created ||
++    now - pending.created >= MAX_AGE ||
++    !/^[\w-]{43}$/.test(pending.verifier)
++  )
++    throw new Error("Invalid login session");
++  return {
++    code,
++    verifier: pending.verifier as string,
++    destination: loginDestination(pending.destination),
++  };
++}

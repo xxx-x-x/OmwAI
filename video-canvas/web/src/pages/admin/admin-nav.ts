@@ -3,7 +3,6 @@ import {
   Activity,
   ArrowUpCircle,
   Bot,
-  Boxes,
   Clapperboard,
   Coins,
   Film,
@@ -60,9 +59,7 @@ const sections: AdminNavSection[] = [
       ...(platformEnabled ? [{ to: "agent/config", label: "agentConfig", icon: Bot }] : []),
       { to: "agent/skills", label: "skills", icon: Lightbulb },
       { to: "ai/queue", label: "queue", icon: ListOrdered },
-      platformEnabled
-        ? { to: "ai/channels", label: "modelManagement", icon: Boxes }
-        : { to: "ai/channels", label: "channels", icon: RadioTower },
+      { to: "ai/channels", label: "channels", icon: RadioTower },
       { to: "agent/runs", label: "runs", icon: History },
       { to: "agent/tokens", label: "tokens", icon: KeyRound },
     ],

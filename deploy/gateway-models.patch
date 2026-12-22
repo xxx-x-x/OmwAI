@@ -1,0 +1,1354 @@
+diff --git a/backend/README.md b/backend/README.md
+index b4756d19a..6e0464169 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -6,6 +6,19 @@ Gin + GORM + go-redis + Viper + Zap 的 Go 后端骨架。
+ 
+ 设置 `OMWAI_GATEWAY_URL` 后，创作页以 `/api/v1/auth` 为前缀请求 `GET /config`、`POST /gateway/register/code`、`POST /gateway/register`、`POST /login` 和 `POST /login/verify`。邮箱验证开启时将 `code` 转为 New API 的 `verification_code`。成功返回创作令牌；需要二步验证时返回 `challenge_id` 和 `methods`；已注册但未登录时返回 `registered: true`。不启用本地注册和密码校验。下表中本地账户策略仅适用于独立模式。
+ 
++## 网关模型管理
++
++仅统一计费平台模式开放，需管理员权限。以下路径相对 `/api/v1`：
++
++| 方法 | 路径 | 约定 |
++| --- | --- | --- |
++| GET | `/admin/ai/gateway-models` | `data` 为管理员当前分组实时目录数组，含下架项。每项展开公开 `ModelInfo`，另有 `enabled`（默认 `true`）、`sort`（默认 `0`，升序，同值沿用网关顺序）、`overridden`（存在创作站覆盖）。 |
++| PUT | `/admin/ai/gateway-models/:key` | 支持单独提交 `{"enabled":false}`、`{"vendor":"openai"}`（图标）或任意非空字段子集：`label`、`hint`、`vendor`、`tags`、`capabilities`、`enabled`、`sort`。单独提交 `{"reset":true}` 清除该模型全部覆盖。成功返回 HTTP 200。 |
++
++只写提交的字段：未提交字段保留已有覆盖，否则继续跟随网关；`capabilities` 按整个对象替换并按实时模型类型校验，不能设置私有系统提示。`label` 非空且最多 128 字，`hint` 最多 500 字，`vendor` 为空或最多 64 位小写字母、数字、连字符（首位不能为连字符），`tags` 最多 5 个不重复的非空标签（每个最多 12 字），`sort` 为 ±1000000 以内整数。空对象、未知字段、顶层 `null` 值或非法能力返回 400/10001，当前目录外的模型返回 400/40003。
++
++创作库 `system_settings` 按模型 key 摘要和字段分别保存覆盖，写入记录管理员审计。不复制网关目录，不改变网关分组、路由和定价。每次列表、执行快照、估价及 Agent 选模均先按当前账号读取实时目录，下架项不可选、不可新建快照或估价。
++
+ ## 网关智能体配置
+ 
+ 统一计费模式下，`GET /api/v1/admin/agent/config` 返回 `enabled`、`default_model`、`allowed_models`、`system_prompt` 及管理员当前网关 `models`。`PUT` 提交除 `models` 外全部字段，空列表允许全部，空默认值表示自动。只允许管理员访问。策略保存在创作库 `system_settings.gateway_agent_policy`，不缓存用户模型目录，不改变渠道或价格。画布运行及续跑会在内置系统提示词后追加配置内容。
+diff --git a/backend/internal/handler/gateway_platform.go b/backend/internal/handler/gateway_platform.go
+index 27fb90074..99c001e6b 100644
+--- a/backend/internal/handler/gateway_platform.go
++++ b/backend/internal/handler/gateway_platform.go
+@@ -1,9 +1,13 @@
+ package handler
+ 
+ import (
++	"io"
++	"net/http"
++
+ 	"github.com/gin-gonic/gin"
+ 
+ 	"video-canvas/internal/model"
++	"video-canvas/internal/pkg/errcode"
+ 	"video-canvas/internal/pkg/response"
+ 	"video-canvas/internal/service"
+ )
+@@ -13,6 +17,22 @@ type GatewayPlatformHandler struct {
+ 	AgentPolicy *service.AgentPolicyService
+ }
+ 
++// GatewayModels 返回管理员所属分组的完整目录，含已下架的模型。
++func (h *GatewayPlatformHandler) GatewayModels(c *gin.Context) {
++	rows, err := h.Platform.AdminModels(c.Request.Context())
++	gatewayResponse(c, rows, err)
++}
++
++// UpdateGatewayModel 保留参数书写顺序，由服务层严格校验覆盖字段。
++func (h *GatewayPlatformHandler) UpdateGatewayModel(c *gin.Context) {
++	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10))
++	if err != nil {
++		response.Fail(c, errcode.ErrInvalidParams)
++		return
++	}
++	gatewayResponse(c, nil, h.Platform.UpdateModel(c.Request.Context(), actorID(c), c.Param("key"), body))
++}
++
+ func (h *GatewayPlatformHandler) AgentConfig(c *gin.Context) {
+ 	view, err := h.AgentPolicy.Admin(c.Request.Context())
+ 	gatewayResponse(c, view, err)
+diff --git a/backend/internal/initialize/app.go b/backend/internal/initialize/app.go
+index 4e3f05349..f56027eb2 100644
+--- a/backend/internal/initialize/app.go
++++ b/backend/internal/initialize/app.go
+@@ -161,6 +161,7 @@ func NewApp(cfg *config.Config) (*App, error) {
+ 			return nil, err
+ 		}
+ 		registry, secrets = platform, platform
++		platform.SetModelSettings(settingsSvc)
+ 		platformHandler = &handler.GatewayPlatformHandler{Platform: platform}
+ 	}
+ 	if cfg.AI.SecretKey == "" && platform == nil {
+diff --git a/backend/internal/provider/modelcfg/gateway.go b/backend/internal/provider/modelcfg/gateway.go
+new file mode 100644
+index 000000000..2135ae46b
+--- /dev/null
++++ b/backend/internal/provider/modelcfg/gateway.go
+@@ -0,0 +1,109 @@
++package modelcfg
++
++import (
++	"encoding/json"
++	"reflect"
++	"strings"
++	"unicode/utf8"
++)
++
++// GatewayPatch 只允许改创作站展示和能力，指针区分未提交与显式清空。
++type GatewayPatch struct {
++	Label        *string       `json:"label,omitempty"`
++	Hint         *string       `json:"hint,omitempty"`
++	Vendor       *string       `json:"vendor,omitempty"`
++	Tags         *[]string     `json:"tags,omitempty"`
++	Capabilities *Capabilities `json:"capabilities,omitempty"`
++	Enabled      *bool         `json:"enabled,omitempty"`
++	Sort         *int          `json:"sort,omitempty"`
++	Reset        bool          `json:"reset,omitempty"`
++}
++
++// ParseGatewayPatch 仅校验本次提交的字段，网关原始目录不必符合本地渠道发布规则。
++func ParseGatewayPatch(kind string, body []byte) (GatewayPatch, bool) {
++	var p GatewayPatch
++	tree, issue := decodeTree(body)
++	if issue != nil || len(tree) == 0 || !utf8.Valid(body) || !json.Valid(body) {
++		return p, false
++	}
++	for _, value := range tree {
++		if value == nil {
++			return p, false
++		}
++	}
++	var issues []Issue
++	checkShape("", tree, reflect.TypeOf(p), &issues)
++	if len(issues) > 0 || decodeInto(body, &p) != nil {
++		return p, false
++	}
++	if _, reset := tree["reset"]; reset {
++		return p, p.Reset && len(tree) == 1
++	}
++	if p.Sort != nil && (*p.Sort < -1_000_000 || *p.Sort > 1_000_000) {
++		return p, false
++	}
++	if !p.validDisplay() {
++		return p, false
++	}
++	if c := p.Capabilities; c != nil {
++		if !inStrings(Kinds, kind) || c.System != "" {
++			return p, false
++		}
++		cfg := ModelConfig{Capabilities: *c}
++		cfg.normalize()
++		validateCapabilities(kind, c, &issues)
++	}
++	return p, len(issues) == 0
++}
++
++func (p GatewayPatch) validDisplay() bool {
++	for _, s := range []*string{p.Label, p.Hint, p.Vendor} {
++		if s != nil {
++			*s = strings.TrimSpace(*s)
++			if strings.ContainsRune(*s, 0) {
++				return false
++			}
++		}
++	}
++	if p.Label != nil && (*p.Label == "" || utf8.RuneCountInString(*p.Label) > 128) {
++		return false
++	}
++	if p.Hint != nil && utf8.RuneCountInString(*p.Hint) > maxHintLen {
++		return false
++	}
++	if p.Vendor != nil && *p.Vendor != "" && !vendorRe.MatchString(*p.Vendor) {
++		return false
++	}
++	if p.Tags == nil {
++		return true
++	}
++	for i, t := range *p.Tags {
++		if strings.ContainsRune(t, 0) {
++			return false
++		}
++		(*p.Tags)[i] = strings.TrimSpace(t)
++	}
++	valid := true
++	validateTags(*p.Tags, func(string, string) { valid = false })
++	return valid
++}
++
++// EstimateParams 只规范化报价需要的生成参数，不要求草稿已经填写提示词和素材。
++func EstimateParams(c Capabilities, input map[string]any) (map[string]any, []FieldError) {
++	out := map[string]any{}
++	for _, field := range c.Params {
++		// 网关可能只返回默认值而省略枚举选项；仅校验用户主动提交的开放参数。
++		v := field.Default
++		if raw := input[field.Name]; field.Open && raw != nil && !isBlank(raw) {
++			value, msg := normalizeParam(field.ParamField, raw)
++			if msg != "" {
++				return nil, []FieldError{{Field: field.Name, Message: msg}}
++			}
++			v = value
++		}
++		if v != nil {
++			out[field.Name] = v
++		}
++	}
++	return out, nil
++}
+diff --git a/backend/internal/router/router.go b/backend/internal/router/router.go
+index cdb305654..4c60678c8 100644
+--- a/backend/internal/router/router.go
++++ b/backend/internal/router/router.go
+@@ -535,6 +535,11 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 		presetAdmin.PUT("/:step/:id", h.Drama.UpdatePromptPreset)
+ 		presetAdmin.PUT("/:step/:id/state", h.Drama.SetPromptPresetState)
+ 
++		if h.Platform != nil && h.Platform.Platform != nil {
++			models := auth.Group("/admin/ai/gateway-models", middleware.RequireAdmin(h.AdminRole))
++			models.GET("", h.Platform.GatewayModels)
++			models.PUT("/:key", h.Platform.UpdateGatewayModel)
++		}
+ 		if h.Platform != nil && h.Platform.AgentPolicy != nil {
+ 			config := auth.Group("/admin/agent/config", middleware.RequireAdmin(h.AdminRole))
+ 			config.GET("", h.Platform.AgentConfig)
+diff --git a/backend/internal/service/gateway_models.go b/backend/internal/service/gateway_models.go
+new file mode 100644
+index 000000000..48d791796
+--- /dev/null
++++ b/backend/internal/service/gateway_models.go
+@@ -0,0 +1,167 @@
++package service
++
++import (
++	"cmp"
++	"context"
++	"crypto/sha256"
++	"encoding/base64"
++	"encoding/json"
++	"slices"
++	"strings"
++
++	"video-canvas/internal/model"
++	"video-canvas/internal/pkg/errcode"
++	"video-canvas/internal/provider"
++	"video-canvas/internal/provider/modelcfg"
++)
++
++// GatewayModelView 不暴露网关上游名称、渠道或私有系统提示。
++type GatewayModelView struct {
++	provider.ModelInfo
++	Enabled    bool `json:"enabled"`
++	Sort       int  `json:"sort"`
++	Overridden bool `json:"overridden"`
++}
++
++// SetModelSettings 仅在启动组装时注入创作站设置与审计。
++func (g *GatewayPlatform) SetModelSettings(settings *SettingsService) { g.settings = settings }
++
++// 每个字段独立 upsert，避免多个管理端修改不同字段时互相覆盖。摘要让长 key 也符合设置键 64 字符限制。
++func modelSettingPrefix(key string) string {
++	digest := sha256.Sum256([]byte(key))
++	return "gw_model." + base64.RawURLEncoding.EncodeToString(digest[:]) + "."
++}
++
++// 只读取当前分组实时存在的模型；已重置的字段以空串表示继承。
++func (row *gatewayModel) applySettings(values map[string]string) error {
++	row.Enabled = true
++	prefix := modelSettingPrefix(row.Key)
++	system := row.Capabilities.System
++	for field, dst := range map[string]any{"label": &row.Label, "vendor": &row.Vendor, "hint": &row.Hint, "tags": &row.Tags, "enabled": &row.Enabled, "sort": &row.Sort} {
++		if raw := values[prefix+field]; raw != "" {
++			if json.Unmarshal([]byte(raw), dst) != nil {
++				return errcode.ErrInternal
++			}
++			row.Overridden = true
++		}
++	}
++	if raw := values[prefix+"caps"]; raw != "" {
++		p, ok := modelcfg.ParseGatewayPatch(row.Kind, []byte(raw))
++		if !ok || p.Capabilities == nil {
++			return errcode.ErrInternal
++		}
++		row.Capabilities = *p.Capabilities
++		row.Capabilities.System = system
++		row.Overridden = true
++	}
++	return nil
++}
++
++// 每次从用户自己的网关目录开始合并，绝不由本地配置生成目录项。
++func (g *GatewayPlatform) modelDirectory(ctx context.Context) ([]gatewayModel, string, error) {
++	var rows []gatewayModel
++	id, err := g.api(ctx, "models", nil, &rows)
++	if err != nil {
++		return nil, "", err
++	}
++	var values map[string]string
++	if g.settings != nil {
++		values, err = g.settings.repo.GetAll(ctx)
++		if err != nil {
++			return nil, "", err
++		}
++	}
++	out := rows[:0]
++	for _, row := range rows {
++		if row.Key == "" || row.Upstream == "" {
++			continue
++		}
++		if err := row.applySettings(values); err != nil {
++			return nil, "", err
++		}
++		out = append(out, row)
++	}
++	slices.SortStableFunc(out, func(a, b gatewayModel) int { return cmp.Compare(a.Sort, b.Sort) })
++	return out, id, nil
++}
++
++// AdminModels 返回包含下架项的公开模型信息，同序沿用网关顺序。
++func (g *GatewayPlatform) AdminModels(ctx context.Context) ([]GatewayModelView, error) {
++	rows, _, err := g.modelDirectory(ctx)
++	if err != nil {
++		return nil, err
++	}
++	out := make([]GatewayModelView, 0, len(rows))
++	for _, row := range rows {
++		row.Pricing = row.Pricing.Public()
++		row.Capabilities = row.Capabilities.Public()
++		if row.Tags == nil {
++			row.Tags = []string{}
++		}
++		out = append(out, GatewayModelView{ModelInfo: row.ModelInfo, Enabled: row.Enabled, Sort: row.Sort, Overridden: row.Overridden})
++	}
++	return out, nil
++}
++
++// UpdateModel 按管理员的实时分组校验 key；只保存显式字段，不固化网关默认值。
++func (g *GatewayPlatform) UpdateModel(ctx context.Context, actor uint64, key string, body []byte) error {
++	if g.settings == nil {
++		return errcode.ErrInternal
++	}
++	if strings.TrimSpace(key) == "" || len(key) > 256 || strings.ContainsRune(key, 0) {
++		return errcode.ErrInvalidParams
++	}
++	// 1. 不依赖已保存的覆盖，损坏的配置也能重置。
++	var rows []gatewayModel
++	if _, err := g.api(ctx, "models", nil, &rows); err != nil {
++		return err
++	}
++	i := slices.IndexFunc(rows, func(m gatewayModel) bool { return m.Key == key && m.Upstream != "" })
++	if i < 0 {
++		return errcode.ErrModelUnavailable
++	}
++	p, ok := modelcfg.ParseGatewayPatch(rows[i].Kind, body)
++	if !ok {
++		return errcode.ErrInvalidParams
++	}
++	// 2. 一次事务更新指定字段，审计只记录键和字段名。
++	values, fields, err := modelSettingChanges(key, p)
++	if err != nil {
++		return err
++	}
++	if err = g.settings.repo.SetMany(ctx, values, actor); err != nil {
++		return err
++	}
++	adminAudit(ctx, g.settings.audit, actor, "settings.gateway_model", model.AdminAuditTargetSettings, 0, map[string]any{"key": key, "reset": p.Reset, "fields": fields})
++	return nil
++}
++
++// 能力作为整体保存，保留有序参数并复用相同的解析校验。
++func modelSettingChanges(key string, p modelcfg.GatewayPatch) (map[string]string, []string, error) {
++	prefix := modelSettingPrefix(key)
++	values := map[string]string{}
++	var fields []string
++	data, err := json.Marshal(p)
++	if err != nil {
++		return nil, nil, errcode.ErrInvalidParams
++	}
++	var raw map[string]json.RawMessage
++	if json.Unmarshal(data, &raw) != nil {
++		return nil, nil, errcode.ErrInternal
++	}
++	for _, field := range []string{"label", "hint", "vendor", "tags", "enabled", "sort", "capabilities"} {
++		v, ok := raw[field]
++		if !ok && !p.Reset {
++			continue
++		}
++		fields = append(fields, field)
++		if field == "capabilities" {
++			field = "caps"
++			if ok {
++				v = []byte(`{"capabilities":` + string(v) + `}`)
++			}
++		}
++		values[prefix+field] = string(v)
++	}
++	return values, fields, nil
++}
+diff --git a/backend/internal/service/gateway_platform.go b/backend/internal/service/gateway_platform.go
+index f5773f34e..014a70a46 100644
+--- a/backend/internal/service/gateway_platform.go
++++ b/backend/internal/service/gateway_platform.go
+@@ -31,11 +31,15 @@ type GatewayPlatform struct {
+ 	origin, secret string
+ 	users          GatewayDirectory
+ 	client         http.Client
++	settings       *SettingsService
+ }
+ 
+ type gatewayModel struct {
+ 	provider.ModelInfo
+-	Upstream string `json:"upstream_model"`
++	Upstream   string `json:"upstream_model"`
++	Enabled    bool   `json:"-"`
++	Sort       int    `json:"-"`
++	Overridden bool   `json:"-"`
+ }
+ 
+ // NewGatewayPlatform 只向已经过 SSO 配置校验的固定源发送服务凭证。
+@@ -152,34 +156,27 @@ func (g *GatewayPlatform) api(ctx context.Context, endpoint string, body any, ou
+ 
+ // ListModels 按用户实时读取网关目录，禁止跨组共享模型列表或回退本地渠道。
+ func (g *GatewayPlatform) ListModels(ctx context.Context, kind string) ([]provider.ModelInfo, error) {
+-	var rows []gatewayModel
+-	if _, err := g.api(ctx, "models", nil, &rows); err != nil {
++	rows, err := g.AdminModels(ctx)
++	if err != nil {
+ 		return nil, err
+ 	}
+ 	out := make([]provider.ModelInfo, 0, len(rows))
+ 	for _, row := range rows {
+-		if row.Upstream == "" || row.Key == "" || (kind != "" && row.Kind != kind) {
+-			continue
+-		}
+-		row.Pricing = row.Pricing.Public()
+-		row.Capabilities = row.Capabilities.Public()
+-		if row.Tags == nil {
+-			row.Tags = []string{}
++		if row.Enabled && (kind == "" || row.Kind == kind) {
++			out = append(out, row.ModelInfo)
+ 		}
+-		out = append(out, row.ModelInfo)
+ 	}
+ 	return out, nil
+ }
+ 
+ // Snapshot 重新检查可用性。公开报价供展示，执行快照不携带本地计费规则。
+ func (g *GatewayPlatform) Snapshot(ctx context.Context, key string) (*provider.Snapshot, error) {
+-	var rows []gatewayModel
+-	id, err := g.api(ctx, "models", nil, &rows)
++	rows, id, err := g.modelDirectory(ctx)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 	for _, row := range rows {
+-		if row.Key != key || key == "" || row.Upstream == "" {
++		if row.Key != key || !row.Enabled {
+ 			continue
+ 		}
+ 		return &provider.Snapshot{
+@@ -200,15 +197,9 @@ func (g *GatewayPlatform) Estimate(ctx context.Context, key string, input map[st
+ 		return 0, err
+ 	}
+ 	// 报价与实际生成使用同样的开放参数和默认值，不把草稿正文或素材 ID 发送给报价接口。
+-	spec := map[string]any{}
+-	for _, field := range snap.Model.Capabilities.Params {
+-		v := field.Default
+-		if field.Open && input[field.Name] != nil && input[field.Name] != "" {
+-			v = input[field.Name]
+-		}
+-		if v != nil {
+-			spec[field.Name] = v
+-		}
++	spec, issues := modelcfg.EstimateParams(snap.Model.Capabilities, input)
++	if len(issues) != 0 {
++		return 0, errcode.ErrInvalidParams
+ 	}
+ 	var result struct {
+ 		Credits *int `json:"credits"`
+diff --git a/backend/internal/tests/router/gateway_auth_test.go b/backend/internal/tests/router/gateway_auth_test.go
+index e1c06663c..773cda2e1 100644
+--- a/backend/internal/tests/router/gateway_auth_test.go
++++ b/backend/internal/tests/router/gateway_auth_test.go
+@@ -125,7 +125,11 @@ func TestGatewayLoginRoutes(t *testing.T) {
+ 		t.Fatal(err)
+ 	}
+ 	request("GET", "/admin/agent/config", "", res.Data.Token, 404)
+-	policy := service.NewAgentPolicy(service.NewSettingsService(agentSettingStore{}, nil), agentsvc.NewRegistryAgentModels(g))
++	const modelsPath = "/admin/ai/gateway-models"
++	request("GET", modelsPath, "", res.Data.Token, 404)
++	settings := service.NewSettingsService(agentSettingStore{}, nil)
++	g.SetModelSettings(settings)
++	policy := service.NewAgentPolicy(settings, agentsvc.NewRegistryAgentModels(g))
+ 	handlers.Platform = &handler.GatewayPlatformHandler{Platform: g, AgentPolicy: policy}
+ 	handlers.AIModel = handler.NewAIModelHandler(g)
+ 	r = router.New("test", proxyJWTSecret, handlers)
+@@ -135,9 +139,33 @@ func TestGatewayLoginRoutes(t *testing.T) {
+ 	for _, method := range []string{"GET", "PUT"} {
+ 		request(method, "/admin/agent/config", "", res.Data.Token, 403)
+ 	}
++	request("GET", modelsPath, "", res.Data.Token, 403)
++	request("PUT", modelsPath+"/agent-chat", `{}`, res.Data.Token, 403)
+ 	handlers.AdminRole = func(context.Context, uint64) (string, error) { return "admin", nil }
+ 	r = router.New("test", proxyJWTSecret, handlers)
+ 	configPath := "/admin/agent/config"
++	const chat = modelsPath + "/agent-chat"
++	for _, body := range []string{`{}`, `{"reset":true,"pricing":{}}`, `{"reset":true} {}`} {
++		if w := request("PUT", chat, body, res.Data.Token, 400); !strings.Contains(w.Body.String(), `"code":10001`) {
++			t.Fatal(w.Body.String())
++		}
++	}
++	if w := request("PUT", modelsPath+"/missing", `{"reset":true}`, res.Data.Token, 400); !strings.Contains(w.Body.String(), `"code":40003`) {
++		t.Fatal(w.Body.String())
++	}
++	request("PUT", chat, `{"enabled":false}`, res.Data.Token, 200)
++	request("PUT", chat, `{"label":"Assistant","vendor":"openai","sort":-1}`, res.Data.Token, 200)
++	w = request("GET", modelsPath, "", res.Data.Token, 200)
++	var catalog struct {
++		Data []service.GatewayModelView `json:"data"`
++	}
++	if json.Unmarshal(w.Body.Bytes(), &catalog) != nil || len(catalog.Data) != 2 || catalog.Data[0].Label != "Assistant" || !catalog.Data[0].Overridden || catalog.Data[0].Enabled || !catalog.Data[1].Enabled || strings.Contains(w.Body.String(), "upstream_model") {
++		t.Fatal(w.Body.String())
++	}
++	if w := request("GET", configPath, "", res.Data.Token, 200); !strings.Contains(w.Body.String(), `"models":[]`) {
++		t.Fatal(w.Body.String())
++	}
++	request("PUT", chat, `{"reset":true}`, res.Data.Token, 200)
+ 	request("PUT", configPath, `{}`, res.Data.Token, 400)
+ 	request("PUT", configPath, `{"enabled":false,"default_model":"","allowed_models":[],"system_prompt":""}`, res.Data.Token, 200)
+ 	w = request("GET", configPath, "", res.Data.Token, 200)
+diff --git a/backend/internal/tests/service/gateway_models_test.go b/backend/internal/tests/service/gateway_models_test.go
+new file mode 100644
+index 000000000..f63c0e5f7
+--- /dev/null
++++ b/backend/internal/tests/service/gateway_models_test.go
+@@ -0,0 +1,141 @@
++package service_test
++
++import (
++	"encoding/json"
++	"errors"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++
++	"video-canvas/internal/model"
++	"video-canvas/internal/pkg/errcode"
++	"video-canvas/internal/pkg/logger"
++	"video-canvas/internal/provider"
++	"video-canvas/internal/service"
++)
++
++func TestGatewaySparseModelUpdates(t *testing.T) {
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		fmt.Fprintf(w, `{"success":true,"data":[{"key":"pic","kind":"image","label":"Live %s","upstream_model":"art","capabilities":{"ops":["t2i"],"prompt":{"max_length":%s}}}]}`, r.Header.Get("X-Omwai-User"), r.Header.Get("X-Omwai-User"))
++	}))
++	defer srv.Close()
++	id := uint64(100)
++	users := &gatewayUsers{user: &model.User{BaseModel: model.BaseModel{ID: 7}, GatewayUserID: &id, Status: model.UserStatusActive}}
++	auth, err := service.NewGatewayAuth(srv.URL, "test", users)
++	if err != nil {
++		t.Fatal(err)
++	}
++	g, err := service.NewGatewayPlatform(auth, strings.Repeat("s", 32), users)
++	if err != nil {
++		t.Fatal(err)
++	}
++	g.SetModelSettings(service.NewSettingsService(newFakeSettingsRepo(), nil))
++	ctx := logger.WithUser(t.Context(), 7)
++	for _, body := range []string{`{"enabled":false}`, `{"vendor":"openai"}`} {
++		if err := g.UpdateModel(ctx, 7, "pic", []byte(body)); err != nil {
++			t.Fatal(err)
++		}
++	}
++	id = 200
++	rows, err := g.AdminModels(ctx)
++	if err != nil || len(rows) != 1 || rows[0].Enabled || rows[0].Vendor != "openai" || rows[0].Label != "Live 200" || rows[0].Capabilities.Prompt.MaxLength != 200 {
++		t.Fatalf("sparse overrides froze the live catalog: %+v %v", rows, err)
++	}
++	if err := g.UpdateModel(ctx, 7, "pic", []byte(`{"enabled":true}`)); err != nil {
++		t.Fatal(err)
++	}
++	if items, err := g.ListModels(ctx, "image"); err != nil || len(items) != 1 || items[0].Vendor != "openai" {
++		t.Fatal(items, err)
++	}
++}
++
++func TestGatewayModelOverrides(t *testing.T) {
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if r.URL.Path == "/api/app/estimate" {
++			var body struct {
++				Model string
++				Input map[string]any
++			}
++			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Model != "vendor/pic" || body.Input["size"] != "wide" || len(body.Input) != 1 {
++				t.Errorf("estimate: %+v", body)
++			}
++			fmt.Fprint(w, `{"success":true,"data":{"credits":27}}`)
++			return
++		}
++		if r.Header.Get("X-Omwai-User") == "5" {
++			fmt.Fprint(w, `{"success":true,"data":[]}`)
++			return
++		}
++		fmt.Fprint(w, `{"success":true,"data":[{"key":"pic","label":"Original","kind":"image","upstream_model":"vendor/pic","pricing":{"billing":"per_call","unit":27}},{"key":"other","kind":"image","upstream_model":"other"}]}`)
++	}))
++	defer srv.Close()
++	id := uint64(4)
++	users := &gatewayUsers{user: &model.User{BaseModel: model.BaseModel{ID: 7}, GatewayUserID: &id, Status: model.UserStatusActive}}
++	auth, err := service.NewGatewayAuth(srv.URL, "test", users)
++	if err != nil {
++		t.Fatal(err)
++	}
++	repo, audit := newFakeSettingsRepo(), &fakeAudit{}
++	platform := func() *service.GatewayPlatform {
++		g, err := service.NewGatewayPlatform(auth, strings.Repeat("s", 32), users)
++		if err != nil {
++			t.Fatal(err)
++		}
++		g.SetModelSettings(service.NewSettingsService(repo, audit))
++		return g
++	}
++	g := platform()
++	ctx := logger.WithUser(t.Context(), 7)
++	const cfg = `{"label":"Edited","hint":"Custom","vendor":"vendor","tags":["New"],"enabled":true,"sort":2,"capabilities":{"ops":["t2i"],"prompt":{"max_length":400},"params":{"size":{"type":"enum","label":"Size","open":true,"options":["wide","square"],"default":"wide"}}}}`
++	for _, bad := range []string{`{"enabled":null}`, `{"reset":true,"sort":1}`, strings.Replace(cfg, "t2i", "t2v", 1), strings.Replace(cfg, "Edited", " ", 1), strings.Replace(cfg, `"ops"`, `"system":"private","ops"`, 1), strings.Replace(cfg, `"type"`, `"unknown":true,"type"`, 1)} {
++		if err := g.UpdateModel(ctx, 7, "pic", []byte(bad)); !errors.Is(err, errcode.ErrInvalidParams) {
++			t.Fatalf("invalid config: %v", err)
++		}
++	}
++	if err := g.UpdateModel(ctx, 7, "pic", []byte(cfg)); err != nil {
++		t.Fatal(err)
++	}
++	g = platform()
++	rows, err := g.ListModels(ctx, "image")
++	if err != nil || len(rows) != 2 || rows[1].Label != "Edited" || rows[1].Pricing.Unit != 27 || repo.by != 7 || len(audit.logs) != 1 {
++		t.Fatalf("catalog: %+v %v", rows, err)
++	}
++	snap, err := g.Snapshot(ctx, "pic")
++	if err != nil || snap.Model.Label != "Edited" || snap.Model.UpstreamModel != "vendor/pic" || snap.Model.Pricing.Unit != 0 {
++		t.Fatalf("snapshot: %+v %v", snap, err)
++	}
++	if _, err = g.Estimate(ctx, "pic", map[string]any{"size": "wrong"}); !errors.Is(err, errcode.ErrInvalidParams) {
++		t.Fatal(err)
++	}
++	if price, err := g.Estimate(ctx, "pic", map[string]any{"prompt": "secret"}); err != nil || price != 27 {
++		t.Fatal(price, err)
++	}
++	id = 5
++	if rows, err := g.AdminModels(ctx); err != nil || len(rows) != 0 {
++		t.Fatal(rows, err)
++	}
++	if err := g.UpdateModel(ctx, 7, "pic", []byte(`{"reset":true}`)); !errors.Is(err, errcode.ErrModelUnavailable) {
++		t.Fatal(err)
++	}
++	id = 4
++	if err := g.UpdateModel(ctx, 7, "pic", []byte(`{"enabled":false}`)); err != nil {
++		t.Fatal(err)
++	}
++	if rows, err := g.AdminModels(ctx); err != nil || rows[1].Enabled || rows[1].Label != "Edited" {
++		t.Fatal(rows, err)
++	}
++	if _, err = g.Snapshot(ctx, "pic"); !errors.Is(err, provider.ErrModelUnavailable) {
++		t.Fatal(err)
++	}
++	if _, err = g.Estimate(ctx, "pic", nil); !errors.Is(err, errcode.ErrModelUnavailable) {
++		t.Fatal(err)
++	}
++	if err := g.UpdateModel(ctx, 7, "pic", []byte(`{"reset":true}`)); err != nil {
++		t.Fatal(err)
++	}
++	if rows, err := g.AdminModels(ctx); err != nil || rows[0].Label != "Original" || rows[0].Overridden || !rows[0].Enabled || len(audit.logs) != 3 {
++		t.Fatal(rows, err)
++	}
++}
+diff --git a/web/src/api/admin/ai/gateway-models.ts b/web/src/api/admin/ai/gateway-models.ts
+new file mode 100644
+index 000000000..75ef94e04
+--- /dev/null
++++ b/web/src/api/admin/ai/gateway-models.ts
+@@ -0,0 +1,16 @@
++import type { ModelInfo } from "@/api/model/type";
++import service from "@/utils/requests/service";
++
++export type GatewayModel = ModelInfo & { enabled: boolean; sort: number; overridden: boolean };
++export type ModelChanges = Partial<
++  Pick<GatewayModel, "label" | "hint" | "vendor" | "tags" | "enabled" | "sort" | "capabilities">
++>;
++const endpoint = "/admin/ai/gateway-models";
++
++export function listGatewayModels() {
++  return service.get<GatewayModel[]>(endpoint);
++}
++
++export function updateGatewayModel(key: string, changes: ModelChanges | { reset: true }) {
++  return service.put(`${endpoint}/${encodeURIComponent(key)}`, changes);
++}
+diff --git a/web/src/locales/en-US/admin.json b/web/src/locales/en-US/admin.json
+index 2fd7d8fb4..3afd43a3e 100644
+--- a/web/src/locales/en-US/admin.json
++++ b/web/src/locales/en-US/admin.json
+@@ -252,7 +252,8 @@
+     "email": "Email service",
+     "announcements": "Announcements",
+     "showcase": "Login page showcase",
+-    "version": "Version and updates"
++    "version": "Version and updates",
++    "modelManagement": "Model management"
+   },
+   "steps": {
+     "running": "In progress",
+@@ -908,7 +909,12 @@
+     "filingImageCount": "{{count}} image records",
+     "loadingChannelStats": "Loading channel statistics…",
+     "channelStatsFailed": "Could not load channel statistics.",
+-    "noFilingRecords": "No filing records yet."
++    "noFilingRecords": "No filing records yet.",
++    "gatewayModelScope": "Manage visibility, appearance and capabilities in the creative workspace. The gateway controls availability, access and pricing.",
++    "online": "Online",
++    "offline": "Offline",
++    "restoreGateway": "Restore gateway defaults",
++    "restoreGatewayDescription": "Clear workspace settings and bring this model online. Unsaved changes will also be lost."
+   },
+   "shared": {
+     "forbiddenTitle": "403 · Admin access required",
+diff --git a/web/src/locales/zh-CN/admin.json b/web/src/locales/zh-CN/admin.json
+index 5625e7c89..1d3eef0b3 100644
+--- a/web/src/locales/zh-CN/admin.json
++++ b/web/src/locales/zh-CN/admin.json
+@@ -252,7 +252,8 @@
+     "email": "邮件服务",
+     "announcements": "公告",
+     "showcase": "登录页展示",
+-    "version": "版本与升级"
++    "version": "版本与升级",
++    "modelManagement": "模型管理"
+   },
+   "steps": {
+     "running": "进行中",
+@@ -908,7 +909,12 @@
+     "filingImageCount": "共 {{count}} 条图片记录",
+     "loadingChannelStats": "正在加载渠道统计…",
+     "channelStatsFailed": "渠道统计加载失败。",
+-    "noFilingRecords": "暂无渠道备案记录。"
++    "noFilingRecords": "暂无渠道备案记录。",
++    "gatewayModelScope": "只管理创作端的展示、能力和上架状态。模型来源、访问权限和价格由网关决定。",
++    "online": "已上线",
++    "offline": "已下线",
++    "restoreGateway": "恢复网关默认值",
++    "restoreGatewayDescription": "清除该模型的创作端设置并重新上线，未保存的修改也会丢失。"
+   },
+   "shared": {
+     "forbiddenTitle": "403 没有管理权限",
+diff --git a/web/src/pages/admin/admin-nav.ts b/web/src/pages/admin/admin-nav.ts
+index 36ee1563c..f9f2bfda7 100644
+--- a/web/src/pages/admin/admin-nav.ts
++++ b/web/src/pages/admin/admin-nav.ts
+@@ -3,6 +3,7 @@ import {
+   Activity,
+   ArrowUpCircle,
+   Bot,
++  Boxes,
+   Clapperboard,
+   Coins,
+   Film,
+@@ -38,9 +39,7 @@ export type AdminNavSection = { label: string; items: AdminNavEntry[] };
+ 
+ /** 平台托管页面同时从导航和直达路由移除。 */
+ const managedPaths = new Set([
+-  "ai/models",
+   "ai/models/new",
+-  "ai/channels",
+   "ai/plugins",
+   "payment",
+   "usage",
+@@ -61,7 +60,9 @@ const sections: AdminNavSection[] = [
+       ...(platformEnabled ? [{ to: "agent/config", label: "agentConfig", icon: Bot }] : []),
+       { to: "agent/skills", label: "skills", icon: Lightbulb },
+       { to: "ai/queue", label: "queue", icon: ListOrdered },
+-      { to: "ai/channels", label: "channels", icon: RadioTower },
++      platformEnabled
++        ? { to: "ai/channels", label: "modelManagement", icon: Boxes }
++        : { to: "ai/channels", label: "channels", icon: RadioTower },
+       { to: "agent/runs", label: "runs", icon: History },
+       { to: "agent/tokens", label: "tokens", icon: KeyRound },
+     ],
+diff --git a/web/src/pages/admin/ai/models/capability-editors.tsx b/web/src/pages/admin/ai/models/capability-editors.tsx
+index 7ed7ca6ea..7e5755914 100644
+--- a/web/src/pages/admin/ai/models/capability-editors.tsx
++++ b/web/src/pages/admin/ai/models/capability-editors.tsx
+@@ -95,14 +95,16 @@ function IntInput({
+ export function OpsEditor({
+   kind,
+   ops,
++  allowOmni = true,
+   onChange,
+ }: {
+   kind: string;
++  allowOmni?: boolean;
+   ops: GenerationOp[];
+   onChange: (next: GenerationOp[]) => void;
+ }) {
+   const { t } = useTranslation("admin");
+-  const all = OPS_OF_KIND[kind] ?? [];
++  const all = (OPS_OF_KIND[kind] ?? []).filter((op) => allowOmni || op !== "omni");
+   const toggle = (op: GenerationOp) => {
+     const next = all.filter((item) => (item === op ? !ops.includes(op) : ops.includes(item)));
+     if (next.length > 0) onChange(next);
+diff --git a/web/src/pages/admin/ai/models/gateway-models.tsx b/web/src/pages/admin/ai/models/gateway-models.tsx
+new file mode 100644
+index 000000000..12eb57cff
+--- /dev/null
++++ b/web/src/pages/admin/ai/models/gateway-models.tsx
+@@ -0,0 +1,332 @@
++import { useState } from "react";
++import { useTranslation } from "react-i18next";
++import { useSearchParams } from "react-router";
++import { toast } from "sonner";
++
++import {
++  listGatewayModels,
++  updateGatewayModel,
++  type GatewayModel,
++  type ModelChanges,
++} from "@/api/admin/ai/gateway-models";
++import { ConfirmDialog } from "@/components/admin-ui/confirm-dialog";
++import { DataTablePagination } from "@/components/admin-ui/data-table-pagination";
++import { FormField } from "@/components/admin-ui/form-field";
++import { OptionSelect } from "@/components/admin-ui/option-select";
++import { PageHeader, PageHeaderActions, PageHeaderTitle } from "@/components/admin-ui/page-header";
++import { TagInput } from "@/components/admin-ui/tag-input";
++import { VendorAvatar } from "@/components/admin-ui/vendor-avatar";
++import { VendorPicker } from "@/components/admin-ui/vendor-picker";
++import { Button } from "@/components/ui/button";
++import {
++  Dialog,
++  DialogContent,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++  DialogDescription,
++} from "@/components/ui/dialog";
++import { Input } from "@/components/ui/input";
++import { Switch } from "@/components/ui/switch";
++import { Textarea } from "@/components/ui/textarea";
++import { useModelsStore } from "@/store/models";
++import { MODEL_HINT_MAX, MODEL_KINDS } from "@/utils/admin/model-body";
++import { SettingsError, SettingsSkeleton } from "../../settings/settings-state";
++import { useSettings } from "../../settings/use-settings";
++import { ModelParamsForm } from "./model-params-form";
++
++export default function GatewayModelsPage() {
++  const { t } = useTranslation("admin");
++  const { data, status, reload } = useSettings(listGatewayModels);
++  const [params, setParams] = useSearchParams();
++  const [query, setQuery] = useState("");
++  const [kind, setKind] = useState("");
++  const [state, setState] = useState("");
++  const [saving, setSaving] = useState(false);
++  const [page, setPage] = useState(1);
++  const [pageSize, setPageSize] = useState(20);
++  const selected = data?.find((item) => item.key === params.get("model"));
++  const keyword = query.trim().toLowerCase();
++  const rows = data?.filter(
++    (item) =>
++      (!kind || item.kind === kind) &&
++      (!state || item.enabled === (state === "on")) &&
++      (!keyword ||
++        `${item.label} ${item.key} ${item.vendor ?? ""} ${item.tags?.join(" ") ?? ""}`
++          .toLowerCase()
++          .includes(keyword)),
++  );
++  const current = Math.min(page, Math.ceil((rows?.length ?? 0) / pageSize) || 1);
++  const close = () => setParams({}, { replace: true });
++  async function save(item: GatewayModel, changes: ModelChanges | { reset: true }) {
++    if (saving) return;
++    setSaving(true);
++    try {
++      await updateGatewayModel(item.key, changes);
++      if (selected) close();
++      toast.success(t("storage.saved"));
++      const cache = useModelsStore.getState();
++      if (cache.byKind[item.kind]) void cache.load(item.kind, true);
++      await reload();
++    } catch {
++      // 请求层提示错误，保留草稿供重试。
++    } finally {
++      setSaving(false);
++    }
++  }
++  return (
++    <div className="h-full overflow-y-auto">
++      <main className="px-4 py-6 lg:px-6">
++        <PageHeader>
++          <PageHeaderTitle>{t("ai.modelManagement")}</PageHeaderTitle>
++          <PageHeaderActions>
++            <Button variant="outline" disabled={saving} onClick={reload}>
++              {t("screens.refresh")}
++            </Button>
++          </PageHeaderActions>
++        </PageHeader>
++        <p className="text-muted-foreground mb-4 text-sm">{t("ai.gatewayModelScope")}</p>
++        <div className="mb-4 flex flex-wrap items-center gap-2">
++          <Input
++            className="min-w-48 flex-1"
++            aria-label={t("ai.searchModel")}
++            placeholder={t("ai.searchModel")}
++            value={query}
++            onChange={(e) => {
++              setQuery(e.target.value);
++              setPage(1);
++            }}
++          />
++          <OptionSelect
++            className="w-auto"
++            aria-label={t("ai.filterByCapability")}
++            value={kind}
++            onValueChange={(value) => {
++              setKind(value);
++              setPage(1);
++            }}
++            options={[
++              { value: "", label: t("ai.filterByCapability") },
++              ...[...MODEL_KINDS, "agent"].map((value) => ({
++                value,
++                label: t(`screens.${value}`),
++              })),
++            ]}
++          />
++          <OptionSelect
++            className="w-auto"
++            aria-label={t("ai.filterByStatus")}
++            value={state}
++            onValueChange={(value) => {
++              setState(value);
++              setPage(1);
++            }}
++            options={[
++              { value: "", label: t("ai.filterByStatus") },
++              { value: "on", label: t("ai.online") },
++              { value: "off", label: t("ai.offline") },
++            ]}
++          />
++        </div>
++        {status === "loading" && <SettingsSkeleton />}
++        {status === "error" && <SettingsError onRetry={reload} />}
++        {rows?.length === 0 && (
++          <p className="text-muted-foreground p-8 text-center">{t("ai.noMatchingModels")}</p>
++        )}
++        {!!rows?.length && (
++          <ul className="bg-card divide-y rounded-xl border">
++            {rows.slice((current - 1) * pageSize, current * pageSize).map((item) => (
++              <li key={item.key} className="flex items-center gap-3 p-3 text-sm">
++                <VendorAvatar vendor={item.vendor} name={item.label} seed={item.key} />
++                <div className="min-w-0 flex-1">
++                  <div className="truncate font-medium">{item.label}</div>
++                  <div title={item.key} className="text-muted-foreground truncate text-xs">
++                    {item.key}
++                  </div>
++                </div>
++                <span className="text-muted-foreground">
++                  {t(`screens.${item.kind}`, { defaultValue: item.kind })}
++                </span>
++                <label className="flex items-center gap-2">
++                  <span className="hidden sm:inline">
++                    {item.enabled ? t("ai.online") : t("ai.offline")}
++                  </span>
++                  <Switch
++                    aria-label={`${item.label} · ${t("ai.online")}`}
++                    checked={item.enabled}
++                    disabled={saving}
++                    onCheckedChange={(enabled) => void save(item, { enabled })}
++                  />
++                </label>
++                <Button
++                  size="sm"
++                  variant="outline"
++                  disabled={saving}
++                  onClick={() => setParams({ model: item.key }, { replace: true })}
++                >
++                  {t("screens.edit")}
++                </Button>
++              </li>
++            ))}
++          </ul>
++        )}
++        {!!rows?.length && (
++          <DataTablePagination
++            className="mt-4"
++            page={current}
++            pageSize={pageSize}
++            total={rows.length}
++            onPageChange={setPage}
++            onPageSizeChange={(size) => {
++              setPageSize(size);
++              setPage(1);
++            }}
++          />
++        )}
++        {selected && (
++          <ModelEditor
++            key={selected.key}
++            item={selected}
++            saving={saving}
++            close={close}
++            save={(changes) => void save(selected, changes)}
++          />
++        )}
++      </main>
++    </div>
++  );
++}
++
++function ModelEditor({
++  item,
++  saving,
++  close,
++  save,
++}: {
++  item: GatewayModel;
++  saving: boolean;
++  close: () => void;
++  save: (changes: ModelChanges | { reset: true }) => void;
++}) {
++  const { t } = useTranslation("admin");
++  const [changes, setChanges] = useState<ModelChanges>({});
++  const [reset, setReset] = useState(false);
++  const draft = { ...item, ...changes };
++  const patch = (next: ModelChanges) => setChanges((prev) => ({ ...prev, ...next }));
++  return (
++    <Dialog
++      open
++      onOpenChange={(open) => {
++        if (!open && !saving) close();
++      }}
++    >
++      <DialogContent
++        className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-3xl"
++        showCloseButton={!saving}
++      >
++        <DialogHeader>
++          <DialogTitle className="truncate pr-8">{item.label}</DialogTitle>
++          <DialogDescription className="break-all">{item.key}</DialogDescription>
++        </DialogHeader>
++        <fieldset disabled={saving} className="min-w-0 space-y-5 overflow-y-auto px-1 py-2">
++          <div className="grid gap-4 sm:grid-cols-2">
++            <FormField label={t("ai.displayName")} htmlFor="model-label" required>
++              <Input
++                id="model-label"
++                value={draft.label}
++                onChange={(e) => patch({ label: e.target.value })}
++              />
++            </FormField>
++            <FormField label={t("ai.modelLogo")} htmlFor="model-vendor">
++              <VendorPicker
++                id="model-vendor"
++                name={draft.label}
++                seed={item.key}
++                value={draft.vendor ?? ""}
++                onChange={(vendor) => patch({ vendor })}
++              />
++            </FormField>
++            <FormField label={t("ai.order")} htmlFor="model-sort">
++              <Input
++                type="number"
++                id="model-sort"
++                value={draft.sort}
++                onChange={(e) => patch({ sort: Number(e.target.value) })}
++              />
++            </FormField>
++            <FormField label={t("ai.online")} htmlFor="model-enabled">
++              <Switch
++                id="model-enabled"
++                checked={draft.enabled}
++                onCheckedChange={(enabled) => patch({ enabled })}
++              />
++            </FormField>
++            <FormField
++              label={t("ai.modelDescription")}
++              htmlFor="model-hint"
++              className="sm:col-span-2"
++            >
++              <Textarea
++                id="model-hint"
++                maxLength={MODEL_HINT_MAX}
++                value={draft.hint ?? ""}
++                onChange={(e) => patch({ hint: e.target.value })}
++              />
++            </FormField>
++            <FormField label={t("ai.displayTags")} htmlFor="model-tags" className="sm:col-span-2">
++              <TagInput
++                id="model-tags"
++                value={draft.tags ?? []}
++                onChange={(tags) => patch({ tags })}
++              />
++            </FormField>
++          </div>
++          <ModelParamsForm
++            gateway
++            body={draft}
++            issues={[]}
++            warnings={[]}
++            onChange={(mutate) => {
++              const next = mutate(draft);
++              if (next) patch({ capabilities: next.capabilities as GatewayModel["capabilities"] });
++            }}
++          />
++        </fieldset>
++        <DialogFooter>
++          {item.overridden && (
++            <Button
++              className="sm:mr-auto"
++              variant="outline"
++              disabled={saving}
++              onClick={() => setReset(true)}
++            >
++              {t("ai.restoreGateway")}
++            </Button>
++          )}
++          <Button variant="ghost" disabled={saving} onClick={close}>
++            {t("shared.cancel")}
++          </Button>
++          <Button
++            disabled={
++              saving ||
++              !draft.label.trim() ||
++              !Number.isInteger(draft.sort) ||
++              !Object.keys(changes).length
++            }
++            onClick={() => save(changes)}
++          >
++            {t("screens.save")}
++          </Button>
++        </DialogFooter>
++        <ConfirmDialog
++          open={reset}
++          title={t("ai.restoreGateway")}
++          description={t("ai.restoreGatewayDescription")}
++          busy={saving}
++          onCancel={() => setReset(false)}
++          onConfirm={() => save({ reset: true })}
++        />
++      </DialogContent>
++    </Dialog>
++  );
++}
+diff --git a/web/src/pages/admin/ai/models/model-params-form.tsx b/web/src/pages/admin/ai/models/model-params-form.tsx
+index 7500069dc..ae205ef4f 100644
+--- a/web/src/pages/admin/ai/models/model-params-form.tsx
++++ b/web/src/pages/admin/ai/models/model-params-form.tsx
+@@ -91,7 +91,9 @@ export function ModelParamsForm({
+   issues,
+   warnings,
+   onChange,
++  gateway = false,
+ }: {
++  gateway?: boolean;
+   body: Record<string, unknown>;
+   issues: ConfigIssue[];
+   warnings: ConfigIssue[];
+@@ -111,7 +113,7 @@ export function ModelParamsForm({
+   const kind = readModelKind(body);
+   const caps = readCaps(body);
+   const params = caps.params ?? {};
+-  const hasRefs = kind === "video" || kind === "image" || kind === "audio";
++  const hasRefs = kind === "video" || kind === "image" || (!gateway && kind === "audio");
+   const setField = (field: string, value: unknown) =>
+     onChange((body) => withModelField(body, field, value));
+   const setCaps = (next: Capabilities) => setField("capabilities", next);
+@@ -119,7 +121,8 @@ export function ModelParamsForm({
+   const setRef = (refKind: RefKind, value: RefSpec) =>
+     patch({ refs: { ...caps.refs, [refKind]: value } });
+   const setParams = (next: Record<string, ParamField>) => patch({ params: next });
+-  const refKinds: RefKind[] = kind === "video" ? ["image", "audio", "video"] : ["image"];
++  const refKinds: RefKind[] =
++    !gateway && kind === "video" ? ["image", "audio", "video"] : ["image"];
+   const promptIssue = issueFor(issues, "capabilities.prompt");
+   const promptOut =
+     caps.prompt.max_length < LIMITS.promptLength[0] ||
+@@ -131,7 +134,7 @@ export function ModelParamsForm({
+ 
+   return (
+     <>
+-      {!isAgent && (
++      {!gateway && !isAgent && (
+         <FormSection>
+           <FormSectionHeader>
+             <FormSectionTitle>{t("ai.taskSettings")}</FormSectionTitle>
+@@ -165,7 +168,7 @@ export function ModelParamsForm({
+         </FormSection>
+       )}
+ 
+-      {isAgent && (
++      {!gateway && isAgent && (
+         <FormSection>
+           <FormSectionHeader>
+             <FormSectionTitle>{t("ai.callSettings")}</FormSectionTitle>
+@@ -232,6 +235,7 @@ export function ModelParamsForm({
+           </FormSectionHeader>
+           <OpsEditor
+             kind={kind}
++            allowOmni={!gateway}
+             ops={(caps.ops ?? []) as GenerationOp[]}
+             onChange={(ops) => patch({ ops })}
+           />
+@@ -247,19 +251,21 @@ export function ModelParamsForm({
+             <FormSectionTitle>{t("ai.contextCapabilities")}</FormSectionTitle>
+           </FormSectionHeader>
+           <ContextEditor value={caps.context} onChange={(context) => patch({ context })} />
+-          <ContextLimitsAssist
+-            channel={upstream.channel}
+-            upstreamModel={upstream.upstreamModel}
+-            current={caps.context}
+-            media={isAgent ? caps : undefined}
+-            gemini={gemini}
+-            onApply={(context, limits) =>
+-              patch({
+-                context,
+-                ...(isAgent && limits ? suggestedMediaCapabilities(limits, gemini) : {}),
+-              })
+-            }
+-          />
++          {!gateway && (
++            <ContextLimitsAssist
++              channel={upstream.channel}
++              upstreamModel={upstream.upstreamModel}
++              current={caps.context}
++              media={isAgent ? caps : undefined}
++              gemini={gemini}
++              onApply={(context, limits) =>
++                patch({
++                  context,
++                  ...(isAgent && limits ? suggestedMediaCapabilities(limits, gemini) : {}),
++                })
++              }
++            />
++          )}
+           {isAgent && (
+             <FormField
+               size="default"
+@@ -274,7 +280,7 @@ export function ModelParamsForm({
+               </div>
+             </FormField>
+           )}
+-          {isAgent && (
++          {!gateway && isAgent && (
+             <FormField
+               size="default"
+               className="mt-4"
+@@ -404,7 +410,7 @@ export function ModelParamsForm({
+         </FormSection>
+       )}
+ 
+-      {kind === "text" && (
++      {!gateway && kind === "text" && (
+         <FormSection>
+           <FormSectionHeader>
+             <FormSectionTitle>{t("ai.fixedSystemPrompt")}</FormSectionTitle>
+diff --git a/web/src/router/index.tsx b/web/src/router/index.tsx
+index 637244d03..955f569a2 100644
+--- a/web/src/router/index.tsx
++++ b/web/src/router/index.tsx
+@@ -191,7 +191,9 @@ export const router = createBrowserRouter([
+               {
+                 path: "ai/channels",
+                 lazy: async () => ({
+-                  Component: (await import("@/pages/admin/ai/channels")).default,
++                  Component: platformEnabled
++                    ? (await import("@/pages/admin/ai/models/gateway-models")).default
++                    : (await import("@/pages/admin/ai/channels")).default,
+                 }),
+               },
+               // 开拍设置的题材 / 画风目录：导航里紧跟在模型渠道下面
+diff --git a/web/src/tests/pages/admin/gateway-models.test.tsx b/web/src/tests/pages/admin/gateway-models.test.tsx
+new file mode 100644
+index 000000000..3c0689899
+--- /dev/null
++++ b/web/src/tests/pages/admin/gateway-models.test.tsx
+@@ -0,0 +1,52 @@
++import { expect, spyOn, test } from "bun:test";
++import { installDom } from "@/tests/helpers/dom";
++import service from "@/utils/requests/service";
++
++test("网关模型可重新上线；编辑能力不写入渠道、定价和未修改的展示配置", async () => {
++  const dom = await installDom();
++  const { MemoryRouter } = await import("react-router");
++  const { default: Page } = await import("@/pages/admin/ai/models/gateway-models");
++  const item = {
++    key: "image-a",
++    kind: "image",
++    label: "Example",
++    vendor: "openai",
++    sort: 0,
++    enabled: false,
++    overridden: true,
++    pricing: { unit: 12 },
++    capabilities: { ops: ["t2i"], prompt: { max_length: 1000 } },
++  };
++  const get = spyOn(service, "get").mockImplementation(async () => [{ ...item }]);
++  const put = spyOn(service, "put").mockImplementation(async (_, body) => {
++    Object.assign(item, body);
++  });
++  const { container, unmount } = await dom.mount(
++    <MemoryRouter>
++      <Page />
++    </MemoryRouter>,
++  );
++  try {
++    expect(get.mock.calls[0]?.[0]).toBe("/admin/ai/gateway-models");
++    await dom.click(container.querySelector('[role="switch"]'));
++    expect(put.mock.calls[0]).toEqual(["/admin/ai/gateway-models/image-a", { enabled: true }]);
++    expect(container.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
++    const button = (text: string) =>
++      [...document.querySelectorAll("button")].find((b) => b.textContent === text);
++    await dom.click(button("编辑"));
++    await dom.click(document.querySelector("#model-vendor"));
++    await dom.click(document.querySelector('button[title="DeepSeek"]'));
++    expect(document.querySelector("#model-deadline")).toBeNull();
++    await dom.type(document.querySelector("#model-prompt-length"), "2000");
++    await dom.click(button("保存"));
++    const changes = put.mock.calls[1]?.[1];
++    expect(Object.keys(changes as object)).toEqual(["vendor", "capabilities"]);
++    expect(changes).toMatchObject({ vendor: "deepseek" });
++    expect(changes).toMatchObject({ capabilities: { ops: ["t2i"], prompt: { max_length: 2000 } } });
++  } finally {
++    await unmount();
++    get.mockRestore();
++    put.mockRestore();
++    dom.restore();
++  }
++});
+diff --git a/web/src/tests/pages/login/platform-mode.test.ts b/web/src/tests/pages/login/platform-mode.test.ts
+index 4378226a9..68ad97654 100644
+--- a/web/src/tests/pages/login/platform-mode.test.ts
++++ b/web/src/tests/pages/login/platform-mode.test.ts
+@@ -15,16 +15,11 @@ const platform =
+   process.env.VITE_OMWAI_PLATFORM_ENABLED === "true";
+ 
+ test("只有平台模式隐藏网关接管的后台入口，创作功能仍可访问", () => {
+-  for (const path of [
+-    "ai/channels",
+-    "ai/plugins",
+-    "settings/email",
+-    "settings/pricing",
+-    "payment",
+-    "usage",
+-  ])
++  expect(findNav("/admin/ai/channels")?.item.label).toBe(platform ? "modelManagement" : "channels");
++  expect(adminTargetPath("model", "x")).toBe("/admin/ai/channels?model=x");
++  for (const path of ["ai/plugins", "settings/email", "settings/pricing", "payment", "usage"])
+     expect(!!findNav(`/admin/${path}`)).toBe(!platform);
+-  for (const target of ["channel", "model", "plugin", "pricing_settings"])
++  for (const target of ["channel", "plugin", "pricing_settings"])
+     expect(!!adminTargetPath(target, "x")).toBe(!platform);
+   for (const path of ["agent/skills", "drama-presets", "settings/storage", "ai/queue"])
+     expect(findNav(`/admin/${path}`)).not.toBeNull();
+diff --git a/web/src/utils/admin/assistant/change-result.ts b/web/src/utils/admin/assistant/change-result.ts
+index e275cd49b..d09302bb2 100644
+--- a/web/src/utils/admin/assistant/change-result.ts
++++ b/web/src/utils/admin/assistant/change-result.ts
+@@ -45,7 +45,7 @@ export function targetPageLabel(target: string): string {
+ export function adminTargetPath(target: string, key: string): string | null {
+   if (
+     platformEnabled &&
+-    ["model", "channel", "plugin", "pricing_settings", "smtp_settings"].includes(target)
++    ["channel", "plugin", "pricing_settings", "smtp_settings"].includes(target)
+   )
+     return null;
+   switch (target) {

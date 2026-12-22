@@ -33,9 +33,17 @@ test("网关模型可重新上线；编辑能力不写入渠道、定价和未�
     expect(container.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
     const button = (text: string) =>
       [...document.querySelectorAll("button")].find((b) => b.textContent === text);
-    await dom.click(button("编辑"));
+    expect(container.textContent).toContain("New API");
+    expect(container.textContent).not.toContain("新增渠道");
+    await dom.click(container.querySelector('tr[data-model="image-a"]'));
+    expect(document.querySelector("#model-key")?.hasAttribute("readonly")).toBe(true);
     await dom.click(document.querySelector("#model-vendor"));
     await dom.click(document.querySelector('button[title="DeepSeek"]'));
+    await dom.click(button("积分定价"));
+    expect(document.querySelector('[role="tabpanel"] input')).toBeNull();
+    await dom.click(button("能力与参数"));
+    expect(get.mock.calls.every(([url]) => url === "/admin/ai/gateway-models")).toBe(true);
+    expect(document.querySelector('[data-slot="test-node"]')).not.toBeNull();
     expect(document.querySelector("#model-deadline")).toBeNull();
     await dom.type(document.querySelector("#model-prompt-length"), "2000");
     await dom.click(button("保存"));

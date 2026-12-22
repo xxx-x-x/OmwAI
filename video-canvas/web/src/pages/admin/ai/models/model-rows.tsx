@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useState, type ReactNode } from "react";
 import { Reorder, useDragControls } from "motion/react";
-import { FlaskConical, GripVertical, Trash2 } from "lucide-react";
+import { Pencil, FlaskConical, GripVertical, Trash2 } from "lucide-react";
 
 import type { ModelHealth, ModelListItem } from "@/api/admin/ai/type.d";
 import { ReasonTooltip } from "@/components/admin-ui/reason-tooltip";
@@ -115,6 +115,8 @@ function testDeny(item: ModelListItem): string | null {
  */
 export function ModelRows({
   models,
+  gateway = false,
+  disabled = false,
   status = "ready",
   className,
   selected,
@@ -130,6 +132,8 @@ export function ModelRows({
 }: {
   /** 当页的模型（状态和渠道名由后端算好） */
   models: ModelListItem[];
+  gateway?: boolean;
+  disabled?: boolean;
   status?: "loading" | "ready" | "error";
   /** 外层容器的额外类名（嵌进别的卡片时去掉自带的边框） */
   className?: string;
@@ -141,7 +145,7 @@ export function ModelRows({
   /** 拖动排序松手后顺序变了的回调；不传则不能拖 */
   onReorder?: (keys: string[]) => void;
   onEdit: (key: string) => void;
-  onTest: (key: string) => void;
+  onTest?: (key: string) => void;
   onToggleEnabled: (key: string, enabled: boolean) => void;
   /** 删除；不传则不显示删除入口 */
   onDelete?: (item: ModelListItem) => void;
@@ -198,6 +202,7 @@ export function ModelRows({
           <TableCell className="pl-3" onClick={(event) => event.stopPropagation()}>
             <Checkbox
               aria-label={`选择 ${label}`}
+              disabled={disabled}
               checked={selected.includes(item.key)}
               onCheckedChange={(value) => toggle(item.key, !!value)}
             />
@@ -231,27 +236,38 @@ export function ModelRows({
           )}
         </TableCell>
         <TableCell className="px-3 py-3">
-          <ProtocolCell item={item} />
+          {gateway ? "New API" : <ProtocolCell item={item} />}
         </TableCell>
         <TableCell className="px-3 py-3">
           <StatusCell
             item={item}
             health={item.health}
-            busy={busyKey === item.key}
+            busy={disabled || busyKey === item.key}
             label={label}
             onToggle={(checked) => onToggleEnabled(item.key, checked)}
           />
         </TableCell>
         <TableCell className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
           <div className="flex items-center justify-end gap-0.5">
-            <RowIconAction
-              label={t("screens.test")}
-              deny={deny}
-              target={label}
-              onClick={() => onTest(item.key)}
-            >
-              <FlaskConical />
-            </RowIconAction>
+            {onTest ? (
+              <RowIconAction
+                label={t("screens.test")}
+                deny={deny}
+                target={label}
+                onClick={() => onTest(item.key)}
+              >
+                <FlaskConical />
+              </RowIconAction>
+            ) : (
+              <RowIconAction
+                disabled={disabled}
+                label={t("screens.edit")}
+                target={label}
+                onClick={() => onEdit(item.key)}
+              >
+                <Pencil />
+              </RowIconAction>
+            )}
             {onDelete && (
               <RowIconAction
                 label={t("screens.delete")}
@@ -278,6 +294,7 @@ export function ModelRows({
               <TableHead className="w-10 pl-3">
                 <Checkbox
                   aria-label={t("screens.selectAllModels")}
+                  disabled={disabled}
                   checked={all}
                   indeterminate={!all && some}
                   onCheckedChange={(value) =>

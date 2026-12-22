@@ -1,0 +1,1655 @@
+diff --git a/backend/README.md b/backend/README.md
+index 5ddcdf601..ff8b0157a 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -2,6 +2,10 @@
+ 
+ Gin + GORM + go-redis + Viper + Zap 的 Go 后端骨架。
+ 
++## 网关账户
++
++设置 `OMWAI_GATEWAY_URL` 后，创作页以 `/api/v1/auth` 为前缀请求 `GET /config`、`POST /gateway/register/code`、`POST /gateway/register`、`POST /login` 和 `POST /login/verify`。邮箱验证开启时将 `code` 转为 New API 的 `verification_code`。成功返回创作令牌；需要二步验证时返回 `challenge_id` 和 `methods`；已注册但未登录时返回 `registered: true`。不启用本地注册和密码校验。下表中本地账户策略仅适用于独立模式。
++
+ ## 网关计费
+ 
+ `OMWAI_GATEWAY_URL` 非空且 `OMWAI_SERVICE_SECRET` 至少 32 字节时，模型调用由网关计费，本地只推进任务、记录用量并保留并发和幂等校验。未设置服务密钥时沿用本地计费；非空但无效的密钥使启动失败。切换前应先清空在途任务，避免旧冻结额未解冻。网关模式禁用本地支付和调账；不能由网关保证的本地积分上限请求会被拒绝。
+diff --git a/backend/internal/handler/gateway_auth.go b/backend/internal/handler/gateway_auth.go
+index 806d24ca8..44a6c39ae 100644
+--- a/backend/internal/handler/gateway_auth.go
++++ b/backend/internal/handler/gateway_auth.go
+@@ -1,11 +1,13 @@
+ package handler
+ 
+ import (
++	"net/http"
+ 	"strings"
+ 
+ 	"github.com/gin-gonic/gin"
+ 
+ 	"video-canvas/internal/middleware"
++	"video-canvas/internal/model"
+ 	"video-canvas/internal/pkg/errcode"
+ 	"video-canvas/internal/pkg/logger"
+ 	"video-canvas/internal/pkg/response"
+@@ -16,6 +18,56 @@ type GatewayHandler struct {
+ 	Auth *service.GatewayAuth
+ }
+ 
++func gatewayResponse(c *gin.Context, data any, err error) {
++	c.Header("Cache-Control", "no-store")
++	if err != nil {
++		response.Fail(c, err)
++		return
++	}
++	response.OK(c, data)
++}
++
++func bindGateway(c *gin.Context, dst any) bool {
++	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
++	return BindJSON(c, dst)
++}
++
++func (h *GatewayHandler) Config(c *gin.Context) {
++	cfg, err := h.Auth.Config(c.Request.Context())
++	gatewayResponse(c, cfg, err)
++}
++
++func (h *GatewayHandler) SendCode(c *gin.Context) {
++	var req model.GatewayCodeRequest
++	if bindGateway(c, &req) {
++		gatewayResponse(c, nil, h.Auth.SendCode(c.Request.Context(), req))
++	}
++}
++
++func (h *GatewayHandler) Register(c *gin.Context) {
++	var req model.GatewayRegistration
++	if bindGateway(c, &req) {
++		view, err := h.Auth.Register(c.Request.Context(), req)
++		gatewayResponse(c, view, err)
++	}
++}
++
++func (h *GatewayHandler) PasswordLogin(c *gin.Context) {
++	var req model.GatewayCredentials
++	if bindGateway(c, &req) {
++		view, err := h.Auth.PasswordLogin(c.Request.Context(), req)
++		gatewayResponse(c, view, err)
++	}
++}
++
++func (h *GatewayHandler) VerifyLogin(c *gin.Context) {
++	var req model.GatewayVerification
++	if bindGateway(c, &req) {
++		view, err := h.Auth.VerifyLogin(c.Request.Context(), req)
++		gatewayResponse(c, view, err)
++	}
++}
++
+ // Login 兑换授权码，返回与原登录接口相同的响应。
+ func (h *GatewayHandler) Login(c *gin.Context) {
+ 	var req struct {
+diff --git a/backend/internal/model/gateway_account.go b/backend/internal/model/gateway_account.go
+new file mode 100644
+index 000000000..aecc11af9
+--- /dev/null
++++ b/backend/internal/model/gateway_account.go
+@@ -0,0 +1,38 @@
++package model
++
++type GatewayConfig struct {
++	AuthConfigView
++	Gateway       bool   `json:"gateway"`
++	PasswordLogin bool   `json:"password_login_enabled"`
++	SiteKey       string `json:"turnstile_site_key"`
++}
++
++type GatewayCredentials struct {
++	Username  string `json:"username" binding:"required,max=320"`
++	Password  string `json:"password" binding:"required,max=128"`
++	Turnstile string `json:"turnstile" binding:"max=2048"`
++}
++
++type GatewayRegistration struct {
++	GatewayCredentials
++	Email string `json:"email" binding:"omitempty,max=320,email"`
++	Code  string `json:"code" binding:"omitempty,len=6"`
++}
++
++type GatewayCodeRequest struct {
++	Email     string `json:"email" binding:"required,max=320,email"`
++	Turnstile string `json:"turnstile" binding:"max=2048"`
++}
++
++type GatewayVerification struct {
++	ChallengeID string `json:"challenge_id" binding:"required,max=1024"`
++	Method      string `json:"method" binding:"required,oneof=2fa"`
++	Code        string `json:"code" binding:"required,max=128"`
++}
++
++type GatewayLoginResult struct {
++	*LoginView
++	Registered  bool     `json:"registered,omitempty"`
++	ChallengeID string   `json:"challenge_id,omitempty"`
++	Methods     []string `json:"methods,omitempty"`
++}
+diff --git a/backend/internal/router/router.go b/backend/internal/router/router.go
+index 202341fd8..375322db4 100644
+--- a/backend/internal/router/router.go
++++ b/backend/internal/router/router.go
+@@ -132,6 +132,11 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
+ 		// 需要登录：JWT 校验之后再查用户状态（停用 → 403，token_version 不符 → 401），封禁与重置密码立即生效
+ 		authenticate := middleware.JWTAuth(jwtSecret)
+ 		if h.Gateway != nil {
++			v1.GET("/auth/config", h.Gateway.Config)
++			v1.POST("/auth/gateway/register/code", h.Gateway.SendCode)
++			v1.POST("/auth/gateway/register", h.Gateway.Register)
++			v1.POST("/auth/login", h.Gateway.PasswordLogin)
++			v1.POST("/auth/login/verify", h.Gateway.VerifyLogin)
+ 			v1.POST("/auth/gateway", h.Gateway.Login)
+ 			authenticate = h.Gateway.RequireSession
+ 		}
+diff --git a/backend/internal/service/gateway_account.go b/backend/internal/service/gateway_account.go
+new file mode 100644
+index 000000000..4b740110f
+--- /dev/null
++++ b/backend/internal/service/gateway_account.go
+@@ -0,0 +1,152 @@
++package service
++
++import (
++	"bytes"
++	"context"
++	"crypto/rand"
++	"crypto/sha256"
++	"encoding/base64"
++	"encoding/json"
++	"net/url"
++	"strings"
++
++	"video-canvas/internal/model"
++	"video-canvas/internal/pkg/errcode"
++)
++
++func gatewayRejection(path, message string) error {
++	endpoint, _, _ := strings.Cut(path, "?")
++	switch endpoint {
++	case "user/login":
++		return errcode.ErrInvalidCredential
++	case "user/login/verify":
++		return errcode.ErrCodeInvalid
++	case "user/register", "verification":
++		switch message {
++		case "Username already exists or has been deleted":
++			return errcode.ErrUserExists
++		case "Email address is already in use":
++			return errcode.ErrEmailExists
++		case "Verification code is incorrect or has expired":
++			return errcode.ErrCodeInvalid
++		}
++		return errcode.ErrInvalidParams
++	case "app/me", "app/exchange":
++		return errcode.ErrUnauthorized
++	default:
++		return errcode.ErrInternal
++	}
++}
++
++func (g *GatewayAuth) Config(ctx context.Context) (*model.GatewayConfig, error) {
++	var status struct {
++		Register         bool   `json:"register_enabled"`
++		PasswordRegister bool   `json:"password_register_enabled"`
++		PasswordLogin    bool   `json:"password_login_enabled"`
++		Email            bool   `json:"email_verification"`
++		Turnstile        bool   `json:"turnstile_check"`
++		SiteKey          string `json:"turnstile_site_key"`
++	}
++	if err := g.request(ctx, "status", "", nil, &status); err != nil {
++		return nil, err
++	}
++	cfg := &model.GatewayConfig{Gateway: true, PasswordLogin: status.PasswordLogin}
++	cfg.RegisterEnabled = status.Register && status.PasswordRegister
++	cfg.EmailVerifyRequired = status.Email
++	if status.Turnstile {
++		cfg.SiteKey = status.SiteKey
++	}
++	return cfg, nil
++}
++
++func (g *GatewayAuth) SendCode(ctx context.Context, req model.GatewayCodeRequest) error {
++	query := url.Values{"email": {req.Email}, "turnstile": {req.Turnstile}}
++	return g.request(ctx, "verification?"+query.Encode(), "", nil, nil)
++}
++
++func (g *GatewayAuth) postAccount(ctx context.Context, path, token string, fields map[string]string, out any) error {
++	data, err := json.Marshal(fields)
++	if err != nil {
++		return errcode.ErrInternal
++	}
++	return g.request(ctx, path, token, bytes.NewReader(data), out)
++}
++
++func (g *GatewayAuth) Register(ctx context.Context, req model.GatewayRegistration) (*model.GatewayLoginResult, error) {
++	cfg, err := g.Config(ctx)
++	if err != nil {
++		return nil, err
++	}
++	if !cfg.RegisterEnabled {
++		return nil, errcode.ErrRegisterClosed
++	}
++	fields := map[string]string{"username": strings.TrimSpace(req.Username), "password": req.Password, "email": req.Email, "verification_code": req.Code}
++	if err = g.postAccount(ctx, "user/register?turnstile="+url.QueryEscape(req.Turnstile), "", fields, nil); err != nil {
++		return nil, err
++	}
++	// 注册已落库；一次性人机验证不能重用，自动登录失败也不能提示重新注册。
++	if cfg.PasswordLogin && cfg.SiteKey == "" && req.Turnstile == "" {
++		if result, loginErr := g.PasswordLogin(ctx, req.GatewayCredentials); loginErr == nil && result.LoginView != nil {
++			return result, nil
++		}
++	}
++	return &model.GatewayLoginResult{Registered: true}, nil
++}
++
++func (g *GatewayAuth) PasswordLogin(ctx context.Context, req model.GatewayCredentials) (*model.GatewayLoginResult, error) {
++	fields, err := g.passwordFields(ctx, req.Password)
++	if err != nil {
++		return nil, err
++	}
++	fields["username"] = strings.TrimSpace(req.Username)
++	return g.loginAccount(ctx, "user/login?turnstile="+url.QueryEscape(req.Turnstile), fields)
++}
++
++func (g *GatewayAuth) VerifyLogin(ctx context.Context, req model.GatewayVerification) (*model.GatewayLoginResult, error) {
++	return g.loginAccount(ctx, "user/login/verify", map[string]string{"flow_token": req.ChallengeID, "method": req.Method, "code": req.Code})
++}
++
++func (g *GatewayAuth) loginAccount(ctx context.Context, path string, fields map[string]string) (*model.GatewayLoginResult, error) {
++	var login struct {
++		AccessToken string `json:"access_token"`
++		Verify      bool   `json:"require_verification"`
++		Flow        string `json:"flow_token"`
++		Methods     []struct {
++			Method    string `json:"method"`
++			Available bool   `json:"available"`
++		} `json:"methods"`
++	}
++	if err := g.postAccount(ctx, path, "", fields, &login); err != nil {
++		return nil, err
++	}
++	if login.Verify {
++		for _, option := range login.Methods {
++			if option.Available && option.Method == "2fa" && login.Flow != "" {
++				return &model.GatewayLoginResult{ChallengeID: login.Flow, Methods: []string{"2fa"}}, nil
++			}
++		}
++		return nil, errcode.ErrForbidden
++	}
++	if login.AccessToken == "" {
++		return nil, errcode.ErrInvalidCredential
++	}
++	// 仅在后端短暂使用控制台令牌，浏览器仍只获得原有的创作端会话。
++	var nonce [32]byte
++	rand.Read(nonce[:])
++	verifier := base64.RawURLEncoding.EncodeToString(nonce[:])
++	digest := sha256.Sum256([]byte(verifier))
++	var grant struct {
++		Code string `json:"code"`
++	}
++	if err := g.postAccount(ctx, "app/authorize", login.AccessToken, map[string]string{"challenge": base64.RawURLEncoding.EncodeToString(digest[:])}, &grant); err != nil {
++		return nil, err
++	}
++	if grant.Code == "" {
++		return nil, errcode.ErrInternal
++	}
++	view, err := g.Login(ctx, grant.Code, verifier)
++	if err != nil {
++		return nil, err
++	}
++	return &model.GatewayLoginResult{LoginView: view}, nil
++}
+diff --git a/backend/internal/service/gateway_auth.go b/backend/internal/service/gateway_auth.go
+index 4eac97334..5a80b3bda 100644
+--- a/backend/internal/service/gateway_auth.go
++++ b/backend/internal/service/gateway_auth.go
+@@ -57,7 +57,7 @@ func (g *GatewayAuth) request(ctx context.Context, path, token string, body io.R
+ 	if body != nil {
+ 		method = http.MethodPost
+ 	}
+-	req, err := http.NewRequestWithContext(ctx, method, g.origin+"/api/app/"+path, body)
++	req, err := http.NewRequestWithContext(ctx, method, g.origin+"/api/"+path, body)
+ 	if err != nil {
+ 		return errcode.ErrInternal
+ 	}
+@@ -73,21 +73,24 @@ func (g *GatewayAuth) request(ctx context.Context, path, token string, body io.R
+ 	}
+ 	defer resp.Body.Close()
+ 	switch resp.StatusCode {
++	case 429:
++		return errcode.ErrPasswordTooFrequent
+ 	case 400, 401, 403:
+-		return errcode.ErrUnauthorized
++		return gatewayRejection(path, "")
+ 	case 200:
+ 	default:
+ 		return errcode.ErrInternal
+ 	}
+ 	envelope := struct {
+ 		Success bool `json:"success"`
++		Message string `json:"message"`
+ 		Data    any  `json:"data"`
+ 	}{Data: out}
+-	if json.NewDecoder(io.LimitReader(resp.Body, 16384)).Decode(&envelope) != nil {
++	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&envelope) != nil {
+ 		return errcode.ErrInternal
+ 	}
+ 	if !envelope.Success {
+-		return errcode.ErrUnauthorized
++		return gatewayRejection(path, envelope.Message)
+ 	}
+ 	return nil
+ }
+@@ -95,7 +98,7 @@ func (g *GatewayAuth) request(ctx context.Context, path, token string, body io.R
+ // identify 每次回查网关，禁止缓存的本地管理员角色覆盖网关降权。
+ func (g *GatewayAuth) identify(ctx context.Context, token string) (gatewayIdentity, string, error) {
+ 	var me gatewayIdentity
+-	if err := g.request(ctx, "me", token, nil, &me); err != nil {
++	if err := g.request(ctx, "app/me", token, nil, &me); err != nil {
+ 		return me, "", err
+ 	}
+ 	role := map[int]string{1: model.RoleUser, 10: model.RoleAdmin, 100: model.RoleSuperAdmin}[me.Role]
+@@ -115,7 +118,7 @@ func (g *GatewayAuth) Login(ctx context.Context, code, verifier string) (*model.
+ 		Token    string `json:"token"`
+ 		ExpireAt int64  `json:"expire_at"`
+ 	}
+-	if err = g.request(ctx, "exchange", "", bytes.NewReader(data), &session); err != nil {
++	if err = g.request(ctx, "app/exchange", "", bytes.NewReader(data), &session); err != nil {
+ 		return nil, err
+ 	}
+ 	if session.Token == "" || session.ExpireAt <= time.Now().Unix() {
+diff --git a/backend/internal/service/gateway_password.go b/backend/internal/service/gateway_password.go
+new file mode 100644
+index 000000000..4b1070cc0
+--- /dev/null
++++ b/backend/internal/service/gateway_password.go
+@@ -0,0 +1,59 @@
++package service
++
++import (
++	"context"
++	"crypto/aes"
++	"crypto/cipher"
++	"crypto/rand"
++	"crypto/rsa"
++	"crypto/sha256"
++	"crypto/x509"
++	"encoding/base64"
++	"encoding/pem"
++
++	"video-canvas/internal/pkg/errcode"
++)
++
++// 每次登录读取当前公钥，遵守 New API 的加密开关和密钥轮换，不在加密失败时降级。
++func (g *GatewayAuth) passwordFields(ctx context.Context, password string) (map[string]string, error) {
++	var info struct {
++		Enabled   *bool  `json:"enabled"`
++		ID        string `json:"kid"`
++		PublicKey string `json:"public_key"`
++	}
++	if err := g.request(ctx, "user/login/encryption-key", "", nil, &info); err != nil {
++		return nil, err
++	}
++	if info.Enabled == nil {
++		return nil, errcode.ErrInternal
++	}
++	if !*info.Enabled {
++		return map[string]string{"password": password}, nil
++	}
++	block, _ := pem.Decode([]byte(info.PublicKey))
++	if block == nil || info.ID == "" {
++		return nil, errcode.ErrInternal
++	}
++	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
++	publicKey, ok := parsed.(*rsa.PublicKey)
++	if err != nil || !ok || publicKey.N.BitLen() < 2048 {
++		return nil, errcode.ErrInternal
++	}
++	var key [32]byte
++	rand.Read(key[:])
++	wrapped, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, publicKey, key[:], []byte("password-v2"))
++	if err != nil {
++		return nil, errcode.ErrInternal
++	}
++	aesBlock, err := aes.NewCipher(key[:])
++	if err != nil {
++		return nil, errcode.ErrInternal
++	}
++	gcm, err := cipher.NewGCMWithRandomNonce(aesBlock)
++	if err != nil {
++		return nil, errcode.ErrInternal
++	}
++	sealed := gcm.Seal(nil, nil, []byte(password), []byte("password-v2:"+info.ID))
++	encode := base64.StdEncoding.EncodeToString
++	return map[string]string{"encryption_key_id": info.ID, "password_encrypted": "v2." + encode(wrapped) + "." + encode(sealed[:12]) + "." + encode(sealed[12:])}, nil
++}
+diff --git a/backend/internal/tests/router/gateway_account_test.go b/backend/internal/tests/router/gateway_account_test.go
+new file mode 100644
+index 000000000..4de19c4bb
+--- /dev/null
++++ b/backend/internal/tests/router/gateway_account_test.go
+@@ -0,0 +1,115 @@
++package router_test
++
++import (
++	"crypto/sha256"
++	"encoding/base64"
++	"encoding/json"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++	"time"
++
++	"video-canvas/internal/handler"
++	"video-canvas/internal/router"
++	"video-canvas/internal/service"
++)
++
++func TestGatewayAccountFlow(t *testing.T) {
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if r.Header.Get("Cookie") != "" {
++			t.Error("browser cookie forwarded")
++		}
++		var body map[string]string
++		if r.Method == "POST" && json.NewDecoder(r.Body).Decode(&body) != nil {
++			t.Error("invalid upstream request")
++		}
++		switch r.URL.Path {
++		case "/api/status":
++			fmt.Fprint(w, `{"success":true,"data":{"register_enabled":true,"password_register_enabled":true,"password_login_enabled":true,"email_verification":true,"private":"not-public"}}`)
++		case "/api/verification":
++			if r.URL.Query().Get("email") != "a+b@example.org" || r.URL.Query().Get("turnstile") != "a&b" {
++				t.Error("verification query")
++			}
++			fmt.Fprint(w, `{"success":true}`)
++		case "/api/user/register":
++			if body["verification_code"] != "fc47a2" || body["email"] != "a+b@example.org" || body["role"] != "" {
++				t.Error("registration fields")
++			}
++			fmt.Fprint(w, `{"success":true}`)
++		case "/api/user/login/encryption-key":
++			fmt.Fprint(w, `{"success":true,"data":{"enabled":false}}`)
++		case "/api/user/login":
++			switch body["username"] {
++			case "mfa":
++				fmt.Fprint(w, `{"success":true,"data":{"require_verification":true,"flow_token":"pending","methods":[{"method":"2fa","available":true}]}}`)
++				return
++			case "artist":
++				if body["password"] != "example-test" {
++					t.Error("password missing")
++				}
++			default:
++				fmt.Fprint(w, `{"success":false,"message":"not-public"}`)
++				return
++			}
++			w.Header().Set("Set-Cookie", "refresh=not-public")
++			fmt.Fprint(w, `{"success":true,"data":{"access_token":"not-public"}}`)
++		case "/api/user/login/verify":
++			if body["flow_token"] != "pending" || body["method"] != "2fa" || body["code"] != "012345" {
++				t.Error("verification fields")
++			}
++			fmt.Fprint(w, `{"success":true,"data":{"access_token":"not-public"}}`)
++		case "/api/app/authorize":
++			if r.Header.Get("Authorization") != "Bearer not-public" {
++				t.Error("wrong dashboard authorization")
++			}
++			fmt.Fprintf(w, `{"success":true,"data":{"code":%q}}`, body["challenge"])
++		case "/api/app/exchange":
++			digest := sha256.Sum256([]byte(body["verifier"]))
++			if body["code"] != base64.RawURLEncoding.EncodeToString(digest[:]) {
++				t.Error("challenge mismatch")
++			}
++			fmt.Fprintf(w, `{"success":true,"data":{"token":"limited","expire_at":%d}}`, time.Now().Add(time.Hour).Unix())
++		case "/api/app/me":
++			if r.Header.Get("Authorization") != "Bearer limited" {
++				t.Error("wrong session")
++			}
++			fmt.Fprint(w, `{"success":true,"data":{"id":7,"username":"artist","role":1}}`)
++		default:
++			t.Errorf("unexpected endpoint %s", r.URL.Path)
++			w.WriteHeader(404)
++		}
++	}))
++	defer server.Close()
++	auth, err := service.NewGatewayAuth(server.URL, proxyJWTSecret, mappedUsers{})
++	if err != nil {
++		t.Fatal(err)
++	}
++	routes := router.New("test", proxyJWTSecret, router.Handlers{Gateway: &handler.GatewayHandler{Auth: auth}})
++	for _, tc := range []struct {
++		path, body string
++		status     int
++		key        string
++	}{
++		{"config", "", 200, `"register_enabled":true`},
++		{"gateway/register/code", `{"email":"a+b@example.org","turnstile":"a&b"}`, 200, `"code":0`},
++		{"gateway/register", `{"username":"artist","password":"example-test","role":"admin","email":"a+b@example.org","code":"fc47a2"}`, 200, `"role":"user"`},
++		{"gateway/register", `{"username":"mfa","password":"example-test","email":"a+b@example.org","code":"fc47a2"}`, 200, `"registered":true`},
++		{"login", `{"username":"wrong","password":"invalid"}`, 401, `"code":20003`},
++		{"login", `{"username":"mfa","password":"example-test"}`, 200, `"challenge_id":"pending"`},
++		{"login/verify", `{"challenge_id":"pending","method":"2fa","code":"012345"}`, 200, `"token":"`},
++	} {
++		method := "POST"
++		if tc.body == "" {
++			method = "GET"
++		}
++		req := httptest.NewRequest(method, "/api/v1/auth/"+tc.path, strings.NewReader(tc.body))
++		req.Header.Set("Cookie", "visitor=local")
++		w := httptest.NewRecorder()
++		routes.ServeHTTP(w, req)
++		if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.key) || strings.Contains(w.Body.String(), "not-public") || w.Header().Get("Set-Cookie") != "" || w.Header().Get("Cache-Control") != "no-store" {
++			t.Errorf("%s: unexpected response %d", tc.path, w.Code)
++		}
++	}
++}
+diff --git a/backend/internal/tests/router/gateway_auth_test.go b/backend/internal/tests/router/gateway_auth_test.go
+index a295f8fd9..1bd235cd1 100644
+--- a/backend/internal/tests/router/gateway_auth_test.go
++++ b/backend/internal/tests/router/gateway_auth_test.go
+@@ -81,10 +81,13 @@ func TestGatewayLoginRoutes(t *testing.T) {
+ 		}
+ 		return w
+ 	}
+-	for _, path := range []string{"/auth/login", "/auth/register", "/auth/cli/token", "/auth/forgot-password/reset"} {
++	for _, path := range []string{"/auth/login", "/auth/gateway/register", "/auth/gateway/register/code", "/auth/login/verify"} {
++		request("POST", path, "{}", "", 400)
++	}
++	for _, path := range []string{"/auth/register", "/auth/register/code", "/auth/cli/token", "/auth/forgot-password/reset"} {
+ 		request("POST", path, "{}", "", 404)
+ 	}
+-	for _, path := range []string{"/admin/users", "/auth/config", "/admin/settings/register", "/cli/install.sh", "/cli/install.ps1", "/admin/agent/tokens"} {
++	for _, path := range []string{"/admin/users", "/admin/settings/register", "/cli/install.sh", "/cli/install.ps1", "/admin/agent/tokens"} {
+ 		request("GET", path, "", "", 404)
+ 	}
+ 	request("POST", "/auth/gateway", "{}", "", 400)
+diff --git a/web/src/api/auth/index.ts b/web/src/api/auth/index.ts
+index d2b143fb4..7343deb5f 100644
+--- a/web/src/api/auth/index.ts
++++ b/web/src/api/auth/index.ts
+@@ -2,6 +2,8 @@ import service from "@/utils/requests/service";
+ 
+ /** 登录请求参数 */
+ export interface LoginRequest {
++  /** 单次人机验证令牌 */
++  turnstile?: string;
+   /** 登录账号 */
+   username: string;
+   /** 登录密码 */
+@@ -22,7 +24,13 @@ export interface LoginResponse {
+ export interface AuthConfig {
+   /** 是否开放注册；为 false 时登录页不显示注册入口 */
+   register_enabled: boolean;
+-  /** 注册是否需要邮箱验证码；false 表示全新环境的首个账号，免验证 */
++  /** 网关模式不提供本地找回密码 */
++  gateway?: boolean;
++  /** 网关是否允许密码登录 */
++  password_login_enabled?: boolean;
++  /** 开启人机验证时的公开站点密钥 */
++  turnstile_site_key?: string;
++  /** 注册是否需要邮箱验证码 */
+   email_verify_required: boolean;
+ }
+ 
+@@ -30,23 +38,42 @@ export interface AuthConfig {
+ export interface RegisterRequest {
+   /** 用户名 */
+   username: string;
+-  /** 邮箱 */
+-  email: string;
++  /** 网关未启用邮箱验证时省略 */
++  email?: string;
++  /** 单次人机验证令牌 */
++  turnstile?: string;
+   /** 密码 */
+   password: string;
+   /** 邮箱验证码；email_verify_required 为 false 时可省略 */
+   code?: string;
+ }
+ 
+-/** 注册响应：与登录一致，注册即登录 */
+-export type RegisterResponse = LoginResponse;
++/** 注册后需要重新验证时不返回登录令牌 */
++export type RegisterResponse = LoginResponse | { registered: true };
++
++/** 密码验证通过，仍需二步验证 */
++export interface LoginChallenge {
++  /** 一次性挑战 ID */
++  challenge_id: string;
++  /** 支持的验证方式 */
++  methods: string[];
++}
+ 
+ /**
+  * 用户登录
+  * @param data 登录账号和密码
+- * @returns 登录令牌及过期时间
++ * @returns 登录会话或二步验证挑战
++ */
++export const login = (data: LoginRequest) =>
++  service.post<LoginResponse | LoginChallenge>("/auth/login", data);
++
++/**
++ * 提交二步验证码
++ * @param data 登录挑战、验证方式和验证码
++ * @returns 登录会话
+  */
+-export const login = (data: LoginRequest) => service.post<LoginResponse>("/auth/login", data);
++export const verifyLogin = (data: { challenge_id: string; method: "2fa"; code: string }) =>
++  service.post<LoginResponse>("/auth/login/verify", data);
+ 
+ /** 用一次性授权码和本标签页的 PKCE verifier 换取本地会话。 */
+ export const gatewayLogin = (data: { code: string; verifier: string }, signal: AbortSignal) =>
+@@ -60,18 +87,20 @@ export const getAuthConfig = () => service.get<AuthConfig>("/auth/config");
+ 
+ /**
+  * 发送注册验证码（同邮箱 60 秒内限一次）
+- * @param data 接收验证码的邮箱
++ * @param data 接收验证码的邮箱与可选人机验证令牌
++ * @param gateway 使用网关专用注册路由
+  */
+-export const sendRegisterCode = (data: { email: string }) =>
+-  service.post<null>("/auth/register/code", data);
++export const sendRegisterCode = (data: { email: string; turnstile?: string }, gateway = false) =>
++  service.post<null>(gateway ? "/auth/gateway/register/code" : "/auth/register/code", data);
+ 
+ /**
+- * 注册新账号；成功后直接返回登录令牌
++ * 注册新账号
+  * @param data 用户名、邮箱、密码与验证码
+- * @returns 登录令牌、过期时间与角色
++ * @param gateway 使用网关专用注册路由
++ * @returns 登录会话或需要重新登录的注册成功标记
+  */
+-export const register = (data: RegisterRequest) =>
+-  service.post<RegisterResponse>("/auth/register", data);
++export const register = (data: RegisterRequest, gateway = false) =>
++  service.post<RegisterResponse>(gateway ? "/auth/gateway/register" : "/auth/register", data);
+ 
+ /**
+  * 发送找回密码验证码（同邮箱 60 秒内限一次）
+diff --git a/web/src/locales/en-US/auth.json b/web/src/locales/en-US/auth.json
+index af8299352..2f11a4626 100644
+--- a/web/src/locales/en-US/auth.json
++++ b/web/src/locales/en-US/auth.json
+@@ -1,8 +1,14 @@
+ {
+   "pageTitle": "Sign in",
+   "gateway": {
+-    "signIn": "Sign in with gateway",
+-    "failed": "Gateway sign-in failed or expired. Please sign in again."
++    "failed": "Gateway sign-in failed or expired. Please sign in again.",
++    "username": "Username, up to 20 characters",
++    "password": "Password, 8–128 characters",
++    "disabled": "Password sign-in is disabled",
++    "registered": "Account created. Please sign in.",
++    "twoFactor": "Two-factor or recovery code",
++    "codeInvalid": "Enter the 6-character alphanumeric code",
++    "turnstileFailed": "Verification failed. Please try again."
+   },
+   "header": {
+     "login": "Sign in",
+diff --git a/web/src/locales/zh-CN/auth.json b/web/src/locales/zh-CN/auth.json
+index e9a2f55a6..a9936065c 100644
+--- a/web/src/locales/zh-CN/auth.json
++++ b/web/src/locales/zh-CN/auth.json
+@@ -1,8 +1,14 @@
+ {
+   "pageTitle": "登录",
+   "gateway": {
+-    "signIn": "通过网关登录",
+-    "failed": "网关登录失败或已过期，请重新登录。"
++    "failed": "网关登录失败或已过期，请重新登录。",
++    "username": "用户名，最多 20 个字符",
++    "password": "密码，8 到 128 个字符",
++    "disabled": "密码登录已关闭",
++    "registered": "注册成功，请登录",
++    "twoFactor": "二步验证码或恢复码",
++    "codeInvalid": "请输入 6 位字母或数字验证码",
++    "turnstileFailed": "人机验证失败，请重试"
+   },
+   "header": {
+     "login": "登录",
+diff --git a/web/src/pages/login/auth-panel.tsx b/web/src/pages/login/auth-panel.tsx
+index 9dbfaeb84..004b184cc 100644
+--- a/web/src/pages/login/auth-panel.tsx
++++ b/web/src/pages/login/auth-panel.tsx
+@@ -1,9 +1,8 @@
+-import type { FormEvent } from "react";
++import type { FormEvent, Ref } from "react";
+ import { useTranslation } from "react-i18next";
+-import { ArrowRight, LoaderCircle, LockKeyhole, UserRound } from "lucide-react";
++import { ArrowRight, LoaderCircle, LockKeyhole, ShieldCheck, UserRound } from "lucide-react";
+ 
+ import type { AuthConfig } from "@/api/auth";
+-import { gatewayUrl } from "@/utils/auth/gateway";
+ import { Notice } from "@/components/admin-ui/notice";
+ import { Segmented } from "@/components/home/segmented";
+ import { Button } from "@/components/ui/button";
+@@ -47,6 +46,9 @@ export function AuthPanel({
+   onPasswordChange,
+   onSubmit,
+   onRegistered,
++  onRequireLogin,
++  challenge,
++  turnstileRef,
+ }: {
+   mode: AuthMode;
+   config: AuthConfig | null;
+@@ -65,26 +67,15 @@ export function AuthPanel({
+   onPasswordChange: (value: string) => void;
+   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+   onRegistered: (firstUser: boolean) => void;
++  onRequireLogin: (username: string) => void;
++  challenge?: boolean;
++  turnstileRef?: Ref<HTMLDivElement>;
+ }) {
+   const { t } = useTranslation("auth");
+-  if (gatewayUrl) {
+-    return (
+-      <form className="mt-4 space-y-3" onSubmit={onSubmit}>
+-        {loginError && (
+-          <p role="alert" className="text-destructive text-center text-sm">
+-            {loginError}
+-          </p>
+-        )}
+-        <Button type="submit" size="lg" disabled={loading} className={AUTH_SUBMIT}>
+-          {loading && <LoaderCircle className="animate-spin" />}
+-          {t("gateway.signIn")}
+-        </Button>
+-      </form>
+-    );
+-  }
++  const gateway = !!config?.gateway;
+   return (
+     <>
+-      {registerOpen && mode !== "forgot" && (
++      {registerOpen && mode !== "forgot" && !challenge && (
+         <Segmented<AuthMode>
+           variant="chrome"
+           label={t("login.modeLabel")}
+@@ -105,78 +96,115 @@ export function AuthPanel({
+               {t("login.registerClosed")}
+             </Notice>
+           )}
+-          <form className="mt-4 space-y-3" onSubmit={onSubmit}>
+-            <div className="relative">
+-              <Label htmlFor="username" className="sr-only">
+-                {t("login.username")}
+-              </Label>
+-              <UserRound className={AUTH_ICON} />
+-              <Input
+-                id="username"
+-                name="username"
+-                autoComplete="username"
+-                required
+-                minLength={3}
+-                maxLength={64}
+-                placeholder={t("login.username")}
+-                value={username}
+-                onChange={(event) => onUsernameChange(event.target.value)}
+-                disabled={loading}
+-                className={AUTH_INPUT}
+-              />
+-            </div>
+-            <div className="relative">
+-              <Label htmlFor="password" className="sr-only">
+-                {t("login.password")}
+-              </Label>
+-              <LockKeyhole className={AUTH_ICON} />
+-              <PasswordField
+-                id="password"
+-                name="password"
+-                autoComplete="current-password"
+-                required
+-                minLength={6}
+-                maxLength={128}
+-                placeholder={t("login.password")}
+-                value={password}
+-                onChange={(event) => onPasswordChange(event.target.value)}
+-                disabled={loading}
+-                className={AUTH_INPUT}
+-              />
+-            </div>
+-
+-            {loginError && (
+-              <p role="alert" className="text-destructive text-center text-sm">
+-                {loginError}
+-              </p>
+-            )}
+-
+-            <Button type="submit" size="lg" disabled={loading} className={AUTH_SUBMIT}>
+-              {loading ? (
+-                <>
+-                  <LoaderCircle className="size-4 animate-spin" /> {t("login.submitting")}
+-                </>
++          {gateway && config.password_login_enabled === false ? (
++            <Notice tone="warning" className="mt-4">
++              {t("gateway.disabled")}
++            </Notice>
++          ) : (
++            <form className="mt-4 space-y-3" onSubmit={onSubmit}>
++              {challenge ? (
++                <div className="relative">
++                  <Label htmlFor="two-factor" className="sr-only">
++                    {t("gateway.twoFactor")}
++                  </Label>
++                  <ShieldCheck className={AUTH_ICON} />
++                  <Input
++                    id="two-factor"
++                    name="code"
++                    required
++                    autoComplete="one-time-code"
++                    placeholder={t("gateway.twoFactor")}
++                    disabled={loading}
++                    className={AUTH_INPUT}
++                  />
++                </div>
+               ) : (
+                 <>
+-                  {t("login.submit")} <ArrowRight className="size-4" />
++                  <div className="relative">
++                    <Label htmlFor="username" className="sr-only">
++                      {t("login.username")}
++                    </Label>
++                    <UserRound className={AUTH_ICON} />
++                    <Input
++                      id="username"
++                      name="username"
++                      autoComplete="username"
++                      required
++                      minLength={gateway ? undefined : 3}
++                      maxLength={gateway ? 254 : 64}
++                      placeholder={t("login.username")}
++                      value={username}
++                      onChange={(event) => onUsernameChange(event.target.value)}
++                      disabled={loading}
++                      className={AUTH_INPUT}
++                    />
++                  </div>
++                  <div className="relative">
++                    <Label htmlFor="password" className="sr-only">
++                      {t("login.password")}
++                    </Label>
++                    <LockKeyhole className={AUTH_ICON} />
++                    <PasswordField
++                      id="password"
++                      name="password"
++                      autoComplete="current-password"
++                      required
++                      minLength={gateway ? undefined : 6}
++                      maxLength={128}
++                      placeholder={t("login.password")}
++                      value={password}
++                      onChange={(event) => onPasswordChange(event.target.value)}
++                      disabled={loading}
++                      className={AUTH_INPUT}
++                    />
++                  </div>
++
++                  {config?.turnstile_site_key && (
++                    <div ref={turnstileRef} className="empty:hidden" />
++                  )}
+                 </>
+               )}
+-            </Button>
++              {loginError && (
++                <p role="alert" className="text-destructive text-center text-sm">
++                  {loginError}
++                </p>
++              )}
++
++              <Button type="submit" size="lg" disabled={loading} className={AUTH_SUBMIT}>
++                {loading ? (
++                  <>
++                    <LoaderCircle className="size-4 animate-spin" /> {t("login.submitting")}
++                  </>
++                ) : (
++                  <>
++                    {t("login.submit")} <ArrowRight className="size-4" />
++                  </>
++                )}
++              </Button>
+ 
+-            <button
+-              type="button"
+-              onClick={() => onModeChange("forgot")}
+-              className="text-on-stage-muted hover:text-on-stage mx-auto block text-sm"
+-            >
+-              {t("login.forgot")}
+-            </button>
+-          </form>
++              {((config && !gateway) || challenge) && (
++                <button
++                  type="button"
++                  onClick={() => onModeChange(challenge ? "login" : "forgot")}
++                  className="text-on-stage-muted hover:text-on-stage mx-auto block text-sm"
++                >
++                  {challenge ? t("forgot.back") : t("login.forgot")}
++                </button>
++              )}
++            </form>
++          )}
+         </>
+       ) : mode === "forgot" ? (
+         <ForgotForm onDone={() => onModeChange("login")} />
+       ) : (
+         <div className="mt-4">
+-          <RegisterForm needCode={config?.email_verify_required ?? true} onSuccess={onRegistered} />
++          <RegisterForm
++            gateway={gateway}
++            sitekey={config?.turnstile_site_key}
++            onRequireLogin={onRequireLogin}
++            needCode={config?.email_verify_required ?? true}
++            onSuccess={onRegistered}
++          />
+         </div>
+       )}
+     </>
+diff --git a/web/src/pages/login/idea-dock.tsx b/web/src/pages/login/idea-dock.tsx
+index 880737324..20ddc847a 100644
+--- a/web/src/pages/login/idea-dock.tsx
++++ b/web/src/pages/login/idea-dock.tsx
+@@ -143,7 +143,7 @@ export function IdeaDock({
+         aria-hidden={!open || undefined}
+         inert={!open || undefined}
+         className={cn(
+-          "dark text-foreground absolute top-0 left-0 p-6 transition-opacity duration-160",
++          "dark text-foreground absolute top-0 left-0 max-h-[65svh] overflow-y-auto overscroll-contain p-6 transition-opacity duration-160",
+           open ? "opacity-100 delay-160 duration-260" : "opacity-0",
+         )}
+         style={{ width: cardWidth }}
+diff --git a/web/src/pages/login/index.tsx b/web/src/pages/login/index.tsx
+index 8430fdf3d..c8f433231 100644
+--- a/web/src/pages/login/index.tsx
++++ b/web/src/pages/login/index.tsx
+@@ -5,7 +5,7 @@ import { Clapperboard } from "lucide-react";
+ import { useTranslation } from "react-i18next";
+ import { toast } from "sonner";
+ 
+-import { getAuthConfig, login, type AuthConfig } from "@/api/auth";
++import { getAuthConfig, login, verifyLogin, type AuthConfig } from "@/api/auth";
+ import { Logo } from "@/components/brand/logo";
+ import { LanguageSwitcher } from "@/components/language-menu";
+ import { ShowcaseCaption } from "@/components/showcase/showcase-caption";
+@@ -17,7 +17,7 @@ import { useShowcasePlayer } from "@/hooks/use-showcase-player";
+ import type { ShowcaseItemDto } from "@/api/showcase/type";
+ import { DURATION, EASE_OUT, TAP } from "@/lib/motion";
+ import { cn } from "@/lib/utils";
+-import { beginGatewayLogin, gatewayUrl, loginDestination } from "@/utils/auth/gateway";
++import { gatewayUrl, loginDestination } from "@/utils/auth/gateway";
+ import { mapAuthError } from "@/utils/auth/register-rules";
+ import { saveCarry } from "@/utils/home/carry";
+ import { ApiError } from "@/utils/requests/request";
+@@ -27,6 +27,7 @@ import { getToken, setToken } from "@/utils/storage/token";
+ import { AuthPanel, type AuthMode } from "./auth-panel";
+ import { IdeaDock } from "./idea-dock";
+ import { LoginStage } from "./login-stage";
++import { useTurnstile } from "./use-turnstile";
+ import { WordSwapTitle } from "./word-swap-title";
+ 
+ /** 还没取到作品时给播放器的空列表：用常量是为了引用稳定，别让播放器每次渲染都重算 */
+@@ -40,7 +41,7 @@ const ENTER_MS = 700;
+  * 顶栏是连镜 Logo 和 Slogan，中间是「从一句话，到一部片。」（末尾的词轮换）和一颗写想法的胶囊；
+  * 点「开始创作」胶囊原地展开成登录 / 注册卡片，写下的想法登录后带到创作页。成功后黑场里亮出 Logo 和欢迎语，再进首页。
+  * 保留 ?next= 跳转和 ?tab=register；带着 next 或 tab 来的（被拦截到登录页、点了注册链接）直接展开卡片。
+- * 进页面先取 /auth/config：注册关闭时不显示注册入口；无需验证码时（首个账号）隐藏验证码。
++ * 进页面先取 /auth/config：注册关闭时不显示注册入口；无需验证码时隐藏验证码。
+  */
+ export default function Login() {
+   const navigate = useNavigate();
+@@ -49,10 +50,13 @@ export default function Login() {
+   usePageTitle(formatPageTitle(t("pageTitle")));
+   const params = new URLSearchParams(location.search);
+   const destination = loginDestination(params.get("next"));
+-  const wantsRegister = !gatewayUrl && params.get("tab") === "register";
++  const wantsRegister = params.get("tab") === "register";
+   const [config, setConfig] = useState<AuthConfig | null>(null);
+   const [cardOpen, setCardOpen] = useState(!!gatewayUrl || wantsRegister || params.has("next"));
+   const [mode, setMode] = useState<AuthMode>(wantsRegister ? "register" : "login");
++  const [challenge, setChallenge] = useState("");
++  const { container, verify } = useTurnstile(config?.turnstile_site_key);
++  const [configPending, setConfigPending] = useState(true);
+   const [username, setUsername] = useState("");
+   const [password, setPassword] = useState("");
+   const [loading, setLoading] = useState(false);
+@@ -74,12 +78,12 @@ export default function Login() {
+   useEffect(() => () => window.clearTimeout(enterTimer.current), []);
+ 
+   useEffect(() => {
+-    if (gatewayUrl) return;
+     let alive = true;
+     getAuthConfig()
+       .then((value) => alive && setConfig(value))
+       // 取不到配置时只保留登录；失败的全局 toast 已弹
+-      .catch(() => undefined);
++      .catch(() => undefined)
++      .finally(() => alive && setConfigPending(false));
+     return () => {
+       alive = false;
+     };
+@@ -92,10 +96,16 @@ export default function Login() {
+   const registerOpen = config?.register_enabled === true;
+   const registerClosedHint = wantsRegister && config !== null && !registerOpen;
+   const activeMode: AuthMode =
+-    mode === "forgot" ? "forgot" : mode === "register" && registerOpen ? "register" : "login";
++    mode === "forgot" && !config?.gateway
++      ? "forgot"
++      : mode === "register" && registerOpen
++        ? "register"
++        : "login";
+ 
+   /** 展开卡片：开始创作优先引到注册（注册开着时），顶栏「登录」永远是登录 */
+   const openCard = (target: AuthMode) => {
++    if (loading && cardOpen) return;
++    setChallenge("");
+     setMode(target);
+     setLoginError("");
+     setCardOpen(true);
+@@ -113,22 +123,29 @@ export default function Login() {
+ 
+   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+     event.preventDefault();
+-    if (loading) return;
++    if (loading || configPending || (config?.gateway && config.password_login_enabled === false))
++      return;
++    const code = challenge
++      ? (event.currentTarget.elements.namedItem("code") as HTMLInputElement).value.trim()
++      : "";
+     setLoading(true);
+     setLoginError("");
+ 
+     try {
+-      if (gatewayUrl) {
+-        const url = await beginGatewayLogin(gatewayUrl, destination);
+-        saveCarry(idea);
+-        window.location.assign(url.href);
++      const result = challenge
++        ? await verifyLogin({ challenge_id: challenge, method: "2fa", code })
++        : await login({ username: username.trim(), password, ...(await verify()) });
++      if ("challenge_id" in result) {
++        setPassword("");
++        if (result.challenge_id && result.methods.includes("2fa"))
++          setChallenge(result.challenge_id);
++        else setLoginError(t("gateway.failed"));
+         return;
+       }
+-      const result = await login({ username: username.trim(), password });
+       setToken(result.token, result.expire_at, result.role);
+       enter(username.trim());
+     } catch (error) {
+-      if (gatewayUrl) setLoginError(t("gateway.failed"));
++      if (!(error instanceof ApiError)) setLoginError(t("gateway.turnstileFailed"));
+       const hint = error instanceof ApiError ? mapAuthError(error.code) : null;
+       if (hint?.field === "form") setLoginError(hint.message);
+     } finally {
+@@ -230,9 +247,17 @@ export default function Login() {
+               registerClosedHint={registerClosedHint}
+               username={username}
+               password={password}
+-              loading={loading}
++              loading={loading || configPending}
++              challenge={!!challenge}
++              turnstileRef={container}
++              onRequireLogin={(name) => {
++                setUsername(name);
++                setPassword("");
++                openCard("login");
++                toast.success(t("gateway.registered"));
++              }}
+               loginError={loginError}
+-              onModeChange={setMode}
++              onModeChange={openCard}
+               onUsernameChange={setUsername}
+               onPasswordChange={setPassword}
+               onSubmit={handleSubmit}
+diff --git a/web/src/pages/login/register-form.tsx b/web/src/pages/login/register-form.tsx
+index c0692b2a7..05b0aaa42 100644
+--- a/web/src/pages/login/register-form.tsx
++++ b/web/src/pages/login/register-form.tsx
+@@ -23,6 +23,7 @@ import {
+ } from "@/utils/auth/register-rules";
+ 
+ import { AUTH_ICON, AUTH_INPUT, AUTH_SUBMIT } from "./auth-panel";
++import { useTurnstile } from "./use-turnstile";
+ import { PasswordField } from "./password-field";
+ 
+ const EMPTY: RegisterValues = { username: "", email: "", code: "", password: "", confirm: "" };
+@@ -62,17 +63,25 @@ function Field({
+ /**
+  * 注册表单：用户名、邮箱、验证码（可隐藏）、密码、确认密码。
+  * 字段校验走 utils/auth/register-rules；请求失败的全局 toast 由拦截器弹，这里只做字段级就地提示。
+- * @param needCode 是否需要邮箱验证码；false 为全新环境的首个账号
++ * @param needCode 是否需要邮箱验证码
+  * @param onSuccess 注册成功（token 已写入）后的回调，带回是否成为了首个超级管理员（以返回的角色为准）
+  */
+ export function RegisterForm({
+   needCode,
++  gateway,
++  sitekey,
++  onRequireLogin,
+   onSuccess,
+ }: {
+   needCode: boolean;
++  gateway: boolean;
++  sitekey?: string;
++  onRequireLogin: (username: string) => void;
+   onSuccess: (firstUser: boolean) => void;
+ }) {
+   const { t } = useTranslation("auth");
++  const { container, verify } = useTurnstile(sitekey);
++  const needEmail = !gateway || needCode;
+   const [values, setValues] = useState<RegisterValues>(EMPTY);
+   const [errors, setErrors] = useState<RegisterErrors>({});
+   const [formError, setFormError] = useState("");
+@@ -105,13 +114,15 @@ export function RegisterForm({
+       setErrors((prev) => ({ ...prev, email: emailError }));
+       return;
+     }
++    setFormError("");
+     setSending(true);
+     try {
+-      await sendRegisterCode({ email: values.email.trim() });
++      await sendRegisterCode({ email: values.email.trim(), ...(await verify()) }, gateway);
+       setRemaining(CODE_COOLDOWN_SECONDS);
+       toast.success(t("register.codeSent"));
+     } catch (error) {
+       if (error instanceof ApiError) applyHint(error.code);
++      else setFormError(t("gateway.turnstileFailed"));
+     } finally {
+       setSending(false);
+     }
+@@ -119,22 +130,32 @@ export function RegisterForm({
+ 
+   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+     event.preventDefault();
+-    if (loading) return;
+-    const next = validateRegisterForm(values, needCode);
++    if (loading || sending) return;
++    setFormError("");
++    const next = validateRegisterForm(values, needCode, gateway);
+     setErrors(next);
+     if (hasRegisterErrors(next)) return;
+     setLoading(true);
+     try {
+-      const result = await register({
+-        username: values.username.trim(),
+-        email: values.email.trim(),
+-        password: values.password,
+-        ...(needCode ? { code: values.code.trim() } : {}),
+-      });
++      const result = await register(
++        {
++          username: values.username.trim(),
++          ...(needEmail ? { email: values.email.trim() } : {}),
++          ...(await verify()),
++          password: values.password,
++          ...(needCode ? { code: values.code.trim() } : {}),
++        },
++        gateway,
++      );
++      if ("registered" in result) {
++        onRequireLogin(values.username.trim());
++        return;
++      }
+       setToken(result.token, result.expire_at, result.role);
+-      onSuccess(becameFirstAdmin(result.role));
++      onSuccess(!gateway && becameFirstAdmin(result.role));
+     } catch (error) {
+       if (error instanceof ApiError) applyHint(error.code, error.message);
++      else setFormError(t("gateway.turnstileFailed"));
+     } finally {
+       setLoading(false);
+     }
+@@ -157,8 +178,8 @@ export function RegisterForm({
+         <Input
+           id="reg-username"
+           autoComplete="username"
+-          maxLength={64}
+-          placeholder={t("register.usernamePlaceholder")}
++          maxLength={gateway ? 20 : 64}
++          placeholder={gateway ? t("gateway.username") : t("register.usernamePlaceholder")}
+           value={values.username}
+           onChange={(event) => set("username", event.target.value)}
+           disabled={loading}
+@@ -166,30 +187,34 @@ export function RegisterForm({
+           className={AUTH_INPUT}
+         />
+       </Field>
+-      <Field id="reg-email" label={t("register.email")} icon={Mail} error={errors.email}>
+-        <Input
+-          id="reg-email"
+-          type="email"
+-          autoComplete="email"
+-          placeholder={t("register.email")}
+-          value={values.email}
+-          onChange={(event) => set("email", event.target.value)}
+-          disabled={loading}
+-          aria-invalid={!!errors.email}
+-          className={AUTH_INPUT}
+-        />
+-      </Field>
++      {needEmail && (
++        <Field id="reg-email" label={t("register.email")} icon={Mail} error={errors.email}>
++          <Input
++            id="reg-email"
++            type="email"
++            autoComplete="email"
++            placeholder={t("register.email")}
++            value={values.email}
++            onChange={(event) => set("email", event.target.value)}
++            disabled={loading}
++            aria-invalid={!!errors.email}
++            className={AUTH_INPUT}
++          />
++        </Field>
++      )}
+       {needCode && (
+         <Field id="reg-code" label={t("register.code")} icon={ShieldCheck} error={errors.code}>
+           <div className="flex gap-2">
+             <Input
+               id="reg-code"
+-              inputMode="numeric"
++              inputMode={gateway ? "text" : "numeric"}
+               autoComplete="one-time-code"
+               maxLength={6}
+-              placeholder={t("register.codePlaceholder")}
++              placeholder={gateway ? t("register.code") : t("register.codePlaceholder")}
+               value={values.code}
+-              onChange={(event) => set("code", event.target.value.replace(/\D/g, ""))}
++              onChange={(event) =>
++                set("code", event.target.value.replace(gateway ? /[^a-z0-9]/gi : /\D/g, ""))
++              }
+               disabled={loading}
+               aria-invalid={!!errors.code}
+               className={AUTH_INPUT}
+@@ -216,7 +241,7 @@ export function RegisterForm({
+           id="reg-password"
+           autoComplete="new-password"
+           maxLength={128}
+-          placeholder={t("register.passwordPlaceholder")}
++          placeholder={gateway ? t("gateway.password") : t("register.passwordPlaceholder")}
+           value={values.password}
+           onChange={(event) => set("password", event.target.value)}
+           disabled={loading}
+@@ -243,13 +268,14 @@ export function RegisterForm({
+         />
+       </Field>
+ 
++      {sitekey && <div ref={container} className="empty:hidden" />}
+       {formError && (
+         <p role="alert" className="text-destructive text-center text-sm">
+           {formError}
+         </p>
+       )}
+ 
+-      <Button type="submit" size="lg" disabled={loading} className={AUTH_SUBMIT}>
++      <Button type="submit" size="lg" disabled={loading || sending} className={AUTH_SUBMIT}>
+         {loading ? (
+           <>
+             <LoaderCircle className="size-4 animate-spin" /> {t("register.submitting")}
+diff --git a/web/src/pages/login/use-turnstile.ts b/web/src/pages/login/use-turnstile.ts
+new file mode 100644
+index 000000000..1019b4019
+--- /dev/null
++++ b/web/src/pages/login/use-turnstile.ts
+@@ -0,0 +1,81 @@
++import { useEffect, useRef } from "react";
++
++/** Turnstile 显式渲染接口，只在开启验证时加载。 */
++interface Turnstile {
++  render: (
++    element: HTMLElement,
++    options: {
++      sitekey: string;
++      size: "flexible";
++      callback: (token: string) => void;
++      "error-callback": () => void;
++      "expired-callback": () => void;
++      "timeout-callback": () => void;
++      retry: "never";
++    },
++  ) => string;
++  remove: (id: string) => void;
++}
++
++let script: Promise<Turnstile> | undefined;
++
++function loadTurnstile() {
++  const host = window as Window & { turnstile?: Turnstile };
++  if (host.turnstile) return Promise.resolve(host.turnstile);
++  return (script ??= new Promise<Turnstile>((resolve, reject) => {
++    const tag = document.createElement("script");
++    const fail = () => {
++      tag.remove();
++      script = undefined;
++      reject(new Error("Turnstile unavailable"));
++    };
++    const timeout = window.setTimeout(fail, 15000);
++    tag.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
++    tag.onload = () => {
++      window.clearTimeout(timeout);
++      if (host.turnstile) resolve(host.turnstile);
++      else fail();
++    };
++    tag.onerror = () => {
++      window.clearTimeout(timeout);
++      fail();
++    };
++    document.head.append(tag);
++  }));
++}
++
++/** 每次请求都重新渲染，避免发码、注册和重试复用一次性令牌。 */
++export function useTurnstile(sitekey?: string) {
++  const container = useRef<HTMLDivElement>(null);
++  const cancel = useRef<() => void>(undefined);
++  useEffect(() => () => cancel.current?.(), [sitekey]);
++
++  const verify = async () => {
++    if (!sitekey) return {};
++    const element = container.current;
++    const api = await loadTurnstile();
++    if (!element || element !== container.current) throw new Error("Form closed");
++    let id: string | undefined;
++    try {
++      const turnstile = await new Promise<string>((resolve, reject) => {
++        const fail = () => reject(new Error("Turnstile failed"));
++        cancel.current = fail;
++        id = api.render(element, {
++          sitekey,
++          size: "flexible",
++          retry: "never",
++          callback: resolve,
++          "error-callback": fail,
++          "expired-callback": fail,
++          "timeout-callback": fail,
++        });
++        element.scrollIntoView?.({ block: "nearest" });
++      });
++      return { turnstile };
++    } finally {
++      cancel.current = undefined;
++      if (id) api.remove(id);
++    }
++  };
++  return { container, verify };
++}
+diff --git a/web/src/tests/pages/login/gateway-form.test.tsx b/web/src/tests/pages/login/gateway-form.test.tsx
+new file mode 100644
+index 000000000..e0228f672
+--- /dev/null
++++ b/web/src/tests/pages/login/gateway-form.test.tsx
+@@ -0,0 +1,114 @@
++import { expect, test } from "bun:test";
++import { MemoryRouter } from "react-router";
++import { installStaticMotionDom } from "@/tests/helpers/dom";
++import instance from "@/utils/requests/request";
++import { getToken } from "@/utils/storage/token";
++
++for (const [gateway, email] of [
++  [true, false],
++  [true, true],
++  [false, true],
++]) {
++  test(`注册与登录在原表单完成（网关：${gateway}，邮箱验证：${email}）`, async () => {
++    const dom = await installStaticMotionDom();
++    const original = instance.defaults.adapter;
++    const calls: unknown[] = [];
++    let token = 0;
++    Object.assign(window, {
++      turnstile: {
++        render: (_: HTMLElement, options: { callback: (value: string) => void }) => {
++          options.callback(`captcha-${++token}`);
++          return String(token);
++        },
++        remove: () => {},
++      },
++    });
++    const session = {
++      token: "session",
++      expire_at: Math.floor(Date.now() / 1000) + 600,
++      role: "user",
++    };
++    const results: Record<string, unknown> = {
++      "/auth/config": {
++        gateway,
++        register_enabled: true,
++        password_login_enabled: true,
++        email_verify_required: email,
++        turnstile_site_key: gateway && email ? "test" : "",
++      },
++      "/auth/register": session,
++      "/auth/gateway/register/code": null,
++      "/auth/gateway/register": email ? { registered: true } : session,
++      "/auth/login": { challenge_id: "id", methods: ["2fa"] },
++      "/auth/login/verify": session,
++    };
++    let unmount: (() => Promise<void>) | undefined;
++    try {
++      instance.defaults.adapter = async (config) => {
++        if (config.method === "post") calls.push([config.url, JSON.parse(config.data)]);
++        return {
++          config,
++          status: 200,
++          statusText: "OK",
++          headers: {},
++          data: { code: 0, msg: "", data: results[config.url!] ?? null },
++        };
++      };
++      const Login = (await import("@/pages/login")).default;
++      const view = await dom.mount(
++        <MemoryRouter initialEntries={["/login?tab=register"]}>
++          <Login />
++        </MemoryRouter>,
++      );
++      unmount = view.unmount;
++      const query = (selector: string) => view.container.querySelector(selector);
++      const type = (id: string, value: string) => dom.type(query(`#${id}`), value);
++      const submit = () => dom.click(query('[role="dialog"] button[type="submit"]'));
++      const password = "a".repeat(gateway ? 100 : 10);
++      await type("reg-username", gateway ? "ab" : "abc");
++      await type("reg-password", password);
++      await type("reg-confirm", password);
++      if (email) {
++        await type("reg-email", "a@example.com");
++        await dom.click(query("#reg-code + button"));
++        await type("reg-code", gateway ? "a1b2c3" : "123456");
++      }
++      await submit();
++      if (!gateway) {
++        expect(calls).toEqual([
++          ["/auth/register/code", { email: "a@example.com" }],
++          ["/auth/register", { username: "abc", password, email: "a@example.com", code: "123456" }],
++        ]);
++      } else if (!email) {
++        expect(calls).toEqual([["/auth/gateway/register", { username: "ab", password }]]);
++      } else {
++        expect(getToken()).toBeFalsy();
++        await type("password", password);
++        await submit();
++        expect(getToken()).toBeFalsy();
++        await type("two-factor", "012345");
++        await submit();
++        expect(calls).toEqual([
++          ["/auth/gateway/register/code", { email: "a@example.com", turnstile: "captcha-1" }],
++          [
++            "/auth/gateway/register",
++            {
++              username: "ab",
++              password,
++              email: "a@example.com",
++              code: "a1b2c3",
++              turnstile: "captcha-2",
++            },
++          ],
++          ["/auth/login", { username: "ab", password, turnstile: "captcha-3" }],
++          ["/auth/login/verify", { challenge_id: "id", method: "2fa", code: "012345" }],
++        ]);
++      }
++      expect(getToken()).toBe("session");
++    } finally {
++      await unmount?.();
++      instance.defaults.adapter = original;
++      dom.restore();
++    }
++  });
++}
+diff --git a/web/src/tests/pages/login/gateway-mode.test.tsx b/web/src/tests/pages/login/gateway-mode.test.tsx
+index 6b2df8487..d830ce0a2 100644
+--- a/web/src/tests/pages/login/gateway-mode.test.tsx
++++ b/web/src/tests/pages/login/gateway-mode.test.tsx
+@@ -5,12 +5,22 @@ import { platformLink } from "@/utils/auth/platform";
+ import { findNav, platformManaged } from "@/pages/admin/admin-nav";
+ import { adminTargetPath } from "@/utils/admin/assistant/change-result";
+ 
+-test("登录卡和后台入口遵循网关配置", () => {
++function panel(
++  gateway: boolean,
++  mode: "login" | "register",
++  needCode = false,
++  passwordLogin = true,
++) {
+   const noop = () => {};
+-  const markup = renderToStaticMarkup(
++  return renderToStaticMarkup(
+     <AuthPanel
+-      mode="login"
+-      config={null}
++      mode={mode}
++      config={{
++        gateway,
++        register_enabled: true,
++        email_verify_required: needCode,
++        password_login_enabled: passwordLogin,
++      }}
+       registerOpen
+       registerClosedHint={false}
+       username=""
+@@ -22,12 +32,29 @@ test("登录卡和后台入口遵循网关配置", () => {
+       onPasswordChange={noop}
+       onSubmit={noop}
+       onRegistered={noop}
++      onRequireLogin={noop}
+     />,
+   );
++}
++
++test("网关与独立模式共用登录表单，仅独立模式可找回密码", () => {
++  for (const gateway of [true, false]) {
++    const markup = panel(gateway, "login");
++    expect(markup).toContain('name="password"');
++    expect(markup.includes("忘记密码")).toBe(!gateway);
++    expect(markup).not.toContain("通过网关登录");
++  }
++  expect(panel(true, "login", false, false)).not.toContain('name="password"');
++});
++
++test("仅网关免验证时注册无需邮箱", () => {
++  expect(panel(true, "register")).not.toContain('id="reg-email"');
++  expect(panel(true, "register", true)).toContain('id="reg-code"');
++  expect(panel(false, "register")).toContain('id="reg-email"');
++});
++
++test("后台入口遵循网关配置", () => {
+   const local = !process.env.VITE_OMWAI_GATEWAY_URL?.trim();
+-  expect(markup.includes('name="password"')).toBe(local);
+-  expect(markup.includes("忘记密码")).toBe(local);
+-  expect(markup.includes("通过网关登录")).toBe(!local);
+   expect(platformManaged("cli")).toBe(!local);
+   expect(platformManaged("cli/docs")).toBe(!local);
+   expect(platformLink("/users")).toBe(
+diff --git a/web/src/tests/utils/auth/register-rules.test.ts b/web/src/tests/utils/auth/register-rules.test.ts
+index 5f741e9c5..6f5aa5726 100644
+--- a/web/src/tests/utils/auth/register-rules.test.ts
++++ b/web/src/tests/utils/auth/register-rules.test.ts
+@@ -87,6 +87,26 @@ describe("整表校验", () => {
+     expect(validateRegisterForm({ ...ok, code: "12345" }, true).code).toBeTruthy();
+     expect(validateRegisterForm({ ...ok, code: "12ab56" }, true).code).toBeTruthy();
+   });
++  test("网关允许免邮箱注册，用户名最多 20 字符，密码允许 8 到 128 字符", () => {
++    const gateway = {
++      ...ok,
++      email: "",
++      username: "a".repeat(20),
++      password: "b".repeat(128),
++      confirm: "b".repeat(128),
++    };
++    expect(validateRegisterForm(gateway, false, true)).toEqual({});
++    expect(
++      validateRegisterForm(
++        { ...gateway, username: gateway.username + "x", password: gateway.password + "x" },
++        false,
++        true,
++      ),
++    ).toMatchObject({ username: expect.any(String), password: expect.any(String) });
++    expect(validateRegisterForm(gateway, false).email).toBeTruthy();
++    expect(validateRegisterForm({ ...ok, code: "a1b2c3" }, true, true)).toEqual({});
++    expect(validateRegisterForm({ ...ok, code: "ab-123" }, true, true).code).toBeTruthy();
++  });
+   test("不需要验证码时忽略验证码", () => {
+     expect(validateRegisterForm({ ...ok, code: "" }, false).code).toBeUndefined();
+   });
+diff --git a/web/src/utils/auth/register-rules.ts b/web/src/utils/auth/register-rules.ts
+index 8516d417d..ae607818a 100644
+--- a/web/src/utils/auth/register-rules.ts
++++ b/web/src/utils/auth/register-rules.ts
+@@ -88,21 +88,44 @@ export function validateConfirm(password: string, confirm: string): string | nul
+   return password === confirm ? null : i18n.t("auth:rules.confirmMismatch");
+ }
+ 
++/** 网关允许短用户名，最多 20 个字符。 */
++function validateGatewayUsername(value: string) {
++  if (!value.trim()) return i18n.t("auth:rules.usernameRequired");
++  return [...value.trim()].length > 20 ? i18n.t("auth:gateway.username") : null;
++}
++
++/** 网关不使用独立模式的 72 字节上限。 */
++function validateGatewayPassword(value: string) {
++  if (!value) return i18n.t("auth:rules.passwordRequired");
++  const length = [...value].length;
++  return length < 8 || length > 128 ? i18n.t("auth:gateway.password") : null;
++}
++
+ /**
+  * 校验整张注册表单
+  * @param values 表单取值
+  * @param needCode 是否需要验证码（auth/config 的 email_verify_required）
++ * @param gateway 网关按字符数校验，免验证时不收集邮箱
+  * @returns 字段级错误；全部通过时为空对象
+  */
+-export function validateRegisterForm(values: RegisterValues, needCode: boolean): RegisterErrors {
++export function validateRegisterForm(
++  values: RegisterValues,
++  needCode: boolean,
++  gateway = false,
++): RegisterErrors {
+   const errors: RegisterErrors = {};
+-  const username = validateUsername(values.username);
++  const username = gateway
++    ? validateGatewayUsername(values.username)
++    : validateUsername(values.username);
+   if (username) errors.username = username;
+-  const email = validateEmail(values.email);
++  const email = needCode || !gateway ? validateEmail(values.email) : null;
+   if (email) errors.email = email;
+-  if (needCode && !/^\d{6}$/.test(values.code.trim()))
+-    errors.code = i18n.t("auth:rules.codeInvalid");
+-  const password = validatePassword(values.password, values.username);
++  const codePattern = gateway ? /^[a-z0-9]{6}$/i : /^\d{6}$/;
++  if (needCode && !codePattern.test(values.code.trim()))
++    errors.code = gateway ? i18n.t("auth:gateway.codeInvalid") : i18n.t("auth:rules.codeInvalid");
++  const password = gateway
++    ? validateGatewayPassword(values.password)
++    : validatePassword(values.password, values.username);
+   if (password) errors.password = password;
+   const confirm = validateConfirm(values.password, values.confirm);
+   if (confirm) errors.confirm = confirm;

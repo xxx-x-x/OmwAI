@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "OmwAI: Web",
+      "type": "shell",
+      "command": "$env:VITE_PROXY_TARGET='http://127.0.0.1:8081'; $env:VITE_API_BASE_URL='/api/v1'; bun run --cwd video-canvas\\web dev --port 5173 --strictPort",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "OmwAI: API + Agent",
+      "type": "shell",
+      "command": "Set-Location video-canvas; $env:AGENT_SERVICE_TOKEN=[guid]::NewGuid().ToString('N'); $env:AGENT_LISTEN='127.0.0.1:8090'; $env:AGENT_DB_PATH=Join-Path $pwd 'backend\\data\\agent\\agent.sqlite'; $env:AGENT_BRIDGE_URL='http://127.0.0.1:47011'; $env:AGENT_ID_KEY='id_key'; $agent=Start-Process node -WorkingDirectory agent -ArgumentList '--disable-warning=ExperimentalWarning','src/serve.ts' -NoNewWindow -PassThru; try { Set-Location backend; $env:APP_AI_SECRET_KEY=([pscredential]::new('local',(Get-Content $env:LOCALAPPDATA\\OmwAI\\ai-secret.local | ConvertTo-SecureString))).GetNetworkCredential().Password; $env:APP_AGENT_ENABLED='true'; $env:APP_AGENT_SERVICE_TOKEN=$env:AGENT_SERVICE_TOKEN; $env:APP_AGENT_URL='http://127.0.0.1:8090'; $env:APP_AGENT_BRIDGE_URL=$env:AGENT_BRIDGE_URL; $env:APP_AGENT_BRIDGE_ADDR='127.0.0.1:47011'; $env:APP_DATABASE_DSN='host=127.0.0.1 port=55432 user=postgres dbname=postgres sslmode=disable password=' + (Get-Content $env:LOCALAPPDATA\\OmwAI\\pgpass.local); $env:APP_REDIS_ENABLED='false'; $env:APP_SERVER_PORT='8081'; .\\bin\\server.exe -c configs/config.yaml } finally { if (!$agent.HasExited) { Stop-Process -Id $agent.Id } }",
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}
