@@ -1,5 +1,3 @@
-import { useTranslation } from "react-i18next";
-import i18n from "i18next";
 import { useAdminConfigChanged } from "@/hooks/use-admin-config-changed";
 import { Loader2, X } from "lucide-react";
 import { MotionConfig } from "motion/react";
@@ -27,51 +25,16 @@ import { UserDialog } from "./user-dialog";
 import { UserTable } from "./user-table";
 
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
-  {
-    value: "all",
-    get label() {
-      return i18n.t("admin:userManagement.all");
-    },
-  },
-  {
-    value: "active",
-    get label() {
-      return i18n.t("admin:userManagement.active");
-    },
-  },
-  {
-    value: "disabled",
-    get label() {
-      return i18n.t("admin:userManagement.disabled");
-    },
-  },
+  { value: "all", label: "全部" },
+  { value: "active", label: "正常" },
+  { value: "disabled", label: "已停用" },
 ];
 
 const ROLE_OPTIONS: { value: RoleFilter; label: string }[] = [
-  {
-    value: "all",
-    get label() {
-      return i18n.t("admin:userManagement.allRoles");
-    },
-  },
-  {
-    value: "user",
-    get label() {
-      return i18n.t("admin:userManagement.regular");
-    },
-  },
-  {
-    value: "admin",
-    get label() {
-      return i18n.t("admin:userManagement.admin");
-    },
-  },
-  {
-    value: "super_admin",
-    get label() {
-      return i18n.t("admin:userManagement.superAdmin");
-    },
-  },
+  { value: "all", label: "全部角色" },
+  { value: "user", label: "普通用户" },
+  { value: "admin", label: "管理员" },
+  { value: "super_admin", label: "超级管理员" },
 ];
 
 /** 这些浮层打开时，单键快捷键和 Esc 都交给浮层自己（Base UI 会关掉它） */
@@ -102,7 +65,6 @@ const isTyping = (target: EventTarget | null) => {
  * 请求失败的全局 toast 由拦截器弹，这里不重复。
  */
 export default function UsersPage() {
-  const { t } = useTranslation("admin");
   const list = useUsers();
   const role = useAdminStore((state) => state.role);
   const myId = useAdminStore((state) => state.userId);
@@ -285,7 +247,7 @@ export default function UsersPage() {
         <DataPage>
           <PageHeader>
             <PageHeaderHeading>
-              <PageHeaderTitle>{t("userManagement.title")}</PageHeaderTitle>
+              <PageHeaderTitle>用户管理</PageHeaderTitle>
             </PageHeaderHeading>
           </PageHeader>
 
@@ -296,8 +258,8 @@ export default function UsersPage() {
                   <SearchInput
                     ref={searchRef}
                     className="w-full"
-                    aria-label={t("userManagement.search")}
-                    placeholder={t("userManagement.search")}
+                    aria-label="搜索用户名或邮箱"
+                    placeholder="搜索用户名或邮箱"
                     autoComplete="off"
                     value={qInput}
                     onChange={(event) => setQInput(event.target.value)}
@@ -305,7 +267,7 @@ export default function UsersPage() {
                       qInput ? (
                         <button
                           type="button"
-                          aria-label={t("userManagement.clearSearch")}
+                          aria-label="清空搜索"
                           className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 inline-flex size-5 items-center justify-center rounded outline-none focus-visible:ring-2"
                           onClick={() => {
                             setQInput("");
@@ -323,9 +285,9 @@ export default function UsersPage() {
                     }
                   />
                 </TooltipTrigger>
-                <TooltipContent>{t("userManagement.searchShortcut")}</TooltipContent>
+                <TooltipContent>搜索（/）</TooltipContent>
               </Tooltip>
-              <Segmented aria-label={t("userManagement.statusFilter")}>
+              <Segmented aria-label="状态筛选">
                 {STATUS_OPTIONS.map((option) => (
                   <SegmentedItem
                     key={option.value}
@@ -338,7 +300,7 @@ export default function UsersPage() {
                 ))}
               </Segmented>
               <OptionSelect
-                aria-label={t("userManagement.roleFilter")}
+                aria-label="角色筛选"
                 size="sm"
                 className="w-34"
                 value={list.role}
@@ -350,21 +312,13 @@ export default function UsersPage() {
               />
               <span className="text-muted-foreground ml-auto flex items-center gap-2 text-xs tabular-nums">
                 {list.refreshing && list.state !== "loading" && (
-                  <Loader2
-                    className="size-3.5 animate-spin"
-                    aria-label={t("userManagement.loading")}
-                  />
+                  <Loader2 className="size-3.5 animate-spin" aria-label="加载中" />
                 )}
                 {list.state === "error"
                   ? ""
                   : list.filtering && list.overallTotal !== null
-                    ? t("userManagement.filteredCount", {
-                        count: list.total,
-                        total: list.overallTotal,
-                      })
-                    : t("userManagement.totalUsers", {
-                        count: list.filtering ? list.total : (list.overallTotal ?? list.total),
-                      })}
+                    ? `筛出 ${list.total} / ${list.overallTotal} 人`
+                    : `共 ${list.filtering ? list.total : (list.overallTotal ?? list.total)} 人`}
               </span>
             </div>
 

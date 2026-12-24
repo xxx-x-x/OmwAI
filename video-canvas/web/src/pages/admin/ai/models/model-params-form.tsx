@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import type { ConfigIssue } from "@/api/admin/ai/type.d";
 import type { Capabilities, GenerationOp, ParamField, RefKind, RefSpec } from "@/api/model/type.d";
 import { FormField } from "@/components/admin-ui/form-field";
@@ -91,15 +90,12 @@ export function ModelParamsForm({
   issues,
   warnings,
   onChange,
-  gateway = false,
 }: {
-  gateway?: boolean;
   body: Record<string, unknown>;
   issues: ConfigIssue[];
   warnings: ConfigIssue[];
   onChange: (mutate: BodyMutator) => void;
 }) {
-  const { t } = useTranslation("admin");
   const deadline = readModelString(body, "deadline");
   const custom = !!deadline && !DEADLINES.some(([value]) => value === deadline);
   const deadlineError = deadline ? checkDeadline(deadline) : null;
@@ -113,7 +109,7 @@ export function ModelParamsForm({
   const kind = readModelKind(body);
   const caps = readCaps(body);
   const params = caps.params ?? {};
-  const hasRefs = kind === "video" || kind === "image" || (!gateway && kind === "audio");
+  const hasRefs = kind === "video" || kind === "image" || kind === "audio";
   const setField = (field: string, value: unknown) =>
     onChange((body) => withModelField(body, field, value));
   const setCaps = (next: Capabilities) => setField("capabilities", next);
@@ -121,8 +117,7 @@ export function ModelParamsForm({
   const setRef = (refKind: RefKind, value: RefSpec) =>
     patch({ refs: { ...caps.refs, [refKind]: value } });
   const setParams = (next: Record<string, ParamField>) => patch({ params: next });
-  const refKinds: RefKind[] =
-    !gateway && kind === "video" ? ["image", "audio", "video"] : ["image"];
+  const refKinds: RefKind[] = kind === "video" ? ["image", "audio", "video"] : ["image"];
   const promptIssue = issueFor(issues, "capabilities.prompt");
   const promptOut =
     caps.prompt.max_length < LIMITS.promptLength[0] ||
@@ -134,14 +129,14 @@ export function ModelParamsForm({
 
   return (
     <>
-      {!gateway && !isAgent && (
+      {!isAgent && (
         <FormSection>
           <FormSectionHeader>
-            <FormSectionTitle>{t("ai.taskSettings")}</FormSectionTitle>
+            <FormSectionTitle>任务设置</FormSectionTitle>
           </FormSectionHeader>
           <FormField
             size="default"
-            label={t("ai.taskTimeout")}
+            label="任务超时"
             htmlFor="model-deadline"
             error={deadlineError ?? issueFor(issues, "deadline")}
             warning={issueFor(warnings, "deadline")}
@@ -157,8 +152,8 @@ export function ModelParamsForm({
                 </ToggleChip>
               ))}
               <Input
-                aria-label={t("ai.customTimeout")}
-                placeholder={t("ai.customTimeoutPlaceholder")}
+                aria-label="自定义超时"
+                placeholder="自定义，如 90s"
                 className="h-8 w-36 font-mono text-xs"
                 value={custom ? deadline : ""}
                 onChange={(event) => setField("deadline", event.target.value)}
@@ -168,17 +163,17 @@ export function ModelParamsForm({
         </FormSection>
       )}
 
-      {!gateway && isAgent && (
+      {isAgent && (
         <FormSection>
           <FormSectionHeader>
-            <FormSectionTitle>{t("ai.callSettings")}</FormSectionTitle>
+            <FormSectionTitle>调用设置</FormSectionTitle>
           </FormSectionHeader>
           <FormField
             size="default"
-            label={t("ai.upstreamTimeout")}
+            label="上游响应超时"
             htmlFor="model-idle-timeout"
             error={idleTimeoutError ?? issueFor(issues, "idle_timeout")}
-            hint={t("ai.upstreamTimeoutHint")}
+            hint="10 秒 – 10 分钟，超时自动重试一次"
           >
             <div className="flex flex-wrap items-center gap-2" id="model-idle-timeout">
               {IDLE_TIMEOUTS.map(([value, label]) => (
@@ -191,8 +186,8 @@ export function ModelParamsForm({
                 </ToggleChip>
               ))}
               <Input
-                aria-label={t("ai.customUpstreamTimeout")}
-                placeholder={t("ai.customUpstreamTimeoutPlaceholder")}
+                aria-label="自定义上游响应超时"
+                placeholder="自定义，如 150s"
                 className="h-8 w-36 font-mono text-xs"
                 value={idleCustom ? idleTimeout : ""}
                 onChange={(event) => setField("idle_timeout", event.target.value)}
@@ -201,10 +196,10 @@ export function ModelParamsForm({
           </FormField>
           <FormField
             size="default"
-            label={t("ai.contentStallTimeout")}
+            label="正文停滞超时"
             htmlFor="model-content-stall"
             error={contentStallError ?? issueFor(issues, "content_stall_timeout")}
-            hint={t("ai.contentStallHint")}
+            hint="30 秒 – 15 分钟；上游一直发思考但没有正文时判定失败。留空用平台默认 3 分钟，长上下文（>5 万 token）会自动放宽"
           >
             <div className="flex flex-wrap items-center gap-2" id="model-content-stall">
               {CONTENT_STALLS.map(([value, label]) => (
@@ -217,8 +212,8 @@ export function ModelParamsForm({
                 </ToggleChip>
               ))}
               <Input
-                aria-label={t("ai.customContentStall")}
-                placeholder={t("ai.customContentStallPlaceholder")}
+                aria-label="自定义正文停滞超时"
+                placeholder="自定义，如 180s"
                 className="h-8 w-36 font-mono text-xs"
                 value={contentStallCustom ? contentStall : ""}
                 onChange={(event) => setField("content_stall_timeout", event.target.value)}
@@ -231,11 +226,10 @@ export function ModelParamsForm({
       {OPS_OF_KIND[kind] && (
         <FormSection>
           <FormSectionHeader>
-            <FormSectionTitle>{t("ai.generationMode")}</FormSectionTitle>
+            <FormSectionTitle>生成方式</FormSectionTitle>
           </FormSectionHeader>
           <OpsEditor
             kind={kind}
-            allowOmni={!gateway}
             ops={(caps.ops ?? []) as GenerationOp[]}
             onChange={(ops) => patch({ ops })}
           />
@@ -248,46 +242,44 @@ export function ModelParamsForm({
       {(kind === "text" || isAgent) && (
         <FormSection>
           <FormSectionHeader>
-            <FormSectionTitle>{t("ai.contextCapabilities")}</FormSectionTitle>
+            <FormSectionTitle>上下文能力</FormSectionTitle>
           </FormSectionHeader>
           <ContextEditor value={caps.context} onChange={(context) => patch({ context })} />
-          {!gateway && (
-            <ContextLimitsAssist
-              channel={upstream.channel}
-              upstreamModel={upstream.upstreamModel}
-              current={caps.context}
-              media={isAgent ? caps : undefined}
-              gemini={gemini}
-              onApply={(context, limits) =>
-                patch({
-                  context,
-                  ...(isAgent && limits ? suggestedMediaCapabilities(limits, gemini) : {}),
-                })
-              }
-            />
+          <ContextLimitsAssist
+            channel={upstream.channel}
+            upstreamModel={upstream.upstreamModel}
+            current={caps.context}
+            media={isAgent ? caps : undefined}
+            gemini={gemini}
+            onApply={(context, limits) =>
+              patch({
+                context,
+                ...(isAgent && limits ? suggestedMediaCapabilities(limits, gemini) : {}),
+              })
+            }
+          />
+          {isAgent && (
+            <FormField
+              size="default"
+              className="mt-4"
+              label="看图"
+              error={issueFor(issues, "capabilities.vision")}
+            >
+              <div className="flex">
+                <ToggleChip pressed={!!caps.vision} onClick={() => patch({ vision: !caps.vision })}>
+                  能看图
+                </ToggleChip>
+              </div>
+            </FormField>
           )}
           {isAgent && (
             <FormField
               size="default"
               className="mt-4"
-              label={t("ai.vision")}
-              error={issueFor(issues, "capabilities.vision")}
-            >
-              <div className="flex">
-                <ToggleChip pressed={!!caps.vision} onClick={() => patch({ vision: !caps.vision })}>
-                  {t("ai.canSeeImages")}
-                </ToggleChip>
-              </div>
-            </FormField>
-          )}
-          {!gateway && isAgent && (
-            <FormField
-              size="default"
-              className="mt-4"
-              label={t("ai.videoUnderstanding")}
+              label="看视频"
               htmlFor="model-video"
               error={issueFor(issues, "capabilities.video")}
-              hint={gemini ? undefined : t("ai.geminiOnly")}
+              hint={gemini ? undefined : "仅 Gemini 原生接口格式支持"}
             >
               <div className="flex">
                 <ToggleChip
@@ -296,7 +288,7 @@ export function ModelParamsForm({
                   disabled={!gemini && !caps.video}
                   onClick={() => patch({ video: !caps.video })}
                 >
-                  {t("ai.canSeeVideos")}
+                  能看视频
                 </ToggleChip>
               </div>
             </FormField>
@@ -312,7 +304,7 @@ export function ModelParamsForm({
       {hasRefs && (
         <FormSection>
           <FormSectionHeader>
-            <FormSectionTitle>{t("ai.referenceMedia")}</FormSectionTitle>
+            <FormSectionTitle>参考素材</FormSectionTitle>
           </FormSectionHeader>
           <div className="grid gap-3 sm:grid-cols-2">
             {refKinds.map((refKind) => (
@@ -337,11 +329,11 @@ export function ModelParamsForm({
 
       <FormSection>
         <FormSectionHeader>
-          <FormSectionTitle>{t("ai.promptSettings")}</FormSectionTitle>
+          <FormSectionTitle>提示词</FormSectionTitle>
         </FormSectionHeader>
         <FormField
           size="default"
-          label={isAgent ? t("ai.messageLengthLimit") : t("ai.promptLengthLimit")}
+          label={isAgent ? "单条消息字数上限" : "字数上限"}
           htmlFor="model-prompt-length"
           error={promptIssue}
           hint={isAgent ? `${LIMITS.promptLength[0]} – ${LIMITS.promptLength[1]}` : undefined}
@@ -361,9 +353,9 @@ export function ModelParamsForm({
           <FormField
             size="default"
             className="mt-4"
-            label={t("ai.promptFormat")}
+            label="提示词格式"
             htmlFor="model-prompt-format"
-            hint={t("ai.promptFormatHint")}
+            hint="短剧片场按这里判断提示词写法，不看模型名称：选 Seedance 直接用分镜原稿；选 H3 或通用，要先在片场把原稿转写成对应格式再生成。"
             error={issueFor(issues, "capabilities.prompt_format")}
           >
             <OptionSelect
@@ -382,12 +374,12 @@ export function ModelParamsForm({
       {!isAgent && (
         <FormSection>
           <FormSectionHeader>
-            <FormSectionTitle>{t("ai.generationParams")}</FormSectionTitle>
+            <FormSectionTitle>生成参数</FormSectionTitle>
           </FormSectionHeader>
           <div id="model-capabilities-params" className="space-y-3">
             {Object.keys(params).length === 0 && (
               <p className="text-muted-foreground rounded-md border border-dashed p-3 text-center text-xs">
-                {t("ai.noGenerationParams")}
+                暂无生成参数
               </p>
             )}
             {Object.entries(params).map(([name, field], index, all) => (
@@ -410,16 +402,16 @@ export function ModelParamsForm({
         </FormSection>
       )}
 
-      {!gateway && kind === "text" && (
+      {kind === "text" && (
         <FormSection>
           <FormSectionHeader>
-            <FormSectionTitle>{t("ai.fixedSystemPrompt")}</FormSectionTitle>
+            <FormSectionTitle>固定系统提示</FormSectionTitle>
           </FormSectionHeader>
           <Textarea
             id="model-system"
             rows={4}
-            aria-label={t("ai.fixedSystemPrompt")}
-            placeholder={t("ai.systemPromptPlaceholder")}
+            aria-label="固定系统提示"
+            placeholder="例如：你是一名资深分镜师，回答使用中文。"
             value={caps.system ?? ""}
             onChange={(event) => patch({ system: event.target.value || undefined })}
           />

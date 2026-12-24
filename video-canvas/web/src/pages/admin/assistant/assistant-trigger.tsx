@@ -1,9 +1,7 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { useTranslation } from "react-i18next";
 import { useEffect } from "react";
 import { Logo } from "@/components/brand/logo";
 import { ChromeButton } from "@/components/canvas/chrome/chrome";
-
+import { ASSISTANT_NAME } from "@/constants/agent";
 import { useAdminStore } from "@/store/admin";
 
 /** 快捷键 Ctrl/⌘ + J 是不是按下了：不带 Shift、Alt */
@@ -26,7 +24,6 @@ export function isAssistantHotkey(event: {
 export function useAssistantHotkey(): void {
   const toggle = useAdminStore((s) => s.toggleAssistant);
   useEffect(() => {
-    if (platformEnabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         !isAssistantHotkey(event) ||
@@ -43,7 +40,6 @@ export function useAssistantHotkey(): void {
 
 /** 后台顶栏的小镜入口，展开时高亮。 */
 export function AssistantTrigger() {
-  const { t } = useTranslation("common");
   const open = useAdminStore((s) => s.assistantOpen);
   const toggle = useAdminStore((s) => s.toggleAssistant);
   return (
@@ -51,13 +47,13 @@ export function AssistantTrigger() {
       data-admin-tour="assistant"
       aria-expanded={open}
       aria-controls="admin-assistant"
-      aria-label={t("brand.agent")}
+      aria-label={ASSISTANT_NAME}
       active={open}
       className="bg-chrome ring-chrome-border data-active:bg-chrome-hover h-10 gap-2 px-2.5 ring-1 backdrop-blur-xl backdrop-saturate-150"
       onClick={toggle}
     >
       <Logo size={18} className="text-foreground [&]:size-[18px]" />
-      <span className="text-xs font-semibold">{t("brand.agent")}</span>
+      <span className="text-xs font-semibold">{ASSISTANT_NAME}</span>
     </ChromeButton>
   );
 }

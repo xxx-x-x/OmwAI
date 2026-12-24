@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import {
   cloneElement,
   createContext,
@@ -363,7 +362,6 @@ const EditableCanvasEditor = memo(function EditableCanvasEditor({
   takeoverState = "idle",
   onTakeover,
 }: CanvasEditorProps) {
-  const { t } = useTranslation("editor");
   const { connect, gestureVersion } = graphAdapter;
   const policy = canvasEditingPolicy(graphAdapter.policy);
   const { editable } = policy;
@@ -1781,11 +1779,7 @@ const EditableCanvasEditor = memo(function EditableCanvasEditor({
                                     limit={1}
                                     withHumans={fillPicker.character && fillPicker.kind === "image"}
                                     withOfficialVoices={fillPicker.kind === "audio"}
-                                    confirmLabel={t(
-                                      fillPicker.replace
-                                        ? "assetsUi.replaceImage"
-                                        : "assetsUi.fillNode",
-                                    )}
+                                    confirmLabel={fillPicker.replace ? "替换主图" : "放进节点"}
                                     onConfirm={(assets) => {
                                       if (!assets[0]) return;
                                       if (fillPicker.replace)

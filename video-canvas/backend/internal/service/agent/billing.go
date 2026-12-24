@@ -6,7 +6,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"video-canvas/internal/config"
 	"video-canvas/internal/llmgateway"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
@@ -71,15 +70,7 @@ type SettleResult struct {
 // Preflight 在发起调用前预检：本轮预算和用户可用积分，都要够付这次调用「最坏情况」的费用
 // （输入按字数保守估，输出按模型的最大输出打满）。预检不加锁，只是尽早拦住明显不够的情况。
 func (b *AgentBilling) Preflight(ctx context.Context, run *model.AgentRun, p modelcfg.Pricing, caps modelcfg.Capabilities, inputChars int) error {
-	// 网关快照不含本地定价，费用与余额检查交由网关。
-	if config.GatewayBilling() {
-		// 本地预算无法约束网关的最终扣款，拒绝而不是按零费用放行。
-		if run.BudgetCredits > 0 {
-			return errcode.ErrAgentOverBudget
-		}
-		return nil
-	}
-	// 1. 本地 Agent 模型只能按 Token 计费，别的计费方式说明配置有问题，按模型不可用处理
+	// 1. Agent 模型只能按 Token 计费，别的计费方式说明配置有问题，按模型不可用处理
 	if p.Billing != modelcfg.BillingToken || p.Token == nil {
 		return errcode.ErrAgentModelNA
 	}
@@ -140,8 +131,9 @@ func (b *AgentBilling) SettleExternal(ctx context.Context, call *model.AgentMode
 		} else {
 			in.InputTokens, in.OutputTokens, in.CachedTokens = r.Usage.InputTokens, r.Usage.OutputTokens, r.Usage.CachedTokens
 		}
-		if out.Meta.Mode != model.AgentModeAdmin && !config.GatewayBilling() {
-			in.Credits = modelcfg.TokenCost(p, in.InputTokens, in.OutputTokens)
+		in.Credits = modelcfg.TokenCost(p, in.InputTokens, in.OutputTokens)
+		if out.Meta.Mode == model.AgentModeAdmin {
+			in.Credits = 0
 		}
 	}
 	settled, err := b.repo.SettleModelCall(ctx, in)

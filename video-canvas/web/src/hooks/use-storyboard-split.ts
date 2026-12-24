@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useReactFlow, useStore } from "@xyflow/react";
-import i18n from "i18next";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { getActiveStoryboardSplit, getStoryboardSplitJob, splitStoryboard } from "@/api/storyboard";
@@ -78,7 +76,7 @@ export function useStoryboardSplitAction(id: string) {
           mode,
         });
         if (!prepared) {
-          split.fail(id, i18n.t("storyboard:split.notSynced"));
+          split.fail(id, "画布修改尚未同步，请稍后重试");
           return;
         }
         const job = await splitStoryboard(canvasId, {
@@ -98,11 +96,10 @@ export function useStoryboardSplitAction(id: string) {
           useStoryboardSplit.getState().dismiss(id);
           return;
         }
-        const reason =
-          err instanceof ApiError ? err.message : i18n.t("storyboard:split.networkError");
+        const reason = err instanceof ApiError ? err.message : "网络异常，请稍后重试";
         useStoryboardSplit.getState().fail(id, reason);
         // 弹窗关着时用户看不到横幅，靠 toast 告知；弹窗开着时横幅已经说明，toast 也无妨
-        toast.error(i18n.t("storyboard:split.failed", { reason }));
+        toast.error(`拆分镜失败：${reason}`);
       }
     },
     [canvasId, generation, getEdges, getNode, getNodes, id],
@@ -174,11 +171,11 @@ export function useStoryboardSplitSync() {
       return;
     }
     if (job.status === "failed") {
-      const reason = job.error || i18n.t("storyboard:split.failedFallback");
+      const reason = job.error || "拆分镜失败";
       if (running.phase !== "running") split.start(id, mode);
       useStoryboardSplit.getState().fail(id, reason);
       // 弹窗关着时用户看不到横幅，靠 toast 告知；弹窗开着时横幅已经说明，toast 也无妨
-      toast.error(i18n.t("storyboard:split.failed", { reason }));
+      toast.error(`拆分镜失败：${reason}`);
       return;
     }
 
@@ -198,8 +195,8 @@ export function useStoryboardSplitSync() {
     void useCreditsStore.getState().refresh();
     // 覆盖丢掉了原来的镜头：给一个能撤销的出口（画布撤销栈已盯着分镜表的改动）
     if (mode === "replace" && existing.shots.length > 0) {
-      toast.success(i18n.t("storyboard:split.replaced", { count: incoming.length }), {
-        action: { label: i18n.t("storyboard:actions.undo"), onClick: () => history?.undo() },
+      toast.success(`已覆盖为 ${incoming.length} 个镜头`, {
+        action: { label: "撤销", onClick: () => history?.undo() },
       });
     }
   };
@@ -262,7 +259,6 @@ export function useStoryboardSplitSync() {
  * @param id 分镜表节点 id
  */
 export function useStoryboardSplitUi(id: string) {
-  const { t } = useTranslation("storyboard");
   const scripts = useUpstreamScripts(id);
   const state = useSplitStateOf(id);
   const { trigger, run, retry, canGenerate } = useStoryboardSplitAction(id);
@@ -271,7 +267,7 @@ export function useStoryboardSplitUi(id: string) {
   );
   const busy = state.phase === "running" || remoteBusy;
   const reason = !canGenerate
-    ? t("split.noPermission")
+    ? "没有协作生成权限"
     : splitDisabledReason(scripts.hasScript, !scripts.script, busy ? "running" : state.phase);
   return { state, reason, busy, trigger, run, retry };
 }

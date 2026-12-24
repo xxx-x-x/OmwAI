@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import type { LoginResponse } from "@/api/auth";
 import type { ChangePasswordRequest } from "@/api/me/type";
 import {
@@ -62,29 +61,21 @@ export function passwordHints(
   const { old, next, confirm } = values;
   let nextHint: FieldHint;
   if (!next) {
-    nextHint = { tone: "muted", text: i18n.t("profile:passwordHint") };
+    nextHint = { tone: "muted", text: "8–72 字节，不要求字符组合；允许粘贴，可配合密码管理器" };
   } else if (passwordBytes(next) < PASSWORD_MIN_BYTES) {
-    nextHint = {
-      tone: "muted",
-      text: i18n.t("profile:passwordShort", { count: passwordBytes(next) }),
-    };
+    nextHint = { tone: "muted", text: `已输入 ${passwordBytes(next)} / 至少 8 位` };
   } else {
     const error = validatePassword(next, username);
     if (error) nextHint = { tone: "error", text: error };
-    else if (old && next === old)
-      nextHint = { tone: "error", text: i18n.t("profile:samePassword") };
-    else
-      nextHint = {
-        tone: "ok",
-        text: i18n.t("profile:passwordValid", { count: passwordBytes(next) }),
-      };
+    else if (old && next === old) nextHint = { tone: "error", text: "新密码不能与当前密码相同" };
+    else nextHint = { tone: "ok", text: `已输入 ${passwordBytes(next)} 字节 · 长度符合` };
   }
   let confirmHint: FieldHint | null = null;
   if (confirm) {
     confirmHint =
       confirm === next
-        ? { tone: "ok", text: i18n.t("profile:passwordMatch") }
-        : { tone: "error", text: i18n.t("profile:passwordMismatch") };
+        ? { tone: "ok", text: "两次输入一致" }
+        : { tone: "error", text: "两次输入的密码不一致" };
   }
   return { next: nextHint, confirm: confirmHint };
 }
@@ -113,15 +104,15 @@ export function canSubmitPassword(
 export function mapPasswordError(code: unknown, message: string): PasswordErrorHint | null {
   switch (code) {
     case WRONG_OLD_CODE:
-      return { field: "old", message: message || i18n.t("profile:wrongPassword") };
+      return { field: "old", message: message || "当前密码错误" };
     case SAME_AS_OLD_CODE:
-      return { field: "next", message: i18n.t("profile:samePassword") };
+      return { field: "next", message: "新密码不能与当前密码相同" };
     case WEAK_PASSWORD_CODE:
-      return { field: "next", message: message || i18n.t("profile:weakPassword") };
+      return { field: "next", message: message || "这个密码过于常见，请换一个" };
     case INVALID_PARAM_CODE:
-      return { field: "next", message: message || i18n.t("profile:invalidLength") };
+      return { field: "next", message: message || "新密码长度不合法" };
     case LOCKED_CODE:
-      return { field: "form", message: i18n.t("profile:passwordLocked"), lock: true };
+      return { field: "form", message: "尝试过于频繁，请 15 分钟后再试", lock: true };
     default:
       return null;
   }

@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import type { CameraKey, CameraPose, DirectorCamera, DirectorScene } from "@/types";
 
 import { roundKeyTime } from "./keys";
@@ -34,10 +32,12 @@ export type CameraPreset = {
   step: number;
 };
 
-/** 运镜预设的数值参数；名字和说明按 id 到翻译里取 */
-const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
+/** 运镜预设清单，顺序就是下拉里的顺序 */
+export const CAMERA_PRESETS: readonly CameraPreset[] = [
   {
     id: "fixed",
+    label: "固定",
+    description: "清空关键帧，机位全程不动",
     unit: "",
     defaultStrength: 0,
     min: 0,
@@ -46,6 +46,8 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
   },
   {
     id: "dollyIn",
+    label: "推近",
+    description: "沿视线向目标前进，距离 = 到目标距离 × 强度",
     unit: "%",
     defaultStrength: 40,
     min: 10,
@@ -54,6 +56,8 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
   },
   {
     id: "dollyOut",
+    label: "拉远",
+    description: "沿视线后退，距离 = 到目标距离 × 强度",
     unit: "%",
     defaultStrength: 40,
     min: 10,
@@ -62,6 +66,8 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
   },
   {
     id: "panLeft",
+    label: "左摇",
+    description: "机位不动，原地向左转",
     unit: "°",
     defaultStrength: 30,
     min: 5,
@@ -70,6 +76,8 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
   },
   {
     id: "panRight",
+    label: "右摇",
+    description: "机位不动，原地向右转",
     unit: "°",
     defaultStrength: 30,
     min: 5,
@@ -78,6 +86,8 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
   },
   {
     id: "tiltUp",
+    label: "上摇",
+    description: "机位不动，原地抬头",
     unit: "°",
     defaultStrength: 15,
     min: 5,
@@ -86,6 +96,8 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
   },
   {
     id: "tiltDown",
+    label: "下摇",
+    description: "机位不动，原地低头",
     unit: "°",
     defaultStrength: 15,
     min: 5,
@@ -94,6 +106,8 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
   },
   {
     id: "truckLeft",
+    label: "左移",
+    description: "机位向左平移，朝向不变",
     unit: "m",
     defaultStrength: 2,
     min: 0.5,
@@ -102,6 +116,8 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
   },
   {
     id: "truckRight",
+    label: "右移",
+    description: "机位向右平移，朝向不变",
     unit: "m",
     defaultStrength: 2,
     min: 0.5,
@@ -110,6 +126,8 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
   },
   {
     id: "craneUp",
+    label: "升",
+    description: "竖直升高，同时保持看向目标",
     unit: "m",
     defaultStrength: 1.5,
     min: 0.5,
@@ -118,6 +136,8 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
   },
   {
     id: "craneDown",
+    label: "降",
+    description: "竖直降低（不低于 0.2 米），保持看向目标",
     unit: "m",
     defaultStrength: 1.5,
     min: 0.5,
@@ -126,6 +146,8 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
   },
   {
     id: "orbit",
+    label: "环绕",
+    description: "绕目标水平旋转，每 0.5 秒烘焙一帧",
     unit: "°",
     defaultStrength: 90,
     min: 15,
@@ -134,6 +156,8 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
   },
   {
     id: "follow",
+    label: "跟拍",
+    description: "保持起点时与目标人物的相对位置，按人物走位每 0.5 秒烘焙一帧",
     unit: "",
     defaultStrength: 0,
     min: 0,
@@ -141,17 +165,6 @@ const PRESET_PARAMS: readonly Omit<CameraPreset, "label" | "description">[] = [
     step: 1,
   },
 ];
-
-/** 运镜预设清单，顺序就是下拉里的顺序；名字和说明用 getter，读取时按当前界面语言翻译 */
-export const CAMERA_PRESETS: readonly CameraPreset[] = PRESET_PARAMS.map((params) => ({
-  ...params,
-  get label() {
-    return i18n.t(`director:cameraPresets.${params.id}.label`);
-  },
-  get description() {
-    return i18n.t(`director:cameraPresets.${params.id}.description`);
-  },
-}));
 
 /** 烘焙类预设的采样间隔（秒） */
 const BAKE_STEP = 0.5;
@@ -304,7 +317,7 @@ function presetKeys(
       if (!character) {
         return {
           keys: [key(0, start, "smooth")],
-          warning: i18n.t("director:cameraPresets.followNoTarget"),
+          warning: "没有可跟随的人物：请在机位属性里设置「看向」",
         };
       }
       const origin = sampleCharacter(character, 0);
@@ -318,7 +331,7 @@ function presetKeys(
       });
       const warning =
         character.keys.length < 2
-          ? i18n.t("director:cameraPresets.followNoKeys", { name: character.name })
+          ? `「${character.name}」还没有走位关键帧，跟拍效果等同固定机位；先给人物打走位关键帧`
           : undefined;
       return { keys, warning };
     }

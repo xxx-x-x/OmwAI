@@ -1,6 +1,5 @@
 import { Loader2, Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 
@@ -10,8 +9,12 @@ import type { MediaItem, MediaTab } from "./types";
 /** 筛选：全部或某一类素材 */
 type Filter = "all" | MediaItem["type"];
 
-/** 筛选项；名字渲染时按 timeline:mediaPanel.filters.<value> 翻译 */
-const FILTERS: Filter[] = ["all", "video", "image", "audio"];
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "all", label: "全部" },
+  { value: "video", label: "视频" },
+  { value: "image", label: "图片" },
+  { value: "audio", label: "音频" },
+];
 
 /** 卡片按宽度自动排列，每张至少 120px */
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2.5";
@@ -43,7 +46,6 @@ export function MediaPanel({
   /** 重试上传失败的素材 */
   onRetryImport?: (itemId: string) => void;
 }) {
-  const { t } = useTranslation("timeline");
   const [tabId, setTabId] = useState(tabs[0]?.id ?? "");
   const [filter, setFilter] = useState<Filter>("all");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -63,7 +65,7 @@ export function MediaPanel({
   };
 
   return (
-    <aside aria-label={t("mediaPanel.label")} className="flex size-full min-h-0 flex-col">
+    <aside aria-label="素材" className="flex size-full min-h-0 flex-col">
       <div role="tablist" className="flex gap-1 px-3 pt-2 pb-2">
         {tabs.map((item) => (
           <button
@@ -88,19 +90,19 @@ export function MediaPanel({
       </div>
       {tab?.filterable && (
         <div className="flex items-center gap-3 px-4 pb-2 text-[12.5px]">
-          {FILTERS.map((value) => (
+          {FILTERS.map((item) => (
             <button
-              key={value}
+              key={item.value}
               type="button"
-              onClick={() => setFilter(value)}
+              onClick={() => setFilter(item.value)}
               className={cn(
                 "border-b-2 pb-0.5",
-                filter === value
+                filter === item.value
                   ? "text-foreground border-foreground"
                   : "text-muted-foreground hover:text-foreground border-transparent",
               )}
             >
-              {t(`mediaPanel.filters.${value}`)}
+              {item.label}
             </button>
           ))}
           <span className="flex-1" />
@@ -111,7 +113,7 @@ export function MediaPanel({
               className="hover:bg-chrome-hover ring-chrome-border flex h-7 items-center gap-1 rounded-full px-2.5 ring-1"
             >
               <Plus className="size-3.5" />
-              {t("mediaPanel.import")}
+              导入
             </button>
           )}
           <input

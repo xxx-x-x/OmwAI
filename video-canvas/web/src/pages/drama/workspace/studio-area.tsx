@@ -1,6 +1,5 @@
 import { useSharedWorkspace } from "@/hooks/use-shared-workspace";
 import { Clapperboard, Lock, ScrollText, Users } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { useDramaVideoModel } from "@/hooks/use-drama-video-model";
@@ -46,7 +45,6 @@ function Gate({
  * 任务列表还没拉到（刚刷新）时只占位，不显示假进度。
  */
 function InlineProgress({ job }: { job: DramaJob | undefined }) {
-  const { t } = useTranslation("presets");
   const { busy, cancel } = useCancelJob(job);
   if (!job) return null;
   return (
@@ -54,10 +52,10 @@ function InlineProgress({ job }: { job: DramaJob | undefined }) {
       <JobProgressBar progress={job.progress} />
       <div className="text-muted-foreground flex items-center justify-between text-xs">
         <span className="tabular-nums">
-          {job.status === "queued" ? t("studioArea.queued") : `${job.progress}%`}
+          {job.status === "queued" ? "排队中" : `${job.progress}%`}
         </span>
         <Button variant="ghost" size="xs" disabled={busy} onClick={() => void cancel()}>
-          {t("studioArea.cancel")}
+          取消
         </Button>
       </div>
     </div>
@@ -102,7 +100,6 @@ export function StudioArea({
   /** 打开拆解弹窗（和总览、剧本、资产管理共用同一个） */
   onBreakdownOpen: () => void;
 }) {
-  const { t } = useTranslation("presets");
   const shared = useSharedWorkspace();
   const { drama, jobs, refresh } = useWorkspace();
   const video = useDramaVideoModel(drama.id, drama.videoModel);
@@ -113,8 +110,8 @@ export function StudioArea({
     return (
       <Gate
         icon={<Clapperboard />}
-        title={t("studioArea.noEpisodes")}
-        text={t("studioArea.noEpisodesHelp")}
+        title="还没有分集"
+        text="研读完成后分集会出现在左侧，也可以在剧本页手动新增一集。"
       />
     );
   }
@@ -141,8 +138,8 @@ export function StudioArea({
         icon={<Clapperboard />}
         title={
           action.kind === "generating"
-            ? t("studioArea.generatingStoryboard", { no: episode.no })
-            : t("studioArea.noStoryboard", { no: episode.no })
+            ? `正在生成第 ${episode.no} 集的分镜脚本…`
+            : `第 ${episode.no} 集还没有分镜`
         }
       />
     );
@@ -163,12 +160,12 @@ export function StudioArea({
       return frame(
         <Gate
           icon={<Lock />}
-          title={t("studioArea.assetsBreaking", { no: episode.no })}
-          text={t("studioArea.breakdownRequired")}
+          title={`第 ${episode.no} 集的资产还在拆解`}
+          text="拆解完成后才能生成分镜。"
         >
           <Button variant="outline" onClick={() => onGo("assets", episode.no)}>
             <Users />
-            {t("studioArea.goAssets")}
+            去资产管理
           </Button>
         </Gate>,
       );
@@ -177,12 +174,12 @@ export function StudioArea({
     return frame(
       <Gate
         icon={<Lock />}
-        title={t("studioArea.breakdownFirst", { no: episode.no })}
-        text={t(hasScript ? "studioArea.breakdownWithScript" : "studioArea.breakdownWithoutScript")}
+        title={`先拆解第 ${episode.no} 集的资产`}
+        text={`分镜需要知道这一集出场的角色、场景和道具。${hasScript ? "拆解后这一集的剧本会锁定。" : "这一集的剧本也还没写好。"}`}
       >
         <Button onClick={hasScript ? onBreakdownOpen : () => onGo("script", episode.no)}>
           <ScrollText />
-          {t(hasScript ? "studioArea.goBreakdown" : "studioArea.goScript")}
+          {hasScript ? "去拆解" : "去写剧本"}
         </Button>
       </Gate>,
     );
@@ -192,7 +189,7 @@ export function StudioArea({
     return frame(
       <Gate
         icon={<Clapperboard className="animate-pulse motion-reduce:animate-none" />}
-        title={t("studioArea.generatingStoryboard", { no: episode.no })}
+        title={`正在生成第 ${episode.no} 集的分镜脚本…`}
       >
         <InlineProgress job={activeStoryboardJob(jobs, episode.no)} />
       </Gate>,
@@ -200,7 +197,7 @@ export function StudioArea({
   }
 
   return frame(
-    <Gate icon={<Clapperboard />} title={t("studioArea.noStoryboard", { no: episode.no })}>
+    <Gate icon={<Clapperboard />} title={`第 ${episode.no} 集还没有分镜`}>
       <StoryboardButton
         episode={episode}
         label={action.label}

@@ -1,5 +1,4 @@
 import { Blend, Lock, Maximize2, MonitorPlay, Type, Volume2, VolumeX } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { Textarea } from "@/components/ui/textarea";
 
@@ -71,14 +70,9 @@ export function Inspector({
   /** 一次完整的修改：松手、失焦或点按钮 */
   onCommit: Apply;
 }) {
-  const { t } = useTranslation("timeline");
   const found = clipId ? findClip(timeline, clipId) : null;
   if (!found) {
-    return (
-      <p className="text-muted-foreground py-12 text-center text-[12.5px]">
-        {t("inspector.noSelection")}
-      </p>
-    );
+    return <p className="text-muted-foreground py-12 text-center text-[12.5px]">未选中片段</p>;
   }
   const { clip, track } = found;
   const disabled = readOnly || track.locked;
@@ -86,11 +80,7 @@ export function Inspector({
   const patch = (change: Partial<EditorClip> | ((c: EditorClip) => EditorClip)) =>
     updateClip(timeline, clip.id, change);
   const title =
-    clip.type === "text"
-      ? clip.text?.style === "title"
-        ? t("inspector.styleTitle")
-        : t("inspector.styleSubtitle")
-      : (media?.label ?? "");
+    clip.type === "text" ? (clip.text?.style === "title" ? "标题" : "字幕") : (media?.label ?? "");
   const ctx = { clip, patch, disabled, onPreview, onCommit };
 
   return (
@@ -106,15 +96,15 @@ export function Inspector({
           {track.locked && (
             <span className="text-muted-foreground flex shrink-0 items-center gap-1 text-[11px] font-normal">
               <Lock className="size-3" />
-              {t("inspector.trackLocked")}
+              轨道已锁定
             </span>
           )}
         </div>
         <StatStrip
           items={[
-            { label: t("inspector.start"), value: timecode(clip.startMs) },
-            { label: t("inspector.duration"), value: seconds(clipLength(clip)) },
-            { label: t("inspector.end"), value: timecode(clipEnd(clip)) },
+            { label: "起点", value: timecode(clip.startMs) },
+            { label: "时长", value: seconds(clipLength(clip)) },
+            { label: "结束", value: timecode(clipEnd(clip)) },
           ]}
         />
       </div>
@@ -133,7 +123,7 @@ export function Inspector({
           className="hover:bg-chrome-hover text-muted-foreground hover:text-foreground flex h-9 items-center justify-center gap-1.5 rounded-full text-[12.5px] transition-colors disabled:opacity-45 [&_svg]:size-3.5"
         >
           <Maximize2 />
-          {clip.type === "image" ? t("clipActions.restoreImage") : t("clipActions.restoreLength")}
+          {clip.type === "image" ? "恢复默认 3 秒" : "恢复原长"}
         </button>
       )}
     </div>
@@ -152,14 +142,13 @@ interface SectionProps {
 
 /** 声音：音量；静音开关在卡片头 */
 function SoundSection({ clip, patch, disabled, onPreview, onCommit }: SectionProps) {
-  const { t } = useTranslation("timeline");
   return (
     <InspectorSection
       icon={<Volume2 />}
-      title={t("inspector.sound")}
+      title="声音"
       action={
         <IconToggle
-          label={clip.muted ? t("clipActions.unmute") : t("clipActions.mute")}
+          label={clip.muted ? "取消静音" : "静音此段"}
           pressed={clip.muted}
           disabled={disabled}
           onClick={() => onCommit(patch({ muted: !clip.muted }))}
@@ -169,7 +158,7 @@ function SoundSection({ clip, patch, disabled, onPreview, onCommit }: SectionPro
       }
     >
       <SliderField
-        label={t("inspector.volume")}
+        label="音量"
         value={clip.volume}
         range={{ min: 0, max: 200, step: 1, scale: 1 }}
         unit="%"
@@ -183,7 +172,6 @@ function SoundSection({ clip, patch, disabled, onPreview, onCommit }: SectionPro
 
 /** 淡入淡出：各自最长 3 秒，且不超过片段长度 */
 function FadeSection({ clip, patch, disabled, onPreview, onCommit }: SectionProps) {
-  const { t } = useTranslation("timeline");
   const range = { min: 0, max: Math.min(MAX_FADE_MS, clipLength(clip)), step: 100, scale: 1000 };
   const row = (label: string, key: "fadeInMs" | "fadeOutMs") => (
     <SliderField
@@ -198,9 +186,9 @@ function FadeSection({ clip, patch, disabled, onPreview, onCommit }: SectionProp
     />
   );
   return (
-    <InspectorSection icon={<Blend />} title={t("inspector.fade")}>
-      {row(t("inspector.fadeIn"), "fadeInMs")}
-      {row(t("inspector.fadeOut"), "fadeOutMs")}
+    <InspectorSection icon={<Blend />} title="淡入淡出">
+      {row("淡入", "fadeInMs")}
+      {row("淡出", "fadeOutMs")}
     </InspectorSection>
   );
 }
@@ -214,20 +202,19 @@ function OverlaySection({
   onPreview,
   onCommit,
 }: SectionProps & { overlay: OverlayParams; ratio: string }) {
-  const { t } = useTranslation("timeline");
   const set = (change: Partial<OverlayParams>) =>
     patch((c) => ({ ...c, overlay: { ...(c.overlay ?? DEFAULT_OVERLAY), ...change } }));
   return (
-    <InspectorSection icon={<MonitorPlay />} title={t("inspector.frame")}>
+    <InspectorSection icon={<MonitorPlay />} title="画面">
       <OverlayPresets
         overlay={overlay}
         ratio={ratio}
         disabled={disabled}
         onPick={(preset) => onCommit(set(preset))}
       />
-      <FieldRow label={t("inspector.position")}>
+      <FieldRow label="位置">
         <NumberField
-          label={t("inspector.positionX")}
+          label="横向位置"
           prefix="X"
           value={overlay.x}
           range={PERCENT}
@@ -237,7 +224,7 @@ function OverlaySection({
           className="w-auto flex-1"
         />
         <NumberField
-          label={t("inspector.positionY")}
+          label="纵向位置"
           prefix="Y"
           value={overlay.y}
           range={PERCENT}
@@ -248,7 +235,7 @@ function OverlaySection({
         />
       </FieldRow>
       <SliderField
-        label={t("inspector.scale")}
+        label="缩放"
         value={overlay.scale}
         range={{ ...PERCENT, min: 10 }}
         unit="%"
@@ -257,7 +244,7 @@ function OverlaySection({
         onCommit={(v) => onCommit(set({ scale: v }))}
       />
       <SliderField
-        label={t("inspector.opacity")}
+        label="不透明度"
         value={overlay.opacity}
         range={PERCENT}
         unit="%"
@@ -278,13 +265,12 @@ function TextSection({
   onPreview,
   onCommit,
 }: SectionProps & { text: TextParams; timeline: EditorTimeline }) {
-  const { t } = useTranslation("timeline");
   const set = (change: Partial<TextParams>) =>
     patch((c) => (c.text ? { ...c, text: { ...c.text, ...change } } : c));
   return (
-    <InspectorSection icon={<Type />} title={t("inspector.text")}>
+    <InspectorSection icon={<Type />} title="文字">
       <Textarea
-        aria-label={t("inspector.textContent")}
+        aria-label="文字内容"
         value={text.text}
         disabled={disabled}
         rows={3}
@@ -292,33 +278,33 @@ function TextSection({
         onBlur={() => onCommit(timeline)}
         className="bg-chrome-hover border-chrome-border rounded-xl text-[13px]"
       />
-      <FieldRow label={t("inspector.style")}>
+      <FieldRow label="样式">
         <Segmented<TextStyle>
-          label={t("inspector.style")}
+          label="样式"
           value={text.style}
           options={[
-            { value: "subtitle", label: t("inspector.styleSubtitle") },
-            { value: "title", label: t("inspector.styleTitle") },
+            { value: "subtitle", label: "字幕" },
+            { value: "title", label: "标题" },
           ]}
           disabled={disabled}
           onChange={(style) => onCommit(set({ style }))}
         />
       </FieldRow>
-      <FieldRow label={t("inspector.position")}>
+      <FieldRow label="位置">
         <Segmented<TextPos>
-          label={t("inspector.position")}
+          label="位置"
           value={text.pos}
           options={[
-            { value: "top", label: t("inspector.posTop") },
-            { value: "middle", label: t("inspector.posMiddle") },
-            { value: "bottom", label: t("inspector.posBottom") },
+            { value: "top", label: "顶部" },
+            { value: "middle", label: "中间" },
+            { value: "bottom", label: "底部" },
           ]}
           disabled={disabled}
           onChange={(pos) => onCommit(set({ pos }))}
         />
       </FieldRow>
       <SliderField
-        label={t("inspector.fontSize")}
+        label="字号"
         value={text.size}
         range={{ min: 60, max: 180, step: 5, scale: 1 }}
         unit="%"

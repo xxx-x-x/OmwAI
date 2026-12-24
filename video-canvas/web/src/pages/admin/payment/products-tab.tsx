@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -26,7 +25,6 @@ import { usePaymentProducts } from "./use-payment-products";
  * 请求错误的全局提示由拦截器弹，这里不重复。
  */
 export function ProductsTab() {
-  const { t } = useTranslation("admin");
   const aliveRef = useAliveRef();
   const { products, setProducts, status, reload, retry } = usePaymentProducts();
   /** 对话框对应的商品 ID；null 表示新建。关闭时只收起对话框、保留 ID，退出动画里内容不会先变 */
@@ -65,11 +63,7 @@ export function ProductsTab() {
       );
       if (!aliveRef.current) return;
       setProducts((prev) => prev.map((item) => (item.id === next.id ? next : item)));
-      toast.success(
-        next.on_sale
-          ? t("payment.ui.publishedToast", { name: next.name })
-          : t("payment.ui.unpublishedToast", { name: next.name }),
-      );
+      toast.success(next.on_sale ? `「${next.name}」已上架` : `「${next.name}」已下架`);
     } catch (error) {
       // 全局 toast 已弹；版本冲突说明别人改过，重新拉取
       if (isPaymentVersionConflict(error)) await reload();
@@ -80,13 +74,13 @@ export function ProductsTab() {
 
   const remove = (product: PaymentProduct) =>
     confirm({
-      title: t("payment.ui.deleteProduct", { name: product.name }),
+      title: `删除「${product.name}」？`,
       destructive: true,
-      confirmLabel: t("payment.ui.delete"),
-      description: t("payment.ui.deleteProductWarning"),
+      confirmLabel: "删除",
+      description: "删除后不可恢复；有订单的商品只能下架。",
       onConfirm: async () => {
         await deletePaymentProduct(product.id);
-        toast.success(t("payment.ui.deletedToast", { name: product.name }));
+        toast.success(`已删除「${product.name}」`);
         await reload();
       },
     });
@@ -96,7 +90,7 @@ export function ProductsTab() {
   return (
     <section className="bg-chrome ring-chrome-border ring-1 shadow-lg backdrop-blur-xl backdrop-saturate-150 overflow-hidden rounded-3xl">
       <div className="flex items-center justify-between gap-3 p-4">
-        <h2 className="text-sm font-semibold">{t("payment.ui.creditProducts")}</h2>
+        <h2 className="text-sm font-semibold">充值商品</h2>
         <Button
           disabled={status !== "ready"}
           onClick={() => {
@@ -105,7 +99,7 @@ export function ProductsTab() {
           }}
         >
           <Plus />
-          {t("payment.ui.createProduct")}
+          新建商品
         </Button>
       </div>
       <div className="border-t">

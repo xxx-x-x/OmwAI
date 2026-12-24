@@ -1,6 +1,5 @@
 import { motion } from "motion/react";
 import { ChevronDown } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import type { ModelInfo } from "@/api/model/type";
 import { VendorAvatar } from "@/components/admin-ui/vendor-avatar";
@@ -41,14 +40,9 @@ export function ModelMenu({
   onChange: (key: string) => void;
   side?: "top" | "bottom";
 }) {
-  const { t } = useTranslation("home");
   if (!value) {
     const label =
-      status === "ready"
-        ? t("modelMenu.empty")
-        : status === "error"
-          ? t("modelMenu.loadFailed")
-          : t("modelMenu.loading");
+      status === "ready" ? "暂无可用模型" : status === "error" ? "模型加载失败" : "加载模型…";
     return (
       <button type="button" disabled className={BAR_BUTTON}>
         <span className="truncate">{label}</span>
@@ -59,7 +53,7 @@ export function ModelMenu({
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         render={<motion.button type="button" whileTap={TAP} />}
-        aria-label={t("modelMenu.trigger", { model: value.label })}
+        aria-label={`选择模型，当前 ${value.label}`}
         className={cn(BAR_BUTTON, "group/model")}
       >
         <VendorAvatar

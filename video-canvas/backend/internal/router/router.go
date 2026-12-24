@@ -12,8 +12,6 @@ import (
 
 // Handlers 汇总所有 handler，新增模块时在这里加字段并注册路由。
 type Handlers struct {
-	Platform      *handler.GatewayPlatformHandler
-	Gateway       *handler.GatewayHandler
 	Health        *handler.HealthHandler
 	User          *handler.UserHandler
 	Me            *handler.MeHandler // 个人中心：资料、头像、改密码、统计、热力图、积分流水
@@ -88,7 +86,6 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 	r := gin.New()
 	r.Use(
 		middleware.RequestID(),
-		middleware.Locale(),
 		middleware.Logger(),
 		middleware.Recovery(),
 		middleware.CORS(),
@@ -99,29 +96,25 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 	v1 := r.Group("/api/v1")
 	{
 		// 无需鉴权
-		if h.Gateway == nil {
-			v1.GET("/auth/config", h.User.Config)
-			v1.POST("/auth/register/code", h.User.SendRegisterCode)
-			v1.POST("/auth/register", h.User.Register)
-			v1.POST("/auth/login", h.User.Login)
-			v1.POST("/auth/forgot-password/code", h.User.SendForgotPasswordCode)
-			v1.POST("/auth/forgot-password/reset", h.User.ResetPasswordByEmail)
-			// 命令行登录：设备授权（RFC 8628 简化版）。申请与轮询发生在拿到令牌之前，不能要求登录态。
-			v1.POST("/auth/cli/device", h.CLIDevice.Start)
-			v1.POST("/auth/cli/token", h.CLIDevice.Poll)
-			// 命令行一键安装：脚本是内嵌的固定内容，不读请求头；安装包从 GitHub Release 下载并校验 sha256
-			v1.GET("/cli/install.sh", h.CLIInstall.Unix)
-			v1.GET("/cli/install.ps1", h.CLIInstall.Windows)
-		}
+		v1.GET("/auth/config", h.User.Config)
+		v1.POST("/auth/register/code", h.User.SendRegisterCode)
+		v1.POST("/auth/register", h.User.Register)
+		v1.POST("/auth/login", h.User.Login)
+		v1.POST("/auth/forgot-password/code", h.User.SendForgotPasswordCode)
+		v1.POST("/auth/forgot-password/reset", h.User.ResetPasswordByEmail)
+		// 命令行登录：设备授权（RFC 8628 简化版）。申请与轮询发生在拿到令牌之前，不能要求登录态。
+		v1.POST("/auth/cli/device", h.CLIDevice.Start)
+		v1.POST("/auth/cli/token", h.CLIDevice.Poll)
+		// 命令行一键安装：脚本是内嵌的固定内容，不读请求头；安装包从 GitHub Release 下载并校验 sha256
+		v1.GET("/cli/install.sh", h.CLIInstall.Unix)
+		v1.GET("/cli/install.ps1", h.CLIInstall.Windows)
 		v1.GET("/showcase", h.Showcase.Public) // 登录页背景轮播：未登录即可读取，只暴露播放所需字段
 		// 画风预览图：后台新上传的图落在平台存储里，<img> 需要直接引用。
 		// 与 /files 一样不鉴权（key 里是 uuid，猜不出来），但归属是预设而不是素材，所以按 preview_key 反查存储
 		v1.GET("/drama-presets/previews/*filepath", h.DramaPreset.Preview)
 
 		// 支付渠道的异步通知：渠道服务器调用，不带 JWT，身份由渠道的签名保证；GET（易支付）和 POST（其余）都要接
-		if h.Platform == nil {
-			v1.Any("/payment/notify/:provider", h.Payment.Notify)
-		}
+		v1.Any("/payment/notify/:provider", h.Payment.Notify)
 
 		// 无需 JWT：身份由一次性 ticket 决定（浏览器 WebSocket 不能带请求头）
 		v1.GET("/ws", h.WS.Connect)
@@ -130,17 +123,7 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 		v1.GET("/admin/river", h.RiverUI.Redirect)
 		v1.Any("/admin/river/*path", h.RiverUI.Serve)
 		// 需要登录：JWT 校验之后再查用户状态（停用 → 403，token_version 不符 → 401），封禁与重置密码立即生效
-		authenticate := middleware.JWTAuth(jwtSecret)
-		if h.Gateway != nil {
-			v1.GET("/auth/config", h.Gateway.Config)
-			v1.POST("/auth/gateway/register/code", h.Gateway.SendCode)
-			v1.POST("/auth/gateway/register", h.Gateway.Register)
-			v1.POST("/auth/login", h.Gateway.PasswordLogin)
-			v1.POST("/auth/login/verify", h.Gateway.VerifyLogin)
-			v1.POST("/auth/gateway", h.Gateway.Login)
-			authenticate = h.Gateway.RequireSession
-		}
-		auth := v1.Group("", authenticate, middleware.RequireActive(h.UserState))
+		auth := v1.Group("", middleware.JWTAuth(jwtSecret), middleware.RequireActive(h.UserState))
 		mediaSecret := jwtSecret + ":drama-media"
 		v1.GET("/drama-media/:id/:asset", func(c *gin.Context) {
 			ticket, _ := c.Cookie("drama_media")
@@ -160,11 +143,9 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 		auth.GET("/announcements", h.Announcement.Public)
 
 		// CLI 设备授权的确认页：要认当前登录用户，未登录会被 middleware 挡回 401。
-		if h.Gateway == nil {
-			auth.GET("/auth/cli/device", h.CLIDevice.Describe) // ?code=ABCD-EFGH
-			auth.POST("/auth/cli/device/approve", h.CLIDevice.Approve)
-			auth.POST("/auth/cli/device/deny", h.CLIDevice.Deny)
-		}
+		auth.GET("/auth/cli/device", h.CLIDevice.Describe) // ?code=ABCD-EFGH
+		auth.POST("/auth/cli/device/approve", h.CLIDevice.Approve)
+		auth.POST("/auth/cli/device/deny", h.CLIDevice.Deny)
 
 		// 个人中心：只操作当前登录用户自己的数据
 		me := auth.Group("/me")
@@ -172,18 +153,12 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 		me.PATCH("", h.Me.Patch)
 		me.POST("/avatar", h.Me.UploadAvatar)
 		me.DELETE("/avatar", h.Me.DeleteAvatar)
-		if h.Gateway == nil {
-			me.PUT("/password", h.Me.ChangePassword)
-		}
+		me.PUT("/password", h.Me.ChangePassword)
 		me.GET("/stats", h.Me.Stats)
 		me.GET("/activity", h.Me.Activity) // ?tz=Asia/Shanghai&year=2026
 		me.GET("/period-summary", h.Me.PeriodSummary)
 		me.GET("/period-usage", h.Me.PeriodUsage)
-		if h.Platform == nil {
-			me.GET("/credits/ledger", h.Me.Ledger)
-		} else {
-			me.GET("/credits/ledger", h.Platform.Usage)
-		}
+		me.GET("/credits/ledger", h.Me.Ledger) // ?type=all|task|admin&page=1&page_size=20
 
 		// 画布操作
 		canvas := auth.Group("/canvas")
@@ -202,9 +177,7 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 			canvas.POST("/:id/collaboration/compose", collab.SubmitCompose)
 			canvas.GET("/:id/collaboration/compose/:jobId", collab.GetComposeJob)
 			canvas.DELETE("/:id/collaboration/compose/:jobId", collab.CancelComposeJob)
-			if h.Gateway == nil {
-				registerCanvasAutomation(v1, canvas, collab, h.GenerationTask, h.UserState, canvasSecret)
-			}
+			registerCanvasAutomation(v1, canvas, collab, h.GenerationTask, h.UserState, canvasSecret)
 			canvas.POST("/:id/collaboration/ops", collab.Commit)
 			canvas.GET("/:id/collaboration/ops/:opId", collab.ReceiptStatus)
 			canvas.GET("/:id/collaboration/agent-suggestions", collab.AgentSuggestions)
@@ -288,15 +261,13 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 		agent.POST("/approvals/:aid/decision", fwd)
 
 		// 积分商城：只操作当前用户自己的订单；pending 是静态段，优先于 /orders/:no
-		if h.Platform == nil {
-			pay := auth.Group("/payment")
-			pay.GET("/store", h.Payment.Store)
-			pay.POST("/orders", h.Payment.CreateOrder) // 201
-			pay.GET("/orders/pending", h.Payment.PendingOrder)
-			pay.GET("/orders/:no", h.Payment.GetOrder)
-			pay.POST("/orders/:no/check", h.Payment.CheckOrder)
-			pay.POST("/orders/:no/close", h.Payment.CancelOrder)
-		}
+		pay := auth.Group("/payment")
+		pay.GET("/store", h.Payment.Store)
+		pay.POST("/orders", h.Payment.CreateOrder) // 201
+		pay.GET("/orders/pending", h.Payment.PendingOrder)
+		pay.GET("/orders/:no", h.Payment.GetOrder)
+		pay.POST("/orders/:no/check", h.Payment.CheckOrder)
+		pay.POST("/orders/:no/close", h.Payment.CancelOrder)
 
 		// 长任务生成
 		auth.POST("/ws/ticket", h.WS.IssueTicket)
@@ -306,12 +277,7 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 		tasks.GET("", h.GenerationTask.List) // ?ids=1,2,3 或 ?status=active 或 ?node_id=&canvas_project_id=（节点的生成记录）
 		tasks.GET("/:id", h.GenerationTask.Get)
 		tasks.POST("/:id/cancel", h.GenerationTask.Cancel)
-		if h.Platform == nil {
-			auth.GET("/credits", h.GenerationTask.Credits)
-		} else {
-			auth.GET("/credits", h.Platform.Balance)
-			auth.POST("/models/estimate", h.Platform.Estimate)
-		}
+		auth.GET("/credits", h.GenerationTask.Credits)
 		auth.GET("/models", h.AIModel.List)
 		auth.POST("/assets", h.Asset.Upload)
 		auth.POST("/assets/upload-intents", h.Asset.CreateUploadIntent)          // 申请上传：直传凭证，或告知走后端中转
@@ -464,9 +430,7 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 		superOnly := middleware.RequireSuperAdmin(h.AdminRole)
 		adminAI.GET("/me", h.AdminMe.Me)
 		adminAI.GET("/stats", h.AdminStats.Stats)
-		if h.Platform == nil {
-			adminAI.GET("/overview", h.AdminCatalog.Overview)
-		}
+		adminAI.GET("/overview", h.AdminCatalog.Overview)
 
 		// 任务队列：读 = admin 或 super_admin；调并发、暂停 / 恢复、打开 River UI = 仅 super_admin
 		queueAdmin := auth.Group("/admin/queue", middleware.RequireAdmin(h.AdminRole))
@@ -477,74 +441,61 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 		queueAdmin.POST("/resume", superOnly, h.AdminQueue.Resume)
 		queueAdmin.POST("/river-ticket", superOnly, h.RiverUI.IssueTicket)
 
-		if h.Platform == nil {
-			plugins := adminAI.Group("/plugins")
-			plugins.GET("", h.AdminCatalog.ListPlugins)
-			plugins.GET("/options", h.AdminCatalog.PluginOptions)
-			plugins.GET("/:key", h.AdminCatalog.GetPlugin)
-			plugins.POST("", superOnly, h.AdminPlugin.Upload)
-			plugins.PUT("/:key/enabled", superOnly, h.AdminPlugin.SetEnabled)
-			plugins.DELETE("/:key/versions/:version", superOnly, h.AdminPlugin.DeleteVersion)
-			plugins.GET("/:key/delete-check", superOnly, h.AdminPlugin.DeleteCheck)
-			plugins.POST("/:key/upgrade-models", superOnly, h.AdminPlugin.UpgradeModels)
-			plugins.DELETE("/:key", superOnly, h.AdminPlugin.Delete)
+		plugins := adminAI.Group("/plugins")
+		plugins.GET("", h.AdminCatalog.ListPlugins)
+		plugins.GET("/options", h.AdminCatalog.PluginOptions)
+		plugins.GET("/:key", h.AdminCatalog.GetPlugin)
+		plugins.POST("", superOnly, h.AdminPlugin.Upload)
+		plugins.PUT("/:key/enabled", superOnly, h.AdminPlugin.SetEnabled)
+		plugins.DELETE("/:key/versions/:version", superOnly, h.AdminPlugin.DeleteVersion)
+		plugins.GET("/:key/delete-check", superOnly, h.AdminPlugin.DeleteCheck)
+		plugins.POST("/:key/upgrade-models", superOnly, h.AdminPlugin.UpgradeModels)
+		plugins.DELETE("/:key", superOnly, h.AdminPlugin.Delete)
 
-			channels := adminAI.Group("/channels")
-			channels.GET("", h.AdminCatalog.ListChannels)
-			channels.GET("/options", h.AdminCatalog.ChannelOptions)
-			channels.GET("/loads", h.AdminChannel.Loads)
-			channels.POST("", superOnly, h.AdminChannel.Create)
-			channels.PUT("/sort", superOnly, h.AdminChannel.SetOrder) // 必须在 /:key 之前：否则 "sort" 会被当成渠道 key
-			channels.GET("/:key", h.AdminChannel.Get)
-			channels.PUT("/:key", superOnly, h.AdminChannel.Update)
-			channels.PUT("/:key/secret", superOnly, h.AdminChannel.SetSecret)
-			channels.PUT("/:key/secret-key", superOnly, h.AdminChannel.SetSecretKey)
-			channels.PUT("/:key/filing-secret", superOnly, h.AdminChannel.SetFilingSecret) // 虚拟人像库的 AK/SK
-			channels.POST("/:key/filing-test", superOnly, h.AdminChannel.TestFiling)
-			channels.POST("/:key/filing-groups", superOnly, h.AdminChannel.ListFilingGroups)
-			channels.POST("/:key/filing-groups/initialize", superOnly, h.AdminChannel.InitializeFilingGroup)
-			channels.POST("/:key/pull-models", h.AdminChannel.PullModels)
-			channels.POST("/:key/models/import", h.AdminChannel.ImportModels)
-			channels.PUT("/:key/models/sort", h.AdminChannel.SetModelOrder)
-			channels.GET("/:key/delete-check", superOnly, h.AdminChannel.DeleteCheck)
-			channels.DELETE("/:key", superOnly, h.AdminChannel.Delete)
+		channels := adminAI.Group("/channels")
+		channels.GET("", h.AdminCatalog.ListChannels)
+		channels.GET("/options", h.AdminCatalog.ChannelOptions)
+		channels.GET("/loads", h.AdminChannel.Loads)
+		channels.POST("", superOnly, h.AdminChannel.Create)
+		channels.PUT("/sort", superOnly, h.AdminChannel.SetOrder) // 必须在 /:key 之前：否则 "sort" 会被当成渠道 key
+		channels.GET("/:key", h.AdminChannel.Get)
+		channels.PUT("/:key", superOnly, h.AdminChannel.Update)
+		channels.PUT("/:key/secret", superOnly, h.AdminChannel.SetSecret)
+		channels.PUT("/:key/secret-key", superOnly, h.AdminChannel.SetSecretKey)
+		channels.PUT("/:key/filing-secret", superOnly, h.AdminChannel.SetFilingSecret) // 虚拟人像库的 AK/SK
+		channels.POST("/:key/filing-test", superOnly, h.AdminChannel.TestFiling)
+		channels.POST("/:key/filing-groups", superOnly, h.AdminChannel.ListFilingGroups)
+		channels.POST("/:key/filing-groups/initialize", superOnly, h.AdminChannel.InitializeFilingGroup)
+		channels.POST("/:key/pull-models", h.AdminChannel.PullModels)
+		channels.POST("/:key/models/import", h.AdminChannel.ImportModels)
+		channels.PUT("/:key/models/sort", h.AdminChannel.SetModelOrder)
+		channels.GET("/:key/delete-check", superOnly, h.AdminChannel.DeleteCheck)
+		channels.DELETE("/:key", superOnly, h.AdminChannel.Delete)
 
-			models := adminAI.Group("/models")
-			models.GET("", h.AdminCatalog.ListModels)
-			models.GET("/options", h.AdminCatalog.ModelOptions)
-			models.GET("/limits", h.AdminCatalog.ModelLimits) // 静态段，与 /:key 同层，Gin 优先匹配静态段
-			models.POST("", h.AdminAI.Create)
-			models.GET("/:key", h.AdminAI.Get)
-			models.PUT("/:key", h.AdminAI.Update)
-			models.POST("/:key/validate", h.AdminAI.Validate)
-			models.POST("/:key/dry-run", h.AdminAI.DryRun)
-			models.POST("/:key/test-run", h.AdminAI.TestRun)
-			models.PUT("/:key/enabled", h.AdminAI.SetEnabled)
-			models.PUT("/:key/sort", h.AdminAI.SetSort)
-			models.GET("/:key/delete-check", h.AdminAI.DeleteCheck)
-			models.DELETE("/:key", h.AdminAI.Delete)
+		models := adminAI.Group("/models")
+		models.GET("", h.AdminCatalog.ListModels)
+		models.GET("/options", h.AdminCatalog.ModelOptions)
+		models.GET("/limits", h.AdminCatalog.ModelLimits) // 静态段，与 /:key 同层，Gin 优先匹配静态段
+		models.POST("", h.AdminAI.Create)
+		models.GET("/:key", h.AdminAI.Get)
+		models.PUT("/:key", h.AdminAI.Update)
+		models.POST("/:key/validate", h.AdminAI.Validate)
+		models.POST("/:key/dry-run", h.AdminAI.DryRun)
+		models.POST("/:key/test-run", h.AdminAI.TestRun)
+		models.PUT("/:key/enabled", h.AdminAI.SetEnabled)
+		models.PUT("/:key/sort", h.AdminAI.SetSort)
+		models.GET("/:key/delete-check", h.AdminAI.DeleteCheck)
+		models.DELETE("/:key", h.AdminAI.Delete)
 
-			adminAI.GET("/test-runs/:id", h.AdminAI.GetTestRun)
-			adminAI.GET("/test-runs/:id/trace", h.AdminAI.GetTestTrace)
-			adminAI.GET("/schema/model", h.AdminAI.Schema)
-		}
+		adminAI.GET("/test-runs/:id", h.AdminAI.GetTestRun)
+		adminAI.GET("/test-runs/:id/trace", h.AdminAI.GetTestTrace)
+		adminAI.GET("/schema/model", h.AdminAI.Schema)
 
 		presetAdmin := auth.Group("/admin/drama-prompt-presets", middleware.RequireAdmin(h.AdminRole))
 		presetAdmin.GET("", h.Drama.AdminPromptPresetCatalog)
 		presetAdmin.POST("/:step", h.Drama.CreatePromptPreset)
 		presetAdmin.PUT("/:step/:id", h.Drama.UpdatePromptPreset)
 		presetAdmin.PUT("/:step/:id/state", h.Drama.SetPromptPresetState)
-
-		if h.Platform != nil && h.Platform.Platform != nil {
-			models := auth.Group("/admin/ai/gateway-models", middleware.RequireAdmin(h.AdminRole))
-			models.GET("", h.Platform.GatewayModels)
-			models.PUT("/:key", h.Platform.UpdateGatewayModel)
-		}
-		if h.Platform != nil && h.Platform.AgentPolicy != nil {
-			config := auth.Group("/admin/agent/config", middleware.RequireAdmin(h.AdminRole))
-			config.GET("", h.Platform.AgentConfig)
-			config.PUT("", h.Platform.UpdateAgentConfig)
-		}
 
 		// Agent 技能管理：admin 与 super_admin 都能导入、启停、删除（产品决定，不收紧）；全部写操作进审计。
 		// imports 是静态段，与 /:name 同层；Gin 优先匹配静态段。
@@ -577,22 +528,17 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 
 		// Agent 运行观测：运行记录是只读接口，管理员 JWT 和后台签发的分析令牌（本地 agent-trace 用）都能访问；
 		// 令牌只挂在这一组只读接口上。令牌管理本身只接受管理员 JWT，不能用令牌签发或吊销令牌
-		observe := auth.Group("/admin/agent", middleware.RequireAdmin(h.AdminRole))
-		if h.Gateway == nil {
-			observe = v1.Group("/admin/agent", middleware.AdminOrAnalysisToken(h.AnalysisToken,
-				middleware.JWTAuth(jwtSecret), middleware.RequireActive(h.UserState), middleware.RequireAdmin(h.AdminRole)))
-		}
+		observe := v1.Group("/admin/agent", middleware.AdminOrAnalysisToken(h.AnalysisToken,
+			middleware.JWTAuth(jwtSecret), middleware.RequireActive(h.UserState), middleware.RequireAdmin(h.AdminRole)))
 		observe.GET("/runs", h.AgentObserve.ListRuns) // 摘要列表，游标分页
 		observe.GET("/runs/:rid", h.AgentObserve.Get)
 		observe.GET("/runs/:rid/export", h.AgentObserve.Export)     // ?format=md|json|both
 		observe.GET("/runs/:rid/requests", h.AgentObserve.Requests) // 各次模型调用实际发给上游的完整请求体，体量大，单独取
 		observe.GET("/stats", h.AgentObserve.Stats)                 // ?group_by=harness_key|prompt_version|model_key
-		if h.Gateway == nil {
-			tokensAdmin := auth.Group("/admin/agent/tokens", middleware.RequireAdmin(h.AdminRole))
-			tokensAdmin.GET("", h.AgentObserve.ListTokens)
-			tokensAdmin.POST("", h.AgentObserve.IssueToken)
-			tokensAdmin.DELETE("/:id", h.AgentObserve.RevokeToken)
-		}
+		tokensAdmin := auth.Group("/admin/agent/tokens", middleware.RequireAdmin(h.AdminRole))
+		tokensAdmin.GET("", h.AgentObserve.ListTokens)
+		tokensAdmin.POST("", h.AgentObserve.IssueToken)
+		tokensAdmin.DELETE("/:id", h.AgentObserve.RevokeToken)
 
 		// 存储配置（素材存到哪）：读 = admin 或 super_admin；测试 / 创建 / 修改 / 换密钥 / 设默认 / 删除 = 仅 super_admin。
 		// 密钥只写不读，和渠道 Key 同一套规则。
@@ -625,31 +571,27 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 		processors.DELETE("/:id", superOnly, h.AdminImageProc.Delete)
 
 		// 用户管理：读 = admin 或 super_admin。原先任何登录用户都能调的 GET /users、GET /users/:id 已删除。
-		if h.Gateway == nil {
-			adminUsers := auth.Group("/admin/users", middleware.RequireAdmin(h.AdminRole))
-			adminUsers.GET("", h.AdminUser.List)
-			// 批量接口的 batch 是静态段，与 /:id/... 在同一层；Gin 优先匹配静态段，不冲突（router 测试覆盖）
-			adminUsers.POST("/batch/credits", h.AdminUser.BatchCredits)
-			adminUsers.PUT("/batch/status", h.AdminUser.BatchStatus)
-			adminUsers.GET("/:id", h.AdminUser.Get)
-			adminUsers.GET("/:id/tasks", h.AdminUser.Tasks)
-			adminUsers.GET("/:id/ledger", h.AdminUser.Ledger)
-			adminUsers.GET("/:id/logins", h.AdminUser.Logins)
-			adminUsers.POST("/:id/credits", h.AdminUser.AdjustCredits)
-			adminUsers.PUT("/:id/limits", h.AdminUser.SetLimit)
-			adminUsers.PUT("/:id/status", h.AdminUser.SetStatus)
-			adminUsers.PUT("/:id/role", superOnly, h.AdminUser.SetRole)                  // 仅 super_admin
-			adminUsers.POST("/:id/reset-password", superOnly, h.AdminUser.ResetPassword) // 仅 super_admin
-		}
+		adminUsers := auth.Group("/admin/users", middleware.RequireAdmin(h.AdminRole))
+		adminUsers.GET("", h.AdminUser.List)
+		// 批量接口的 batch 是静态段，与 /:id/... 在同一层；Gin 优先匹配静态段，不冲突（router 测试覆盖）
+		adminUsers.POST("/batch/credits", h.AdminUser.BatchCredits)
+		adminUsers.PUT("/batch/status", h.AdminUser.BatchStatus)
+		adminUsers.GET("/:id", h.AdminUser.Get)
+		adminUsers.GET("/:id/tasks", h.AdminUser.Tasks)
+		adminUsers.GET("/:id/ledger", h.AdminUser.Ledger)
+		adminUsers.GET("/:id/logins", h.AdminUser.Logins)
+		adminUsers.POST("/:id/credits", h.AdminUser.AdjustCredits)
+		adminUsers.PUT("/:id/limits", h.AdminUser.SetLimit)
+		adminUsers.PUT("/:id/status", h.AdminUser.SetStatus)
+		adminUsers.PUT("/:id/role", superOnly, h.AdminUser.SetRole)                  // 仅 super_admin
+		adminUsers.POST("/:id/reset-password", superOnly, h.AdminUser.ResetPassword) // 仅 super_admin
 
 		// 使用记录：全站生成任务的流水、摘要与详情，全部只读，admin 与 super_admin 同权。
 		// summary 是静态段，与 /:ref 同层，Gin 优先匹配静态段，不冲突（router 测试覆盖）
-		if h.Platform == nil {
-			adminUsage := auth.Group("/admin/usage", middleware.RequireAdmin(h.AdminRole))
-			adminUsage.GET("", h.AdminUsage.List)
-			adminUsage.GET("/summary", h.AdminUsage.Summary)
-			adminUsage.GET("/:ref", h.AdminUsage.Get)
-		}
+		adminUsage := auth.Group("/admin/usage", middleware.RequireAdmin(h.AdminRole))
+		adminUsage.GET("", h.AdminUsage.List)
+		adminUsage.GET("/summary", h.AdminUsage.Summary)
+		adminUsage.GET("/:ref", h.AdminUsage.Get)
 
 		// 日志管理 › 操作审计：两张审计表合并后的只读列表，admin 与 super_admin 同权
 		adminLogs := auth.Group("/admin/logs", middleware.RequireAdmin(h.AdminRole))
@@ -666,45 +608,37 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 
 		// 系统设置（注册 / 邮件）：读 = admin 或 super_admin；写 = 仅 super_admin。SMTP 密码只写不读。
 		settings := auth.Group("/admin/settings", middleware.RequireAdmin(h.AdminRole))
-		if h.Platform == nil {
-			assistant := auth.Group("/admin/assistant", middleware.RequireAdmin(h.AdminRole))
-			assistant.GET("/sessions", agentRoute(h.AgentProxy))
-			assistant.POST("/sessions", agentRoute(h.AgentProxy))
-			settings.GET("/pricing", h.PricingSettings.Get)
-			settings.PUT("/pricing", h.PricingSettings.Update)
-		}
-		if h.Gateway == nil {
-			settings.GET("/register", h.AdminSettings.GetRegister)
-			settings.PUT("/register", superOnly, h.AdminSettings.UpdateRegister)
-		}
-		if h.Platform == nil {
-			settings.GET("/smtp", h.AdminSettings.GetSMTP)
-			settings.PUT("/smtp", superOnly, h.AdminSettings.UpdateSMTP)
-			settings.PUT("/smtp/password", superOnly, h.AdminSettings.SetSMTPPassword)
-			settings.POST("/smtp/test", superOnly, h.AdminSettings.TestSMTP)
-		}
+		settings.GET("/register", h.AdminSettings.GetRegister)
+		assistant := auth.Group("/admin/assistant", middleware.RequireAdmin(h.AdminRole))
+		assistant.GET("/sessions", agentRoute(h.AgentProxy))
+		assistant.POST("/sessions", agentRoute(h.AgentProxy))
+		settings.GET("/pricing", h.PricingSettings.Get)
+		settings.PUT("/pricing", h.PricingSettings.Update)
+		settings.PUT("/register", superOnly, h.AdminSettings.UpdateRegister)
+		settings.GET("/smtp", h.AdminSettings.GetSMTP)
+		settings.PUT("/smtp", superOnly, h.AdminSettings.UpdateSMTP)
+		settings.PUT("/smtp/password", superOnly, h.AdminSettings.SetSMTPPassword)
+		settings.POST("/smtp/test", superOnly, h.AdminSettings.TestSMTP)
 
 		// 支付管理：读与商品、订单操作 = admin 或 super_admin；全局设置与渠道配置的写（含校验、启用、停用）= 仅 super_admin。
 		// 渠道密钥只写不读，响应里只有「是否已设置」。sort 是静态段，与 /:id 同层，Gin 优先匹配静态段。
-		if h.Platform == nil {
-			adminPay := auth.Group("/admin/payment", middleware.RequireAdmin(h.AdminRole))
-			adminPay.GET("/settings", h.AdminPayment.GetSettings)
-			adminPay.PUT("/settings", superOnly, h.AdminPayment.UpdateSettings)
-			adminPay.GET("/channels", h.AdminPayment.ListChannels)
-			adminPay.PUT("/channels/:provider", superOnly, h.AdminPayment.UpdateChannel)
-			adminPay.POST("/channels/:provider/validate", superOnly, h.AdminPayment.ValidateChannel)
-			adminPay.POST("/channels/:provider/enable", superOnly, h.AdminPayment.EnableChannel)
-			adminPay.POST("/channels/:provider/disable", superOnly, h.AdminPayment.DisableChannel)
-			adminPay.GET("/products", h.AdminPayment.ListProducts)
-			adminPay.POST("/products", h.AdminPayment.CreateProduct)
-			adminPay.PUT("/products/sort", h.AdminPayment.SortProducts)
-			adminPay.PUT("/products/:id", h.AdminPayment.UpdateProduct)
-			adminPay.DELETE("/products/:id", h.AdminPayment.DeleteProduct)
-			adminPay.GET("/orders", h.AdminPayment.ListOrders)
-			adminPay.GET("/orders/:no", h.AdminPayment.GetOrder)
-			adminPay.POST("/orders/:no/query", h.AdminPayment.QueryOrder)
-			adminPay.POST("/orders/:no/close", h.AdminPayment.CloseOrder)
-		}
+		adminPay := auth.Group("/admin/payment", middleware.RequireAdmin(h.AdminRole))
+		adminPay.GET("/settings", h.AdminPayment.GetSettings)
+		adminPay.PUT("/settings", superOnly, h.AdminPayment.UpdateSettings)
+		adminPay.GET("/channels", h.AdminPayment.ListChannels)
+		adminPay.PUT("/channels/:provider", superOnly, h.AdminPayment.UpdateChannel)
+		adminPay.POST("/channels/:provider/validate", superOnly, h.AdminPayment.ValidateChannel)
+		adminPay.POST("/channels/:provider/enable", superOnly, h.AdminPayment.EnableChannel)
+		adminPay.POST("/channels/:provider/disable", superOnly, h.AdminPayment.DisableChannel)
+		adminPay.GET("/products", h.AdminPayment.ListProducts)
+		adminPay.POST("/products", h.AdminPayment.CreateProduct)
+		adminPay.PUT("/products/sort", h.AdminPayment.SortProducts)
+		adminPay.PUT("/products/:id", h.AdminPayment.UpdateProduct)
+		adminPay.DELETE("/products/:id", h.AdminPayment.DeleteProduct)
+		adminPay.GET("/orders", h.AdminPayment.ListOrders)
+		adminPay.GET("/orders/:no", h.AdminPayment.GetOrder)
+		adminPay.POST("/orders/:no/query", h.AdminPayment.QueryOrder)
+		adminPay.POST("/orders/:no/close", h.AdminPayment.CloseOrder)
 
 		// 登录页展示（背景轮播视频）：读 = admin 或 super_admin；写 = 仅 super_admin，全部写操作进审计。
 		// order 是静态段，与 items/:id 不在同一层，不冲突。

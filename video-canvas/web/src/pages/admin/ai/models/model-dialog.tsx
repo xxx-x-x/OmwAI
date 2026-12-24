@@ -1,5 +1,15 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { Braces, FlaskConical, Loader2, Save, X } from "lucide-react";
+import {
+  Braces,
+  Coins,
+  FlaskConical,
+  Info,
+  Loader2,
+  Save,
+  SlidersHorizontal,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 
 import { VendorAvatar } from "@/components/admin-ui/vendor-avatar";
 import { Notice } from "@/components/admin-ui/notice";
@@ -25,7 +35,6 @@ import type { ModelListItem } from "@/api/admin/ai/type.d";
 import { publishBlockReason } from "@/utils/admin/model-channel";
 import { priceLabel } from "@/utils/pricing/quote";
 
-import { MODEL_TABS } from "./model-tabs";
 import { ModelBasicForm } from "./model-basic-form";
 import { fieldOfPath, worstLevel, type ModelCheck, type ModelTabId } from "./model-fields";
 import { ModelParamsForm } from "./model-params-form";
@@ -36,6 +45,12 @@ import type { ModelCatalog, ModelWorkspace } from "./use-model-workspace";
 
 /** 弹窗对外暴露的动作：按校验问题的路径定位到字段 / JSON 行 */
 export type ModelDialogHandle = { locate: (path: string) => void };
+
+const TABS: Array<{ id: ModelTabId; label: string; icon: LucideIcon }> = [
+  { id: "basic", label: "基本信息", icon: Info },
+  { id: "params", label: "能力与参数", icon: SlidersHorizontal },
+  { id: "price", label: "积分定价", icon: Coins },
+];
 
 /** JSON 文本框的行高（与 leading-5 一致），用来把命中行滚到可见位置 */
 const LINE_HEIGHT = 20;
@@ -191,7 +206,7 @@ export function ModelDialog({
       {/* 页签（JSON 视图下隐藏） */}
       {mode === "form" ? (
         <UnderlineTabs>
-          {MODEL_TABS.map((item) => (
+          {TABS.map((item) => (
             <UnderlineTab key={item.id} selected={tab === item.id} onClick={() => setTab(item.id)}>
               <item.icon />
               {item.label}

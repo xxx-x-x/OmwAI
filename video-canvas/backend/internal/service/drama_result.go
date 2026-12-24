@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"video-canvas/internal/config"
 	"video-canvas/internal/drama"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
@@ -147,9 +146,7 @@ func (s *DramaService) finishTx(ctx context.Context, tx repository.DramaTx, j *m
 	if e := finishStoryboardStatus(ctx, tx, j, status); e != nil {
 		return e
 	}
-	if config.GatewayBilling() {
-		cost = 0
-	} else if e := settleDramaCredit(ctx, tx, j, status, cost); e != nil {
+	if e := settleDramaCredit(ctx, tx, j, status, cost); e != nil {
 		return e
 	}
 	now := time.Now()

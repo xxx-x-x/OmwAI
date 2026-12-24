@@ -1,5 +1,4 @@
 import * as React from "react";
-import { useTranslation } from "react-i18next";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { ADMIN_POPUP, GLASS_OVERLAY, GLASS_POPUP } from "@/components/admin-ui/glass";
 import { cn } from "@/lib/utils";
@@ -53,7 +52,6 @@ function DialogContent({
   surface?: "solid" | "glass";
   showCloseButton?: boolean;
 }) {
-  const { t } = useTranslation("admin");
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -79,7 +77,7 @@ function DialogContent({
             }
           >
             <XIcon />
-            <span className="sr-only">{t("shared.close")}</span>
+            <span className="sr-only">关闭</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Popup>
@@ -101,7 +99,6 @@ function DialogFooter({
 }: React.ComponentProps<"div"> & {
   showCloseButton?: boolean;
 }) {
-  const { t } = useTranslation("admin");
   return (
     <div
       data-slot="dialog-footer"
@@ -113,9 +110,7 @@ function DialogFooter({
     >
       {children}
       {showCloseButton && (
-        <DialogPrimitive.Close render={<Button variant="outline" />}>
-          {t("shared.close")}
-        </DialogPrimitive.Close>
+        <DialogPrimitive.Close render={<Button variant="outline" />}>关闭</DialogPrimitive.Close>
       )}
     </div>
   );

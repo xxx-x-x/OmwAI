@@ -89,7 +89,7 @@ generate <image|video|audio|text> --model <模型key>
 | -------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------- |
 | `<kind>`                   | 必填（第一项） | 只收 `image` / `video` / `audio` / `text`；`agent` 类模型不能提交生成                                       |
 | `--model`                  | 必填           | 从 `model list` 取                                                                                          |
-| `--canvas`                 | ——             | 与 `--node` **必须成对**，都省略时为临时任务，结果不回填画布                                                |
+| `--canvas`                 | ——             | 与 `--node` **必须成对**；都不给＝临时任务                                                                  |
 | `--node`                   | ——             | 任务绑在这个节点上，用于画布回填与生成记录                                                                  |
 | `--prompt`                 | ——             | 等价 `input.prompt`                                                                                         |
 | `--param`                  | ——             | 可重复；值先按 JSON 解释，失败按字符串                                                                      |
@@ -153,10 +153,6 @@ generate <image|video|audio|text> --model <模型key>
 `vc asset download <素材ID> [--canvas <画布>] -o <文件>` 下载有权访问的媒体。画布素材须指定画布编号，输出路径须为新文件。
 
 `canvas node refs <画布> <节点>` 查看连线和手选参考。替换手选参考时提供 `--input`、`--epoch`、`--revision`，输入如 `{"images":[{"assetId":"123"}]}`。`canvas node duplicate` 复制文本和媒体节点的配置与入边。`canvas node arrange <画布> <节点...> --mode row|column|grid` 整理所选节点。两者都需要观察版本与代数。
-
-`canvas media inspect <画布> <节点>` 按画布当前版本选择已确认的素材，显式取消选择时停止。也可直接用 `canvas media inspect --asset ID [--canvas <画布>]` 跳过画布详情读取。节点模式沿用已有详情接口，旧短剧画布可能在服务端同步文稿。两种模式都需要下载授权，最多临时下载 200 MiB，本机 ffprobe 限时 30 秒，结束后删除临时文件。
-
-`--json` 返回 `assetId`、尺寸、`durationMs`、`fps`、画面和默认音轨编码。音频封面单列为 `hasCover`。`playable` 仅表示探测到匹配类型的主媒体流，不保证可完整解码。探测失败时检查 `probeError`。
 
 `canvas media frame` 用 `--which first|last` 或 `--at-ms <毫秒>` 抽帧为 PNG。`canvas media trim` 用 `--from-ms` 和 `--to-ms` 修剪为视频 MP4 或音频 M4A。两个命令需要本机 FFmpeg、明确的画布和节点、`--epoch`、`--revision` 以及新建的 `-o` 本地路径。结果自带来源素材和版本。
 

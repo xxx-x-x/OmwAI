@@ -1,5 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { gatewayQuote } from "@/utils/pricing/quote";
 import { DramaLayoutButton } from "./drama-layout";
 import { useSharedWorkspace } from "@/hooks/use-shared-workspace";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
@@ -155,7 +153,6 @@ function LibraryFloat({ items }: { items: AssetItem[] }) {
 /** 批量生成按钮里的积分估算；估不出来（没有定价）就不显示 */
 function Credits({ value }: { value: number }) {
   if (value <= 0) return null;
-  if (platformEnabled) return <span className="tabular-nums"> · {gatewayQuote(value)}</span>;
   return (
     <>
       {" · 约 "}

@@ -1,4 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
 import type { Capabilities } from "@/api/model/type";
 import type { CanvasNode, NodeMediaType } from "@/types";
 import { effectiveValue, paramEntries, type ParamEntry } from "@/utils/tasks/capabilities";
@@ -68,9 +67,7 @@ export function paramAspect(
   params: Record<string, unknown>,
 ): number | null {
   const entry = ratioParam(caps);
-  if (entry) return parseAspect(effectiveValue(entry, params, entry.name));
-  const size = caps?.params?.size;
-  return size ? pixelAspect(effectiveValue(size, params, "size")) : null;
+  return entry ? parseAspect(effectiveValue(entry, params, entry.name)) : null;
 }
 
 /** 无需加载作者的模型配置即可还原占位画幅，旧存档从参数取值。 */
@@ -84,13 +81,7 @@ export function sharedParamAspect({
   if (frameAspect === null) return null;
   if (typeof frameAspect === "number" && Number.isFinite(frameAspect) && frameAspect > 0)
     return frameAspect;
-  return parseAspect(params?.aspect_ratio ?? params?.ratio) ?? pixelAspect(params?.size);
-}
-
-/** 网关图像模型的 size 是像素尺寸，提交时保留模型原值。 */
-export function pixelAspect(size: unknown) {
-  if (!platformEnabled || typeof size !== "string" || !/^\d+[x×]\d+$/i.test(size)) return null;
-  return parseAspect(size.replace(/[x×]/i, ":"));
+  return parseAspect(params?.aspect_ratio ?? params?.ratio);
 }
 
 /**

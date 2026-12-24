@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 
 import { createAnnouncement, updateAnnouncement } from "@/api/admin/announcement";
@@ -69,7 +68,6 @@ function DialogForm({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { t } = useTranslation("admin");
   const aliveRef = useAliveRef();
   const [form, setForm] = useState<AnnouncementForm>(() =>
     item ? formFromItem(item) : emptyAnnouncementForm(),
@@ -85,12 +83,12 @@ function DialogForm({
     () => [
       {
         id: item?.id ?? 0,
-        title: form.title.trim() || t("announcementRules.previewTitle"),
+        title: form.title.trim() || "公告标题",
         endsAt: null,
         version: 0,
       },
     ],
-    [item?.id, form.title, t],
+    [item?.id, form.title],
   );
 
   const save = async () => {
@@ -120,11 +118,9 @@ function DialogForm({
       }}
     >
       <DialogHeader className="px-6 pt-6 pb-4">
-        <DialogTitle>
-          {item ? t("announcementRules.editTitle") : t("announcementRules.newTitle")}
-        </DialogTitle>
+        <DialogTitle>{item ? "编辑公告" : "新建公告"}</DialogTitle>
         <DialogDescription className="sr-only">
-          {t("announcementRules.description")}
+          公告显示在首页顶栏正中的胶囊里，一次一条轮播。
         </DialogDescription>
       </DialogHeader>
 
@@ -141,7 +137,7 @@ function DialogForm({
         <FormField
           label={
             <span className="flex w-full items-center justify-between">
-              {t("announcementRules.title")}
+              标题
               <span className="text-muted-foreground font-normal tabular-nums">
                 {charCount(form.title.trim())}/{TITLE_MAX}
               </span>
@@ -161,7 +157,7 @@ function DialogForm({
         </FormField>
 
         <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-          <FormField label={t("announcementRules.startsAt")} htmlFor="announcement-starts">
+          <FormField label="开始时间" htmlFor="announcement-starts">
             <Input
               id="announcement-starts"
               type="datetime-local"
@@ -170,7 +166,7 @@ function DialogForm({
             />
           </FormField>
           <FormField
-            label={t("announcementRules.endsAt")}
+            label="结束时间"
             htmlFor="announcement-ends"
             error={touched ? errors.endsAt : undefined}
           >
@@ -185,18 +181,18 @@ function DialogForm({
         </div>
 
         <label className="flex items-center justify-between gap-3 py-1.5 text-sm font-medium">
-          {t("announcementRules.enabled")}
+          启用
           <Switch checked={form.enabled} onCheckedChange={(checked) => set("enabled", checked)} />
         </label>
       </div>
 
       <DialogFooter className="m-0 rounded-b-3xl">
         <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
-          {t("announcementRules.cancel")}
+          取消
         </Button>
         <Button type="submit" disabled={saving}>
           {saving && <Loader2 className="animate-spin" />}
-          {t("announcementRules.save")}
+          保存
         </Button>
       </DialogFooter>
     </form>

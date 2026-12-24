@@ -1,5 +1,4 @@
 import { useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Link2, Loader2, Upload, X } from "lucide-react";
 
 import { uploadAsset } from "@/api/asset";
@@ -23,8 +22,6 @@ import {
   effectiveValue,
   manualRefs,
   openParams,
-  paramDisplayLabel,
-  paramDisplayValue,
   refKindsOf,
   refUploadError,
   REF_KEYS,
@@ -84,7 +81,7 @@ function RatioGrid({
   onChange: (value: unknown) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={paramDisplayLabel(field)} className="grid grid-cols-4 gap-1">
+    <div role="radiogroup" aria-label={field.label} className="grid grid-cols-4 gap-1">
       {(field.options ?? []).map((option) => {
         const active = String(option) === String(value);
         return (
@@ -103,7 +100,7 @@ function RatioGrid({
             onClick={() => onChange(option)}
           >
             <RatioIcon ratio={String(option)} />
-            {paramDisplayValue(field, option)}
+            {String(option)}
           </button>
         );
       })}
@@ -127,7 +124,6 @@ function SegmentedControl({
   invalid?: boolean;
   onChange: (value: unknown) => void;
 }) {
-  const { t } = useTranslation("generation");
   if (options.length > 6) {
     return (
       <select
@@ -141,7 +137,7 @@ function SegmentedControl({
           onChange(option ? option.value : undefined);
         }}
       >
-        {value === undefined && <option value="">{t("parameterPanel.select")}</option>}
+        {value === undefined && <option value="">请选择</option>}
         {options.map((option) => (
           <option key={String(option.value)} value={String(option.value)}>
             {option.text}
@@ -198,18 +194,17 @@ function NumberControl({
   invalid?: boolean;
   onChange: (value: unknown) => void;
 }) {
-  const { t } = useTranslation("generation");
   const min = field.min ?? 0;
   const max = field.max ?? min;
   const n = typeof value === "number" ? value : Number(value);
   const current = Number.isFinite(n) ? n : min;
-  const unit = field.unit === "秒" ? t("parameterPanel.secondUnit") : field.unit;
+  const unit = field.unit ?? "";
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
         <input
           type="range"
-          aria-label={paramDisplayLabel(field)}
+          aria-label={field.label}
           min={min}
           max={max}
           step={field.step ?? 1}
@@ -226,7 +221,7 @@ function NumberControl({
           step={field.step ?? 1}
           disabled={disabled}
           aria-invalid={invalid}
-          aria-label={t("parameterPanel.numericValue", { label: paramDisplayLabel(field) })}
+          aria-label={`${field.label}（数值）`}
           className="h-7 w-16 px-2 text-xs tabular-nums"
           value={value === undefined || value === null ? "" : String(value)}
           onChange={(event) => {
@@ -237,8 +232,14 @@ function NumberControl({
         {unit && <span className="text-muted-foreground text-xs">{unit}</span>}
       </div>
       <div className="text-muted-foreground flex justify-between text-[10px]">
-        <span>{t("parameterPanel.min", { value: paramDisplayValue(field, min) })}</span>
-        <span>{t("parameterPanel.max", { value: paramDisplayValue(field, max) })}</span>
+        <span>
+          最短 {min}
+          {unit}
+        </span>
+        <span>
+          最长 {max}
+          {unit}
+        </span>
       </div>
     </div>
   );
@@ -258,8 +259,6 @@ export function ParamRow({
   disabled?: boolean;
   onChange: (name: string, value: unknown) => void;
 }) {
-  const { t } = useTranslation("generation");
-  const label = paramDisplayLabel(field);
   const value = effectiveValue(field, params, field.name);
   const invalid = !!error;
   const set = (next: unknown) => onChange(field.name, next);
@@ -277,10 +276,10 @@ export function ParamRow({
   } else if (field.type === "boolean") {
     control = (
       <SegmentedControl
-        label={label}
+        label={field.label}
         options={[
-          { value: true, text: t("parameterPanel.on") },
-          { value: false, text: t("parameterPanel.off") },
+          { value: true, text: "开启" },
+          { value: false, text: "关闭" },
         ]}
         value={value === true}
         disabled={disabled}
@@ -292,10 +291,10 @@ export function ParamRow({
   } else {
     control = (
       <SegmentedControl
-        label={label}
+        label={field.label}
         options={(field.options ?? []).map((option) => ({
           value: option,
-          text: paramDisplayValue(field, option),
+          text: `${option}${field.unit ?? ""}`,
         }))}
         value={value}
         disabled={disabled}
@@ -306,7 +305,7 @@ export function ParamRow({
   }
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-muted-foreground text-xs">{label}</span>
+      <span className="text-muted-foreground text-xs">{field.label}</span>
       {control}
       {error && <p className="text-destructive text-xs">{error}</p>}
     </div>

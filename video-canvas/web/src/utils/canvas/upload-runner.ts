@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import { uploadAsset } from "@/api/asset";
 import type { AssetDto, UploadOptions } from "@/api/asset/type";
 import type { CanvasNodeData } from "@/types";
@@ -13,8 +11,8 @@ export type UploadOutcome = "done" | "failed" | "aborted";
 export type PatchNode = (id: string, patch: Partial<CanvasNodeData>) => void;
 type PrepareUpload = () => Promise<File>;
 
-/** 上传失败时节点上写的话：调用时按当前界面语言翻译 */
-const failedText = () => i18n.t("canvas:uploadRunner.failed");
+/** 上传失败时节点上写的话 */
+const FAILED_TEXT = "上传失败，请重试";
 
 /**
  * 画布节点上传的流程控制：上传中把进度写进节点，成功换成正式地址，
@@ -57,7 +55,7 @@ export function createUploadRunner(
     } catch (error) {
       if (isUploadAborted(error) || !current()) return "aborted";
       running.delete(id);
-      patch(id, { status: "error", error: failedText(), uploadProgress: undefined });
+      patch(id, { status: "error", error: FAILED_TEXT, uploadProgress: undefined });
       return "failed";
     }
   };
@@ -79,7 +77,7 @@ export function createUploadRunner(
       running.delete(id);
       patch(id, {
         status: "error",
-        error: error instanceof Error ? error.message : i18n.t("canvas:uploadRunner.prepareFailed"),
+        error: error instanceof Error ? error.message : "准备素材失败，请重试",
         uploadProgress: undefined,
       });
       return "failed";

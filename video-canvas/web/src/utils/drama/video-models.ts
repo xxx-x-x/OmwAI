@@ -1,5 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { closestRatio } from "./start-settings";
 import type { Capabilities, ModelInfo, ParamField } from "@/api/model/type";
 import { ratioParam } from "@/utils/canvas/node-frame";
 import { matchOption, PROMPT_FORMATS } from "@/utils/tasks/capabilities";
@@ -26,7 +24,7 @@ export function videoModelSupport(info: ModelInfo): { ok: boolean; reason: strin
 
 /** 时长参数；模型没有为 undefined */
 export const durationField = (caps: Capabilities | undefined): ParamField | undefined =>
-  caps?.params?.duration ?? (platformEnabled ? caps?.params?.seconds : undefined);
+  caps?.params?.duration;
 
 const numericOptions = (field: ParamField): number[] =>
   (field.options ?? []).map(Number).filter((n) => Number.isFinite(n));
@@ -93,29 +91,15 @@ export function segmentParams(
   const params: Record<string, unknown> = {};
   if (!caps) return params;
   const duration = durationField(caps);
-  if (duration) {
-    const seconds = fitDuration(duration, options.seconds).value;
-    if (caps.params?.duration) params.duration = seconds;
-    else params.seconds = matchOption(duration, seconds) ?? seconds;
-  }
+  if (duration) params.duration = fitDuration(duration, options.seconds).value;
   const ratio = ratioParam(caps);
   if (ratio && options.ratio) {
     const hit = matchOption(ratio, options.ratio);
     if (hit !== undefined) params[ratio.name] = hit;
   }
-  if (platformEnabled && !ratio && caps.params?.size?.open) {
-    const size = closestRatio(caps.params.size.options ?? [], options.ratio);
-    if (size) params.size = size;
-  }
   for (const [name, value] of Object.entries(options.overrides)) {
     const field = caps.params?.[name];
-    if (
-      !field ||
-      name === "duration" ||
-      (name === "seconds" && field === duration) ||
-      name === ratio?.name
-    )
-      continue;
+    if (!field || name === "duration" || name === ratio?.name) continue;
     if (field.type === "enum") {
       const hit = matchOption(field, value);
       if (hit !== undefined) params[name] = hit;

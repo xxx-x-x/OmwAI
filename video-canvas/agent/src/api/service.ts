@@ -67,7 +67,6 @@ export interface StartRunRequest {
   budget_credits?: number | null;
   collaboration_epoch?: CollaborationEpoch;
   agent_model_key?: string;
-  locale?: "zh-CN" | "en-US";
   /** 图片附件：只带素材 id，归属、格式、大小由 Go 校验 */
   attachments?: Array<{ asset_id: string }>;
 }
@@ -92,8 +91,8 @@ export class AgentApiService {
 
   // ---- 会话 ----
 
-  async models(userId: string): Promise<AgentModel[]> {
-    return (await this.#platform(() => this.#o.platform.models(userId))) ?? [];
+  async models(): Promise<AgentModel[]> {
+    return (await this.#platform(() => this.#o.platform.models())) ?? [];
   }
 
   async listSessions(userId: string, canvasId: string): Promise<SessionView[]> {
@@ -141,7 +140,7 @@ export class AgentApiService {
   }
 
   async createAdminSession(userId: string, req: CreateSessionRequest): Promise<SessionView> {
-    const modelKey = await this.#pickModel(userId, req.model_key ?? "");
+    const modelKey = await this.#pickModel(req.model_key ?? "");
     const title = cleanTitle(req.title ?? "", "");
     const s = this.#o.store.createSession({
       userId,
@@ -307,7 +306,7 @@ export class AgentApiService {
         : await this.#platform(() =>
             this.#o.platform.checkMessage(userId, sess.canvasId, message, req.selection ?? []),
           );
-    const modelKey = await this.#pickModel(userId, req.agent_model_key || sess.modelKey);
+    const modelKey = await this.#pickModel(req.agent_model_key || sess.modelKey);
     const attachments = await this.#checkAttachments(
       userId,
       req.attachments,
@@ -325,7 +324,6 @@ export class AgentApiService {
       budgetCredits: req.budget_credits ?? 0,
       collaborationEpoch: req.collaboration_epoch,
       pageContext: sess.mode === "admin" ? req.page_context : undefined,
-      locale: req.locale,
     });
     return runView(this.#o.codec, run);
   }
@@ -530,14 +528,14 @@ export class AgentApiService {
     if (imagesOnly && checked.some((a) => a.kind === "document"))
       throw Err.invalidParams("后台助手只支持图片附件");
     if (checked.some((a) => a.kind !== "document")) {
-      const model = (await this.models(userId)).find((m) => m.key === modelKey);
+      const model = (await this.models()).find((m) => m.key === modelKey);
       if (!model?.vision) throw Err.invalidParams("当前模型不能看图，换一个能看图的模型或移除图片");
     }
     return checked;
   }
 
-  async #pickModel(userId: string, want: string): Promise<string> {
-    const list = await this.models(userId);
+  async #pickModel(want: string): Promise<string> {
+    const list = await this.models();
     if (list.length === 0) throw Err.modelNA();
     if (!want) return list[0].key;
     if (!list.some((m) => m.key === want)) throw Err.modelNA();

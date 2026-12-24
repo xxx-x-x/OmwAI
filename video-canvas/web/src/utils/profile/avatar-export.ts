@@ -1,4 +1,3 @@
-import i18n from "i18next";
 /** 导出头像的边长（像素） */
 export const AVATAR_EXPORT_SIZE = 512;
 
@@ -25,7 +24,7 @@ const loadImage = (src: string) =>
   new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error(i18n.t("profile:readImage")));
+    image.onerror = () => reject(new Error("图片读取失败"));
     image.src = src;
   });
 
@@ -51,7 +50,7 @@ export async function exportAvatar(src: string, area: CropArea): Promise<Blob> {
   canvas.width = AVATAR_EXPORT_SIZE;
   canvas.height = AVATAR_EXPORT_SIZE;
   const context = canvas.getContext("2d");
-  if (!context) throw new Error(i18n.t("profile:exportUnsupported"));
+  if (!context) throw new Error("浏览器不支持图片导出");
   context.imageSmoothingQuality = "high";
   context.drawImage(
     image,
@@ -67,6 +66,6 @@ export async function exportAvatar(src: string, area: CropArea): Promise<Blob> {
   const webp = await toBlob(canvas, "image/webp", WEBP_QUALITY);
   if (webp && webp.type === "image/webp") return webp;
   const png = await toBlob(canvas, "image/png");
-  if (!png) throw new Error(i18n.t("profile:exportImage"));
+  if (!png) throw new Error("图片导出失败");
   return png;
 }

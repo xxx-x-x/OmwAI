@@ -1,7 +1,6 @@
 import type { CanvasVersion } from "@/utils/canvas/collaboration-version";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import type { CanvasCommentsAdapter } from "@/components/canvas-workbench/canvas-session";
 import { Button } from "@/components/ui/button";
@@ -11,9 +10,6 @@ import { ApiError } from "@/utils/requests/request";
 const accessDenied = (failure: unknown) =>
   failure instanceof ApiError &&
   ([401, 403, 404].includes(failure.status ?? 0) || failure.code === 30018);
-
-/** 评论区的错误：本地提示存 key，渲染时再翻译；接口返回的错误原样显示 */
-type CommentError = { key: "loadFailed" | "sendFailed" | "olderFailed" } | { text: string };
 
 type CommentPage = Awaited<ReturnType<CanvasCommentsAdapter["list"]>> & { keepHistory?: true };
 
@@ -41,13 +37,12 @@ export function CanvasCommentThread({
   epoch: CanvasVersion;
   adapter: Omit<CanvasCommentsAdapter, "open">;
 }) {
-  const { t } = useTranslation("collab");
   const [page, setPage] = useState<CommentPage>();
   const [body, setBody] = useState("");
   const [mentions, setMentions] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const [error, setError] = useState<CommentError | null>(null);
+  const [error, setError] = useState("");
   const [access, setAccess] = useState(true);
   const [reload, setReload] = useState(0);
   const request = useRef<Parameters<CanvasCommentsAdapter["add"]>[0] | null>(null);
@@ -79,7 +74,7 @@ export function CanvasCommentThread({
         .catch((failure: unknown) => {
           if (controller.signal.aborted) return;
           if (accessDenied(failure)) clearAccess();
-          else setError({ key: "loadFailed" });
+          else setError("评论暂时无法加载。");
         })
         .finally(() => {
           loading = false;
@@ -104,7 +99,7 @@ export function CanvasCommentThread({
     if (!signal || signal.aborted) return;
     request.current ??= { nodeId, opId: crypto.randomUUID(), body: body.trim(), mentions };
     setBusy(true);
-    setError(null);
+    setError("");
     try {
       const result = await adapter.add(request.current, signal);
       if (signal.aborted) return;
@@ -123,7 +118,7 @@ export function CanvasCommentThread({
     } catch (failure) {
       if (signal.aborted) return;
       if (accessDenied(failure)) clearAccess();
-      else setError(failure instanceof Error ? { text: failure.message } : { key: "sendFailed" });
+      else setError(failure instanceof Error ? failure.message : "评论未发送。");
     } finally {
       if (!signal.aborted) setBusy(false);
     }
@@ -153,13 +148,13 @@ export function CanvasCommentThread({
     } catch (failure) {
       if (signal.aborted) return;
       if (accessDenied(failure)) clearAccess();
-      else setError({ key: "olderFailed" });
+      else setError("更早的评论暂时无法加载。");
     } finally {
       if (!signal.aborted) setLoadingOlder(false);
     }
   };
 
-  if (!access) return <p role="status">{t("comments.noAccess")}</p>;
+  if (!access) return <p role="status">此节点的讨论已不可访问。</p>;
   const notes = page?.comments ?? [];
   const mentionable = (page?.members ?? []).flatMap((id) => {
     const username = page?.usernames?.[id];
@@ -167,7 +162,7 @@ export function CanvasCommentThread({
   });
   return (
     <div className="grid gap-3">
-      <div className="max-h-64 space-y-2 overflow-y-auto" aria-label={t("comments.listLabel")}>
+      <div className="max-h-64 space-y-2 overflow-y-auto" aria-label="节点评论列表">
         {notes.map((note) => {
           const mentionNames = (note.mentions ?? [])
             .map((id) => page?.usernames?.[id])
@@ -178,9 +173,7 @@ export function CanvasCommentThread({
               className="border-border/70 grid gap-1 rounded-lg border p-3 text-sm"
             >
               <span className="text-muted-foreground text-xs">
-                {page?.usernames?.[note.authorId] ||
-                  note.authorUsername ||
-                  t("comments.accountUnavailable")}
+                {page?.usernames?.[note.authorId] || note.authorUsername || "账号不可用"}
               </span>
               <p className="break-words whitespace-pre-wrap">{note.body}</p>
               {!!mentionNames.length && (
@@ -192,14 +185,12 @@ export function CanvasCommentThread({
           );
         })}
         {!notes.length && (
-          <p className="text-muted-foreground text-sm">
-            {page ? t("comments.empty") : t("comments.loading")}
-          </p>
+          <p className="text-muted-foreground text-sm">{page ? "还没有评论。" : "正在加载评论…"}</p>
         )}
       </div>
       {page?.before && (
         <Button size="sm" variant="ghost" disabled={loadingOlder} onClick={() => void loadOlder()}>
-          {t("comments.loadOlder")}
+          加载更早的评论
         </Button>
       )}
       <form
@@ -210,8 +201,8 @@ export function CanvasCommentThread({
         }}
       >
         <Textarea
-          aria-label={t("comments.bodyLabel")}
-          placeholder={t("comments.placeholder")}
+          aria-label="评论内容"
+          placeholder="写下要交接的事项"
           value={body}
           maxLength={2000}
           disabled={busy}
@@ -220,14 +211,14 @@ export function CanvasCommentThread({
             setBody(event.target.value);
           }}
         />
-        <div className="flex flex-wrap gap-1" aria-label={t("comments.mentionable")}>
+        <div className="flex flex-wrap gap-1" aria-label="可提及成员">
           {mentionable.map(({ id, username }) => (
             <Button
               key={id}
               type="button"
               size="sm"
               variant={mentions.includes(id) ? "secondary" : "ghost"}
-              aria-label={t("comments.mention", { username })}
+              aria-label={`提及${username}`}
               aria-pressed={mentions.includes(id)}
               disabled={busy || (mentions.length >= 10 && !mentions.includes(id))}
               onClick={() => {
@@ -245,7 +236,7 @@ export function CanvasCommentThread({
         </div>
         {error && (
           <p role="alert" className="text-destructive text-sm">
-            {"key" in error ? t(`comments.${error.key}`) : error.text}
+            {error}
           </p>
         )}
         <div className="flex justify-end gap-2">
@@ -254,15 +245,15 @@ export function CanvasCommentThread({
               type="button"
               variant="ghost"
               onClick={() => {
-                setError(null);
+                setError("");
                 setReload((value) => value + 1);
               }}
             >
-              {t("comments.retry")}
+              重试加载
             </Button>
           )}
           <Button type="submit" disabled={busy || !body.trim()}>
-            {busy ? t("comments.sending") : t("comments.send")}
+            {busy ? "发送中…" : "发送评论"}
           </Button>
         </div>
       </form>

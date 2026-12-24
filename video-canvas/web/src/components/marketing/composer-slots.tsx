@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useRef, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { Clapperboard, Loader2, PackagePlus, Play, RotateCw, UserRoundPlus, X } from "lucide-react";
@@ -72,7 +71,6 @@ function FilledTile({
   onClick?: () => void;
   onRemove?: () => void;
 }) {
-  const { t } = useTranslation("home");
   const failed = slot.status === "error";
   return (
     <div className={cn(TILE, "group/tile")}>
@@ -102,7 +100,7 @@ function FilledTile({
           </span>
         )}
         <span className="from-cover-scrim text-cover-foreground absolute inset-x-0 bottom-0 bg-linear-to-t to-transparent px-1 pt-3 pb-1 text-[11px] leading-tight">
-          {failed ? t("marketingPage.uploadFailed") : caption}
+          {failed ? "上传失败" : caption}
         </span>
         {slot.status === "uploading" && (
           <span className="bg-cover-scrim/60 text-cover-foreground absolute inset-0 grid place-items-center">
@@ -124,7 +122,7 @@ function FilledTile({
         <button
           type="button"
           onClick={onRemove}
-          aria-label={t("marketingPage.removeSlot", { caption })}
+          aria-label={`移除${caption}`}
           className="bg-cover-scrim text-cover-foreground focus-visible:ring-ring/50 absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full opacity-0 outline-none transition-opacity duration-150 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 focus-visible:ring-2 max-md:opacity-100"
         >
           <X className="size-3" />
@@ -177,7 +175,6 @@ export function ComposerSlots({
   onPickRef: (file: File) => void;
   onClearRef: () => void;
 }) {
-  const { t } = useTranslation("home");
   const productInput = useRef<HTMLInputElement>(null);
   const modelInput = useRef<HTMLInputElement>(null);
   const refInput = useRef<HTMLInputElement>(null);
@@ -224,7 +221,7 @@ export function ComposerSlots({
       {dock && shownProducts.length > 0 ? (
         <FilledTile
           slot={{ url: shownProducts[0].url, status: productStatus }}
-          caption={t("marketingPage.product")}
+          caption="商品"
           stacked={shownProducts.length > 1}
           count={shownProducts.length}
           fixed
@@ -239,8 +236,8 @@ export function ComposerSlots({
       ) : (
         <AddTile
           icon={<PackagePlus />}
-          label={t("marketingPage.product")}
-          title={t("marketingPage.productImageRequired")}
+          label="商品"
+          title="上传商品图（必填，1–4 张同一商品）"
           onClick={() => productInput.current?.click()}
         />
       )}
@@ -248,15 +245,15 @@ export function ComposerSlots({
       {modelUrl ? (
         <FilledTile
           slot={{ url: modelUrl, status: model?.status ?? "done" }}
-          caption={t("marketingPage.model")}
+          caption="模特"
           onClick={() => modelInput.current?.click()}
           onRemove={model ? onClearModel : undefined}
         />
       ) : (
         <AddTile
           icon={<UserRoundPlus />}
-          label={t("marketingPage.model")}
-          title={t("marketingPage.uploadModel")}
+          label="模特"
+          title="上传模特图（可选）"
           onClick={() => modelInput.current?.click()}
         />
       )}
@@ -264,18 +261,14 @@ export function ComposerSlots({
       {refVideo ? (
         <FilledTile
           slot={refVideo}
-          caption={
-            refVideo.durationSec
-              ? t("marketingPage.referenceDuration", { seconds: Math.round(refVideo.durationSec) })
-              : t("marketingPage.reference")
-          }
+          caption={refVideo.durationSec ? `参考 ${Math.round(refVideo.durationSec)}s` : "参考"}
           video
           onRemove={onClearRef}
         />
       ) : (
         <AddTile
           icon={<Clapperboard />}
-          label={t("marketingPage.reference")}
+          label="参考"
           title={refDisabledReason ?? refHint}
           disabled={!!refDisabledReason}
           onClick={() => refInput.current?.click()}

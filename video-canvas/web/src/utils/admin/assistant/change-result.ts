@@ -1,4 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
 import type {
   AdminChangeItem,
   AdminChangeItemResult,
@@ -6,7 +5,6 @@ import type {
   AdminChangeResult,
 } from "@/api/agent/type";
 import { channelsPagePath } from "@/utils/admin/channel-route";
-import { gatewayUrl } from "@/utils/auth/gateway";
 
 /**
  * 变更单执行后的结果卡：把已应用的条目按「页面 › 对象」分组，失败 / 跳过 / 未应用的条目另列原因。
@@ -43,11 +41,6 @@ export function targetPageLabel(target: string): string {
  * @returns 没见过的种类返回 null
  */
 export function adminTargetPath(target: string, key: string): string | null {
-  if (
-    platformEnabled &&
-    ["channel", "plugin", "pricing_settings", "smtp_settings"].includes(target)
-  )
-    return null;
   switch (target) {
     case "model":
       return channelsPagePath({ model: key });
@@ -56,9 +49,9 @@ export function adminTargetPath(target: string, key: string): string | null {
     case "plugin":
       return "/admin/ai/plugins";
     case "user":
-      return gatewayUrl ? null : "/admin/users";
+      return "/admin/users";
     case "register_settings":
-      return gatewayUrl ? null : "/admin/settings/register";
+      return "/admin/settings/register";
     case "smtp_settings":
       return "/admin/settings/email";
     case "storage":

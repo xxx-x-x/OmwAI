@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import type { RecordDto } from "@/api/conversation/type";
 import type { TaskView } from "@/api/generation-task/type";
 import type { PreviewItem } from "@/utils/canvas/preview-items";
@@ -12,7 +10,7 @@ import type { PreviewItem } from "@/utils/canvas/preview-items";
  * @returns 灯箱的预览项；id 是任务 ID，和结果格子认任务的方式一致
  */
 export function recordPreviewItems(record: RecordDto, tasks: TaskView[]): PreviewItem[] {
-  const base = record.prompt.slice(0, 20) || i18n.t("generation:result.fileName");
+  const base = record.prompt.slice(0, 20) || "生成结果";
   const items: PreviewItem[] = [];
   tasks.forEach((task, index) => {
     const output = task.status === "succeeded" ? task.outputs?.[0] : undefined;

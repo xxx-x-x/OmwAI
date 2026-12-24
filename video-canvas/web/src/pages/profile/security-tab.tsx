@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useEffect, useState, type FormEvent } from "react";
 import { CircleAlert, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -90,7 +89,6 @@ function Field({
  * 55001 落在当前密码下（带剩余次数），55003/55002 落在新密码下，55004 在顶部提示并禁用按钮倒计时。
  */
 export function SecurityTab() {
-  const { t } = useTranslation("profile");
   const username = useMeStore((state) => state.me?.username ?? "");
   const [values, setValues] = useState<PasswordValues>(EMPTY);
   const [errors, setErrors] = useState<{ old?: string; next?: string }>({});
@@ -125,7 +123,7 @@ export function SecurityTab() {
     setSaving(false);
     if (result.ok) {
       setValues(EMPTY);
-      toast.success(t("passwordChanged"));
+      toast.success("密码已修改，其他设备已退出登录");
       return;
     }
     const hint = result.hint;
@@ -142,7 +140,7 @@ export function SecurityTab() {
   };
 
   const errorHint = (text?: string): FieldHint | null => (text ? { tone: "error", text } : null);
-  const shownBanner = banner || (locked ? t("passwordLocked") : "");
+  const shownBanner = banner || (locked ? "尝试过于频繁，请 15 分钟后再试" : "");
 
   return (
     <div className="grid items-start gap-3 md:grid-cols-2">
@@ -152,8 +150,10 @@ export function SecurityTab() {
         noValidate
       >
         <div>
-          <h2 className="text-sm font-semibold">{t("changePassword")}</h2>
-          <p className="text-muted-foreground text-xs">{t("changePasswordHint")}</p>
+          <h2 className="text-sm font-semibold">修改密码</h2>
+          <p className="text-muted-foreground text-xs">
+            修改后，其他设备上的登录会立即失效，当前设备保持登录。
+          </p>
         </div>
         {shownBanner && (
           <Alert variant="destructive">
@@ -172,9 +172,9 @@ export function SecurityTab() {
         />
         <Field
           id="pw-old"
-          label={t("currentPassword")}
+          label="当前密码"
           autoComplete="current-password"
-          placeholder={t("enterCurrent")}
+          placeholder="输入当前密码"
           value={values.old}
           disabled={saving || locked}
           hint={errorHint(errors.old)}
@@ -182,9 +182,9 @@ export function SecurityTab() {
         />
         <Field
           id="pw-new"
-          label={t("newPassword")}
+          label="新密码"
           autoComplete="new-password"
-          placeholder={t("atLeastEight")}
+          placeholder="至少 8 位"
           value={values.next}
           disabled={saving || locked}
           hint={errorHint(errors.next) ?? hints.next}
@@ -192,9 +192,9 @@ export function SecurityTab() {
         />
         <Field
           id="pw-confirm"
-          label={t("confirmPassword")}
+          label="确认新密码"
           autoComplete="new-password"
-          placeholder={t("reenter")}
+          placeholder="再输入一次"
           value={values.confirm}
           disabled={saving || locked}
           hint={hints.confirm}
@@ -203,19 +203,19 @@ export function SecurityTab() {
         <Button type="submit" className="justify-self-start tabular-nums" disabled={!canSubmit}>
           {saving && <LoaderCircle className="animate-spin" />}
           {saving
-            ? t("submitting")
+            ? "提交中"
             : locked
-              ? t("tryIn", { time: formatLockCountdown(lockedUntil - now) })
-              : t("changePassword")}
+              ? `请 ${formatLockCountdown(lockedUntil - now)} 后再试`
+              : "修改密码"}
         </Button>
       </form>
       <section className="bg-card ring-foreground/10 grid gap-2 rounded-xl p-4 ring-1">
-        <h2 className="text-sm font-semibold">{t("passwordRules")}</h2>
+        <h2 className="text-sm font-semibold">规则说明</h2>
         <ul className="text-muted-foreground grid list-disc gap-1 pl-4 text-xs leading-relaxed">
-          <li>{t("passwordRuleLength")}</li>
-          <li>{t("passwordRuleUnique")}</li>
-          <li>{t("passwordRuleSignup")}</li>
-          <li>{t("passwordRuleLock")}</li>
+          <li>新密码 8–72 字节，不要求大小写、数字、符号的组合。</li>
+          <li>不能与当前密码相同，不能与用户名相同，也不能是常见弱密码。</li>
+          <li>注册时用的是同一套规则。</li>
+          <li>当前密码连续输错 5 次，锁定 15 分钟。</li>
         </ul>
       </section>
     </div>

@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import type { CloudProvider, StoragePreset } from "@/api/admin/storage/type.d";
 import { ChoiceCard, ChoiceCardGroup } from "@/components/admin-ui/choice-card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,10 +22,9 @@ export function ProviderPicker({
   disabled: boolean;
   onChange: (provider: CloudProvider) => void;
 }) {
-  const { t } = useTranslation("admin");
   if (presets.length === 0) return <Skeleton className="h-16" />;
   return (
-    <ChoiceCardGroup aria-label={t("storage.provider")} className="grid-cols-2 sm:grid-cols-4">
+    <ChoiceCardGroup aria-label="服务商" className="grid-cols-2 sm:grid-cols-4">
       {presets.map((preset) => {
         const { icon: Icon, hint } = PROVIDER_META[preset.provider];
         return (

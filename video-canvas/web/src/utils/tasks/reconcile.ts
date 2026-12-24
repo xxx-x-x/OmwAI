@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import type { TaskView } from "@/api/generation-task/type";
 import type { CanvasNodeData } from "@/types";
 import { isTerminalStatus, taskKey } from "./status";
@@ -59,7 +57,7 @@ export function markTasksGone(
       status: "error",
       taskId: undefined,
       pendingTaskIds: undefined,
-      error: i18n.t("generation:task.stale"),
+      error: "任务状态已失效，请重新生成",
     };
   }
   const patch: Partial<CanvasNodeData> = { pendingTaskIds: rest.length ? rest : undefined };

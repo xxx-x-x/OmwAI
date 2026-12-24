@@ -118,14 +118,6 @@ func TestAIStatsService_Stats_ByModelAndKind(t *testing.T) {
 	}
 }
 
-func TestAIStatsService_GatewayLabels(t *testing.T) {
-	repo := &aiconfigfake.StatsRepo{ModelKinds: []model.AIStatsModelKind{{Model: "image-hash", Kind: "image", Count: 3, SnapshotLabel: "Studio Image"}}}
-	got, err := NewAIStatsService(repo, nil).Stats(t.Context(), 7)
-	if err != nil || len(got.ByModel) != 1 || got.ByModel[0].Label != "Studio Image" {
-		t.Fatalf("gateway stats: %+v %v", got, err)
-	}
-}
-
 func TestAIStatsService_Stats_EmptyIsNotNull(t *testing.T) {
 	got, err := newStatsSvc(&aiconfigfake.StatsRepo{}, statsModels{}).Stats(context.Background(), 7)
 	if err != nil {

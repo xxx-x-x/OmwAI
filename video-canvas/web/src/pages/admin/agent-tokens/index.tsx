@@ -1,5 +1,4 @@
 import { MotionConfig } from "motion/react";
-import { useTranslation } from "react-i18next";
 
 import type { AgentTokenItem } from "@/api/admin/agent-token/type.d";
 import { confirm } from "@/components/admin-ui/confirm-dialog";
@@ -13,17 +12,16 @@ import { useAgentTokens } from "./use-agent-tokens";
  * 注销前二次确认，注销后从列表里消失；明文只在刚签发时显示一次。
  */
 export default function AgentTokensPage() {
-  const { t } = useTranslation("admin");
   const api = useAgentTokens();
   /** 每分钟刷新一次，到期的令牌不用刷新页面就会变成已过期 */
   const now = useNow(true, 60_000);
 
   const askRevoke = (item: AgentTokenItem) =>
     void confirm({
-      title: t("tokens.revokeConfirm", { name: item.name }),
+      title: `注销「${item.name}」？`,
       destructive: true,
-      confirmLabel: t("tokens.revoke"),
-      description: t("tokens.revokeDescription"),
+      confirmLabel: "注销",
+      description: "立即失效，不可恢复",
       onConfirm: () => api.revoke(item),
     });
 

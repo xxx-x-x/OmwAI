@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { SearchX, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
@@ -38,19 +37,18 @@ const BADGE_TONE: Record<string, TagTone> = {
 
 /** 反馈列：👍 / 👎 图标，没评价是「—」 */
 function FeedbackCell({ feedback }: { feedback: AgentRunDigest["feedback"] }) {
-  const { t } = useTranslation("admin");
   if (feedback === 1)
     return (
-      <span title={t("agentRuns.helpful")} className="text-status-success inline-flex">
+      <span title="有帮助" className="text-status-success inline-flex">
         <ThumbsUp className="size-4" aria-hidden="true" />
-        <span className="sr-only">{t("agentRuns.helpful")}</span>
+        <span className="sr-only">有帮助</span>
       </span>
     );
   if (feedback === -1)
     return (
-      <span title={t("agentRuns.unhelpful")} className="text-destructive inline-flex">
+      <span title="没帮上忙" className="text-destructive inline-flex">
         <ThumbsDown className="size-4" aria-hidden="true" />
-        <span className="sr-only">{t("agentRuns.unhelpful")}</span>
+        <span className="sr-only">没帮上忙</span>
       </span>
     );
   return <span className="text-muted-foreground">—</span>;
@@ -66,7 +64,6 @@ function RunRow({
   active: boolean;
   onOpen: (rid: string) => void;
 }) {
-  const { t } = useTranslation("admin");
   const status = runStatusView(run.status);
   const badges = runRowBadges(run);
   const onKey = (event: KeyboardEvent) => {
@@ -118,7 +115,7 @@ function RunRow({
       </TableCell>
       <TableCell className="text-sm">
         {run.undone ? (
-          <span className="text-status-warning font-medium">{t("agentRuns.yes")}</span>
+          <span className="text-status-warning font-medium">是</span>
         ) : (
           <span className="text-muted-foreground">—</span>
         )}
@@ -163,17 +160,16 @@ export function RunList({
   onRetry: () => void;
   onReset: () => void;
 }) {
-  const { t } = useTranslation("admin");
   if (state === "error")
     return (
       <DataPanelBody>
         <Notice
           tone="danger"
-          title={t("agentRuns.loadFailed")}
+          title="运行记录加载失败"
           className="m-4"
           action={
             <Button variant="outline" size="sm" onClick={onRetry}>
-              {t("agentRuns.retry")}
+              重试
             </Button>
           }
         />
@@ -186,11 +182,11 @@ export function RunList({
           <EmptyStateIcon>
             <SearchX />
           </EmptyStateIcon>
-          <EmptyStateTitle>{t("agentRuns.empty")}</EmptyStateTitle>
+          <EmptyStateTitle>没有符合条件的运行</EmptyStateTitle>
           {filtersActive && (
             <EmptyStateActions>
               <Button variant="outline" size="sm" onClick={onReset}>
-                {t("agentRuns.resetFilters")}
+                重置筛选
               </Button>
             </EmptyStateActions>
           )}
@@ -202,15 +198,15 @@ export function RunList({
       <Table data-slot="run-table" className={cn("transition-opacity", refreshing && "opacity-60")}>
         <TableHeader>
           <TableRow className="bg-muted/50 hover:bg-muted/50">
-            <TableHead className="pl-4">{t("agentRuns.time")}</TableHead>
-            <TableHead>{t("agentRuns.user")}</TableHead>
-            <TableHead>{t("agentRuns.firstRequest")}</TableHead>
-            <TableHead>{t("agentRuns.status")}</TableHead>
-            <TableHead className="text-right">{t("agentRuns.steps")}</TableHead>
-            <TableHead className="text-right">{t("agentRuns.credits")}</TableHead>
-            <TableHead>{t("agentRuns.feedback")}</TableHead>
-            <TableHead>{t("agentRuns.undo")}</TableHead>
-            <TableHead className="pr-4">{t("agentRuns.version")}</TableHead>
+            <TableHead className="pl-4">时间</TableHead>
+            <TableHead>用户</TableHead>
+            <TableHead>请求首句</TableHead>
+            <TableHead>状态</TableHead>
+            <TableHead className="text-right">步数</TableHead>
+            <TableHead className="text-right">积分</TableHead>
+            <TableHead>反馈</TableHead>
+            <TableHead>撤销</TableHead>
+            <TableHead className="pr-4">版本</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

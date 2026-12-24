@@ -1,5 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { gatewayQuote } from "@/utils/pricing/quote";
 import {
   Check,
   ClipboardList,
@@ -254,11 +252,7 @@ export function ApprovalRow({ approvalId, ctl }: { approvalId: string; ctl: Agen
           查看产物
         </a>
       )}
-      {quote !== null && (
-        <span className="text-credit shrink-0 tabular-nums">
-          · {platformEnabled ? gatewayQuote(quote) : `✦ ${quote}`}
-        </span>
-      )}
+      {quote !== null && <span className="text-credit shrink-0 tabular-nums">· ✦ {quote}</span>}
       {pending && (
         <span className="flex shrink-0 items-center gap-1">
           · 等你{ask ? "回答" : "确认"}

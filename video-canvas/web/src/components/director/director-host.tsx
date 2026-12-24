@@ -1,6 +1,4 @@
-import i18n from "i18next";
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { FocusLoader } from "@/components/focus-loader";
@@ -9,6 +7,7 @@ import { useDirectorStore } from "@/store/director";
 import {
   ENGINE_WEIGHT,
   type PreloadDeps,
+  type PreloadStage,
   type PreloadState,
   loadProgress,
   loadStage,
@@ -27,6 +26,12 @@ const DEPS: PreloadDeps = {
     const { loadFigureModels } = await import("@/utils/director/figure");
     return loadFigureModels(models, undefined, onProgress);
   },
+};
+
+const STAGE_TEXT: Record<PreloadStage, string> = {
+  engine: "正在加载 3D 引擎…",
+  models: "正在加载人物模型…",
+  ready: "正在进入导演台…",
 };
 
 /**
@@ -50,7 +55,6 @@ export function DirectorHost() {
 }
 
 function DirectorSession() {
-  const { t } = useTranslation("director");
   const [models] = useState(() => sceneModels(useDirectorStore.getState().scene));
   const hasModels = models.length > 0;
   const [state, setState] = useState<PreloadState>({ engine: false, models: hasModels ? 0 : 1 });
@@ -65,7 +69,7 @@ function DirectorSession() {
       .then(() => alive && setLoaded(true))
       .catch(() => {
         if (!alive) return;
-        toast.error(i18n.t("director:host.loadFailed"));
+        toast.error("导演台加载失败，请检查网络后重试");
         useDirectorStore.getState().reset();
       });
     return () => {
@@ -109,9 +113,9 @@ function DirectorSession() {
         <div className="dark">
           <FocusLoader
             icon={KindIcon ? <KindIcon className="size-9" /> : null}
-            title={t("title")}
-            subtitle={t(`host.stage.${loaded ? "ready" : loadStage(state, hasModels)}`)}
-            label={t("host.opening")}
+            title="导演台"
+            subtitle={STAGE_TEXT[loaded ? "ready" : loadStage(state, hasModels)]}
+            label="正在打开导演台"
             progress={progress}
             ready={loaded}
             onOpen={noop}

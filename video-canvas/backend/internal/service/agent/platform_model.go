@@ -35,7 +35,6 @@ func (b *AgentBridge) ProxyModelPlatform(ctx context.Context, rc RunContext, bod
 	if err := rc.validate(); err != nil {
 		return err
 	}
-	ctx = logger.WithUser(ctx, rc.UserID)
 	if err := b.authorizePlatformRun(ctx, rc); err != nil {
 		return err
 	}

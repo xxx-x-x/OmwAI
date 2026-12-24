@@ -1,6 +1,5 @@
 import { Loader2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
 import {
   AlertDialog,
@@ -25,7 +24,7 @@ function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel,
+  confirmLabel = "确认",
   destructive,
   busy,
   error,
@@ -53,7 +52,6 @@ function ConfirmDialog({
   /** 退出动画播完（store 管理的弹窗用它从 store 移除） */
   onExited?: () => void;
 }) {
-  const { t } = useTranslation("admin");
   return (
     <AlertDialog
       open={open}
@@ -70,14 +68,14 @@ function ConfirmDialog({
         {children}
         {error && <Notice tone="danger">{error}</Notice>}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{t("shared.cancel")}</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>取消</AlertDialogCancel>
           <AlertDialogAction
             variant={destructive ? "destructive" : "default"}
             disabled={busy || confirmDisabled}
             onClick={onConfirm}
           >
             {busy && <Loader2 className="animate-spin" />}
-            {confirmLabel ?? t("shared.confirm")}
+            {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -110,7 +108,6 @@ function StoreConfirm({
   onExited,
   ...rest
 }: ConfirmOptions & DialogControl & { resolve: (ok: boolean) => void }) {
-  const { t } = useTranslation("admin");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const done = (ok: boolean) => {
@@ -124,7 +121,7 @@ function StoreConfirm({
       await onConfirm?.();
       done(true);
     } catch (cause) {
-      setError(errorMessage(cause, t("shared.operationFailed")));
+      setError(errorMessage(cause, "操作失败"));
     } finally {
       setBusy(false);
     }

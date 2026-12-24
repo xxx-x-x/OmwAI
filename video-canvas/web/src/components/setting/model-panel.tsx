@@ -1,5 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 
@@ -41,7 +39,6 @@ type ModelPanelProps = {
 
 /** 模型设置：给每种节点定一个新建时默认选中的模型 */
 export function ModelPanel({ groups }: ModelPanelProps) {
-  const { t } = useTranslation();
   const defaultModels = useSettingsStore((state) => state.defaultModels);
   const setDefaultModel = useSettingsStore((state) => state.setDefaultModel);
 
@@ -55,11 +52,7 @@ export function ModelPanel({ groups }: ModelPanelProps) {
           <SettingRow
             key={group.kind}
             title={`${group.label}节点`}
-            hint={
-              platformEnabled
-                ? t("platform.settlement")
-                : `新建时默认用 ${current.credits} 积分的模型`
-            }
+            hint={`新建时默认用 ${current.credits} 积分的模型`}
           >
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -90,7 +83,7 @@ export function ModelPanel({ groups }: ModelPanelProps) {
                           )}
                         </span>
                         <span className="text-muted-foreground ml-auto text-xs">
-                          {platformEnabled ? t("platform.gateway") : `${item.credits} 积分`}
+                          {item.credits} 积分
                         </span>
                       </DropdownMenuRadioItem>
                     ))}

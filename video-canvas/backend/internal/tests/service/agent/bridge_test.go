@@ -10,7 +10,6 @@ import (
 
 	"video-canvas/internal/llmgateway"
 	"video-canvas/internal/model"
-	"video-canvas/internal/pkg/logger"
 	"video-canvas/internal/provider"
 	"video-canvas/internal/provider/modelcfg"
 	. "video-canvas/internal/service/agent"
@@ -19,24 +18,17 @@ import (
 // ---- 桥的 fake 依赖 ----
 
 type fakeBridgeRegistry struct {
-	snap      *provider.Snapshot
-	snapEr    error
-	models    []provider.ModelInfo
-	gotKey    string
-	checkUser func(uint64)
+	snap   *provider.Snapshot
+	snapEr error
+	models []provider.ModelInfo
+	gotKey string
 }
 
-func (r *fakeBridgeRegistry) Snapshot(ctx context.Context, key string) (*provider.Snapshot, error) {
-	if r.checkUser != nil {
-		r.checkUser(logger.UserID(ctx))
-	}
+func (r *fakeBridgeRegistry) Snapshot(_ context.Context, key string) (*provider.Snapshot, error) {
 	r.gotKey = key
 	return r.snap, r.snapEr
 }
-func (r *fakeBridgeRegistry) ListModels(ctx context.Context, kind string) ([]provider.ModelInfo, error) {
-	if r.checkUser != nil {
-		r.checkUser(logger.UserID(ctx))
-	}
+func (r *fakeBridgeRegistry) ListModels(_ context.Context, kind string) ([]provider.ModelInfo, error) {
 	var out []provider.ModelInfo
 	for _, m := range r.models {
 		if kind == "" || m.Kind == kind {
@@ -229,30 +221,4 @@ func TestProxyModelPlatform_PassesGeminiFormat(t *testing.T) {
 func toolEndSummary(res *ToolResult) string {
 	s, _ := res.ToolEnd["summary"].(string)
 	return s
-}
-
-func TestBridgeRegistryUsesRunOwner(t *testing.T) {
-	b := newBridgeEnv(t)
-	rc := platformCtx(900888, "all")
-	check := func(user uint64) {
-		if user != rc.UserID {
-			t.Errorf("模型目录用户 = %d，预期 %d", user, rc.UserID)
-		}
-	}
-	b.reg.checkUser = check
-	prepare(t, b, rc, PrepareRequest{})
-	ctx := logger.WithUser(t.Context(), 777)
-	if _, _, err := proxyPlatform(ctx, b, rc); err != nil {
-		t.Fatal(err)
-	}
-	if res := execPlatform(ctx, t, b, rc, "list", "model_list", map[string]any{"kind": "image"}); res.IsError {
-		t.Fatal(res.Content)
-	}
-	e := newExecEnv(t)
-	e.reg.checkUser = check
-	items := []GenerateItem{{NodeID: e.imgID(t), ModelKey: "seedream", Count: 1}}
-	out := execApproval(t, e, rc, model.ApprovalGenerate, "generate", ApprovalOutcome{Status: model.ApprovalApproved, Items: items})
-	if out.Status != "executed" || len(e.tasks.keys) != 1 {
-		t.Fatalf("未提交生成任务: %+v", out)
-	}
 }

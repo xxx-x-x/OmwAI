@@ -2,7 +2,6 @@ import { openDialog } from "@/store/dialog";
 import { DramaShareDialog } from "@/pages/drama/share-dialog";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { useTranslation } from "react-i18next";
 import { motion } from "motion/react";
 import { Loader2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 
@@ -67,7 +66,6 @@ function CardActions({
   onDelete: () => void;
   onShare?: () => void;
 }) {
-  const { t } = useTranslation("home");
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -75,7 +73,7 @@ function CardActions({
     <>
       <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger
-          aria-label={t("canvasCard.moreActions")}
+          aria-label="更多操作"
           className={cn(
             "bg-cover-scrim absolute top-2 right-2 z-10 grid size-7 place-items-center rounded-full text-cover-foreground outline-none",
             "opacity-0 transition-opacity duration-150 group-hover/card:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100",
@@ -85,12 +83,10 @@ function CardActions({
           <MoreHorizontal />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={6} className="w-36">
-          {onShare && (
-            <DropdownMenuItem onClick={onShare}>{t("canvasCard.share")}</DropdownMenuItem>
-          )}
+          {onShare && <DropdownMenuItem onClick={onShare}>共享画布</DropdownMenuItem>}
           <DropdownMenuItem variant="destructive" onClick={() => setConfirmOpen(true)}>
             <Trash2 />
-            {t("canvasCard.delete")}
+            删除
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -98,11 +94,13 @@ function CardActions({
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("canvasCard.deleteTitle", { title })}</AlertDialogTitle>
-            <AlertDialogDescription>{t("canvasCard.deleteDescription")}</AlertDialogDescription>
+            <AlertDialogTitle>删除「{title}」？</AlertDialogTitle>
+            <AlertDialogDescription>
+              画布里的节点和连线会一起删除，删除后无法恢复。
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("canvasCard.cancel")}</AlertDialogCancel>
+            <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
@@ -110,7 +108,7 @@ function CardActions({
                 onDelete();
               }}
             >
-              {t("canvasCard.delete")}
+              删除
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -137,7 +135,6 @@ export function CanvasCard({
   shared?: boolean;
   onDelete: () => void;
 }) {
-  const { t } = useTranslation("home");
   const time = formatCanvasTime(canvas.updatedAt);
   const transitionStyle = useCanvasTransitionStyle(canvas.id, shared);
 
@@ -159,7 +156,7 @@ export function CanvasCard({
         to={`/canvas/${canvas.id}`}
         target="_blank"
         rel="noopener"
-        aria-label={t("canvasCard.open", { title: canvas.title })}
+        aria-label={`打开画布 ${canvas.title}`}
         className={cn(
           "block outline-none",
           variant === "overlay" ? "absolute inset-0" : "rounded-[18px]",
@@ -241,7 +238,6 @@ export function NewCanvasCard({
   onCreate: () => void;
 }) {
   /** 从首页点「更多」进来时，它和首页的「新建画布」卡是同一个共享元素 */
-  const { t } = useTranslation("home");
   const transitionStyle = useCanvasTransitionStyle("new");
   return (
     <motion.button
@@ -283,7 +279,7 @@ export function NewCanvasCard({
           {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-5" />}
         </span>
         <span className={variant === "overlay" ? "text-[13px]" : "text-sm"}>
-          {creating ? t("canvasCard.creating") : t("canvasCard.newCanvas")}
+          {creating ? "正在创建…" : "新建画布"}
         </span>
       </span>
     </motion.button>

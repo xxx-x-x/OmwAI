@@ -1,5 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { gatewayQuote } from "@/utils/pricing/quote";
 import { useCallback, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -116,9 +114,7 @@ export function StoryboardButton({
       {estimate.status === "ready" && (
         <>
           <span aria-hidden>·</span>
-          <span className="text-credit tabular-nums">
-            {platformEnabled ? gatewayQuote(estimate.credits) : estimate.credits}
-          </span>
+          <span className="text-credit tabular-nums">{estimate.credits}</span>
         </>
       )}
     </Button>

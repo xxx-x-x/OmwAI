@@ -1,5 +1,4 @@
 import { Sparkles } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { ChromeButton, ChromePill, ChromeTooltip } from "@/components/canvas/chrome/chrome";
 import { ASSISTANT_NAME } from "@/constants/agent";
@@ -20,14 +19,13 @@ export function AgentLauncher({
   running: boolean;
   onToggle: () => void;
 }) {
-  const { t } = useTranslation("canvas");
   const disabled = available === false;
   return (
     <ChromePill>
       <ChromeTooltip
         label={
           disabled
-            ? t("agentUnavailable")
+            ? "管理员尚未配置 Agent 模型"
             : open
               ? `收起${ASSISTANT_NAME}`
               : `打开${ASSISTANT_NAME}`
@@ -43,7 +41,7 @@ export function AgentLauncher({
           size="lg"
           // 不用 disabled 属性：禁用的按钮不触发 Tooltip，用户就看不到为什么不能点
           className={cn("gap-1.5 px-3 text-[13px] font-medium", disabled && "opacity-40")}
-          onClick={onToggle}
+          onClick={() => !disabled && onToggle()}
         >
           <Sparkles className="text-preset" />
           <span>{ASSISTANT_NAME}</span>

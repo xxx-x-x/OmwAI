@@ -8,8 +8,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"video-canvas/internal/config"
-	"video-canvas/internal/llmgateway"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/idcodec"
 	"video-canvas/internal/pkg/logger"
@@ -45,8 +43,6 @@ func (s *StepAdminService) HandleStepTrial(ctx context.Context, trialID uint64) 
 	if err != nil {
 		return err
 	}
-	ctx = llmgateway.WithRelayJob(ctx, "trial", trialID)
-	ctx = logger.WithUser(ctx, t.CreatedBy)
 	ctx, logRun := logger.EnsureRun(ctx, logger.RunRef{Kind: "step_trial", ID: idcodec.Encode(t.ID), UserID: t.CreatedBy})
 	logRun.Start(zap.String("step", t.StepKey), zap.String("sample", t.SampleKey), zap.String("model", t.TextModelID))
 	ctx = logger.WithPurpose(ctx, "step_trial."+t.StepKey)
@@ -222,7 +218,7 @@ func nonNilFlags(f stepkit.Flags) stepkit.Flags {
 // settleTrialCredit 结算一条试跑的冻结：扣 credits，其余退回；两条流水（settle / refund）各最多一条，
 // 以 settle 的 inserted 判断是否第一次结算，只有第一次才动账户，重复调用是空操作。
 func settleTrialCredit(ctx context.Context, tx repository.StepTx, t *model.StepTrial, credits int) error {
-	if config.GatewayBilling() || t.Frozen <= 0 {
+	if t.Frozen <= 0 {
 		return nil
 	}
 	if _, err := tx.LockCredit(ctx, t.CreatedBy); err != nil {

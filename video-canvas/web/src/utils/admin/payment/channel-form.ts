@@ -3,7 +3,6 @@ import type {
   PaymentField,
   UpdatePaymentChannelRequest,
 } from "@/api/admin/payment/type.d";
-import i18n from "i18next";
 
 import { parseNonNegativeInt } from "./money";
 
@@ -48,7 +47,7 @@ export const isFieldLocked = (channel: Pick<PaymentChannel, "open_orders">, fiel
 export function validateTimeout(timeout: string): string | null {
   const minutes = parseNonNegativeInt(timeout);
   if (minutes === null || minutes < TIMEOUT_RANGE.min || minutes > TIMEOUT_RANGE.max)
-    return i18n.t("admin:payment.timeoutRange", TIMEOUT_RANGE);
+    return `请填写 ${TIMEOUT_RANGE.min}–${TIMEOUT_RANGE.max} 之间的整数分钟数`;
   return null;
 }
 
@@ -127,12 +126,11 @@ export function buildChannelRequest(
  * @param field 密钥字段
  */
 export const secretPlaceholder = (field: PaymentField): string =>
-  field.secret_set ? i18n.t("admin:payment.secretSet") : i18n.t("admin:payment.secretUnset");
+  field.secret_set ? "已设置 · 留空不修改" : "未设置";
 
 /**
  * 普通字段输入框的占位文字：优先用后端给的提示，其次缺省值
  * @param field 普通字段
  */
 export const fieldPlaceholder = (field: PaymentField): string =>
-  field.placeholder ||
-  (field.default ? i18n.t("admin:payment.defaultValue", { value: field.default }) : "");
+  field.placeholder || (field.default ? `缺省 ${field.default}` : "");

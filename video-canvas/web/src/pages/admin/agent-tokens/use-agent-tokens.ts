@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
-import i18n from "i18next";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { issueAgentToken, listAgentTokens, revokeAgentToken } from "@/api/admin/agent-token";
@@ -10,7 +8,6 @@ import {
   initialTokenPage,
   runIssue,
   tokenPageReducer,
-  validateIssueForm,
   type IssueFormValues,
 } from "@/utils/admin/agent-token";
 
@@ -24,14 +21,11 @@ const EMPTY_FORM: IssueFormValues = { name: "", days: String(TOKEN_DAYS_DEFAULT)
  * @returns 页面状态、表单值与错误、各种操作
  */
 export function useAgentTokens() {
-  useTranslation("admin");
   const aliveRef = useAliveRef();
   const [state, dispatch] = useReducer(tokenPageReducer, initialTokenPage);
   const [values, setValues] = useState<IssueFormValues>(EMPTY_FORM);
-  const [invalidValues, setInvalidValues] = useState<IssueFormValues | null>(null);
+  const [errors, setErrors] = useState<{ name?: string; days?: string }>({});
   const [issuing, setIssuing] = useState(false);
-  const validation = invalidValues && validateIssueForm(invalidValues);
-  const errors = validation && !validation.ok ? validation.errors : {};
 
   const reload = useCallback(async () => {
     try {
@@ -48,7 +42,7 @@ export function useAgentTokens() {
 
   const change = useCallback((next: IssueFormValues) => {
     setValues(next);
-    setInvalidValues(null);
+    setErrors({});
   }, []);
 
   const issue = useCallback(async () => {
@@ -58,13 +52,13 @@ export function useAgentTokens() {
       const result = await runIssue(values, issueAgentToken);
       if (!aliveRef.current) return;
       if (!result.ok) {
-        setInvalidValues(values);
+        setErrors(result.errors);
         return;
       }
-      setInvalidValues(null);
+      setErrors({});
       setValues(EMPTY_FORM);
       dispatch({ type: "issued", result: result.result });
-      toast.success(i18n.t("admin:tokens.issueAudited"));
+      toast.success("已签发，写入操作审计");
     } catch {
       // 全局提示已经弹了，表单内容保留
     } finally {
@@ -80,7 +74,7 @@ export function useAgentTokens() {
       await revokeAgentToken(item.id);
       if (!aliveRef.current) return;
       dispatch({ type: "revoked", id: item.id, at: new Date().toISOString() });
-      toast.success(i18n.t("admin:tokens.revokeAudited", { name: item.name }));
+      toast.success(`已注销「${item.name}」，写入操作审计`);
     },
     [aliveRef],
   );

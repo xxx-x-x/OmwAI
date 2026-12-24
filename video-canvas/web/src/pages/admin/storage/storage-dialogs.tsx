@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import { toast } from "sonner";
 
 import { deleteStorage, getStorageDeleteCheck, setDefaultStorage } from "@/api/admin/storage";
@@ -18,15 +17,23 @@ export function confirmSetDefault(
   onDone: () => void,
 ) {
   return confirm({
-    title: i18n.t("admin:storage.confirmDefault", { name: target.name }),
-    confirmLabel: i18n.t("admin:storage.setDefault"),
-    description: current
-      ? i18n.t("admin:storage.switchDefaultWithCurrent", {
-          target: target.name,
-          current: current.name,
-          count: formatCount(current.asset_count),
-        })
-      : i18n.t("admin:storage.switchDefault", { name: target.name }),
+    title: `把「${target.name}」设为默认？`,
+    confirmLabel: "设为默认",
+    description: (
+      <>
+        新素材将写入「{target.name}」，
+        {current ? (
+          <>
+            「{current.name}」里已有的{" "}
+            <b className="text-foreground tabular-nums">{formatCount(current.asset_count)}</b>{" "}
+            个素材
+          </>
+        ) : (
+          <>已有素材</>
+        )}
+        <b className="text-foreground">不会移动</b>
+      </>
+    ),
     onConfirm: async () => {
       try {
         await setDefaultStorage(target.id);
@@ -34,7 +41,7 @@ export function confirmSetDefault(
         onDone();
         throw error;
       }
-      toast.success(i18n.t("admin:storage.defaultChanged"));
+      toast.success("默认存储已切换");
       onDone();
     },
   });
@@ -51,24 +58,31 @@ export async function requestDeleteStorage(target: StorageView, onDone: () => vo
   /* 只等预检；确认框打开后就返回，行上的“预检中”状态不用等用户点完 */
   if (!check.deletable) {
     void confirm({
-      title: i18n.t("admin:storage.cannotDeleteNamed", { name: target.name }),
+      title: `无法删除「${target.name}」`,
       destructive: true,
-      confirmLabel: i18n.t("admin:storage.delete"),
-      blockReason: check.reason || i18n.t("admin:storage.cannotDelete"),
-      description:
-        check.pending_uploads > 0 &&
-        i18n.t("admin:storage.pendingUploads", { count: formatCount(check.pending_uploads) }),
+      confirmLabel: "删除",
+      blockReason: check.reason || "该存储当前不能删除",
+      description: check.pending_uploads > 0 && (
+        <>
+          还有 <span className="tabular-nums">{formatCount(check.pending_uploads)}</span>{" "}
+          个上传进行中，完成后再试
+        </>
+      ),
     });
     return;
   }
   void confirm({
-    title: i18n.t("admin:storage.confirmDelete", { name: target.name }),
+    title: `删除「${target.name}」？`,
     destructive: true,
-    confirmLabel: i18n.t("admin:storage.delete"),
-    description: i18n.t("admin:storage.deleteHint"),
+    confirmLabel: "删除",
+    description: (
+      <>
+        密钥一并删除，桶里的文件<b className="text-foreground">不会</b>被清理
+      </>
+    ),
     onConfirm: async () => {
       await deleteStorage(target.id);
-      toast.success(i18n.t("admin:storage.removed", { name: target.name }));
+      toast.success(`已删除「${target.name}」`);
       onDone();
     },
   });

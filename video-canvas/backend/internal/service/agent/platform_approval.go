@@ -9,7 +9,6 @@ import (
 
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
-	"video-canvas/internal/pkg/logger"
 )
 
 // 平台 API 里审批的三个无状态操作。方案二里审批记录和状态流转归 Agent 服务，Go 只保留和钱、画布、生成任务有关的规则：
@@ -51,7 +50,6 @@ func (b *AgentBridge) ProposeApproval(ctx context.Context, rc RunContext, kind s
 	if err := rc.validate(); err != nil {
 		return nil, err
 	}
-	ctx = logger.WithUser(ctx, rc.UserID)
 	if err := b.authorizePlatformRun(ctx, rc); err != nil {
 		return nil, err
 	}
@@ -107,7 +105,6 @@ func (b *AgentBridge) ResolveApproval(ctx context.Context, rc RunContext, kind s
 	if err := rc.validate(); err != nil {
 		return nil, err
 	}
-	ctx = logger.WithUser(ctx, rc.UserID)
 	if _, ok := approvalTools[kind]; !ok {
 		return nil, errcode.ErrInvalidParams.WithMsg("审批种类不对")
 	}
@@ -159,7 +156,6 @@ func (b *AgentBridge) ExecuteApproval(ctx context.Context, rc RunContext, kind s
 	if err := rc.validate(); err != nil {
 		return nil, err
 	}
-	ctx = logger.WithUser(ctx, rc.UserID)
 	if rc.Mode != model.AgentModeAdmin && o.Status != model.ApprovalRejected {
 		if err := b.authorizePlatformRun(ctx, rc); err != nil {
 			return nil, err

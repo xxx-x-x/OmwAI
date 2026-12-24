@@ -30,7 +30,6 @@ export interface Run {
   userId: string;
   status: string;
   mode: string;
-  locale?: "zh-CN" | "en-US";
   budgetCredits: number;
   collaborationEpoch?: CollaborationEpoch;
   spentCredits: number;
@@ -95,7 +94,6 @@ export interface NewRun {
   userId: string;
   status: string;
   mode: string;
-  locale?: "zh-CN" | "en-US";
   budgetCredits?: number;
   collaborationEpoch?: CollaborationEpoch;
   maxSteps?: number;

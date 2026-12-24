@@ -1,7 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { useModelEstimate } from "@/hooks/use-model-estimate";
-import { planBoardInput } from "@/utils/drama/board-input";
-import i18n from "i18next";
 import { useSharedWorkspace } from "@/hooks/use-shared-workspace";
 import { useRef, useState } from "react";
 import { CircleX, Film, Grid2x2, RotateCw } from "lucide-react";
@@ -35,9 +31,7 @@ function StateMark({ state }: { state: "ok" | "none" | "stale" | "failed" | "run
           state === "stale" ? "bg-primary/15 text-primary" : "bg-destructive/15 text-destructive",
         )}
       >
-        {state === "stale"
-          ? i18n.t("presets:studio.expired")
-          : i18n.t("presets:studio.statusFailed")}
+        {state === "stale" ? "过期" : "失败"}
       </span>
     );
   }
@@ -61,7 +55,7 @@ export function ViewSwitch() {
     [
       {
         key: "board",
-        label: i18n.t("presets:studio.storyboard"),
+        label: "故事板",
         icon: <Grid2x2 />,
         mark: (
           <StateMark
@@ -81,7 +75,7 @@ export function ViewSwitch() {
       },
       {
         key: "video",
-        label: i18n.t("presets:studio.video"),
+        label: "视频",
         icon: <Film />,
         mark: (
           <StateMark state={videoRunning ? "running" : playableTake(selected) ? "ok" : "none"} />
@@ -89,7 +83,7 @@ export function ViewSwitch() {
       },
     ];
   return (
-    <div role="radiogroup" aria-label={i18n.t("presets:studio.preview")} className={PILL}>
+    <div role="radiogroup" aria-label="预览" className={PILL}>
       {items.map((item) => (
         <button
           key={item.key}
@@ -171,39 +165,19 @@ const thumbOf = (src: string) => variantUrl(src, "thumb").url;
 export function BoardStage() {
   const shared = useSharedWorkspace();
   const [preview, setPreview] = useState<{ segment: string; version: string } | null>(null);
-  const { selected, boards, drama, no, assets, prompt, promptView } = useStudio();
-  const input =
-    platformEnabled && !shared && selected && !boards.blocked
-      ? planBoardInput({
-          segment: promptView === "source" ? { ...selected, prompt } : selected,
-          episodeNo: no,
-          hash: "",
-          model: boards.model,
-          template: drama.promptSettings.board.bodies?.board ?? "",
-          assets,
-        }).body?.input
-      : undefined;
-  const estimate = useModelEstimate(boards.model?.key, input);
+  const { selected, boards } = useStudio();
   /** 在大图上按下的位置；抬起时位移够大就换版 */
   const pressX = useRef<number | null>(null);
   if (!selected) return null;
   const status = boards.statusOf(selected);
   const node = boards.nodeOf(selected);
-  const credits = platformEnabled ? estimate : boards.credits > 0 ? boards.credits : null;
-  const blocked =
-    boards.blocked ?? (!selected.prompt.trim() ? i18n.t("presets:studio.emptySource") : null);
+  const credits = boards.credits > 0 ? boards.credits : null;
+  const blocked = boards.blocked ?? (!selected.prompt.trim() ? "片段原稿是空的" : null);
   const generate = () => void boards.generate([selected]);
   const generateLabel = (text: string) => (
     <>
       {text}
-      {credits !== undefined && credits !== null && (
-        <span
-          title={platformEnabled ? i18n.t("common:platform.settlement") : undefined}
-          className="tabular-nums opacity-60"
-        >
-          · {platformEnabled ? `≈${credits} quota` : credits}
-        </span>
-      )}
+      {credits && <span className="tabular-nums opacity-60">· {credits}</span>}
     </>
   );
   const hasImage = (status === "ready" || status === "stale") && !!node?.src;
@@ -231,14 +205,7 @@ export function BoardStage() {
 
   return (
     <BoardSwipe
-      label={
-        versions.length > 1
-          ? i18n.t("presets:studio.storyboardVersions", {
-              number: versionNo,
-              total: versions.length,
-            })
-          : i18n.t("presets:studio.storyboard")
-      }
+      label={versions.length > 1 ? `故事板版本 ${versionNo} / ${versions.length}` : "故事板"}
       onStep={step}
     >
       <div
@@ -278,12 +245,12 @@ export function BoardStage() {
             {/* 大图先铺缩略图，原图加载完再淡入盖上去 */}
             <MediaPreview
               src={local?.src ?? node.src ?? ""}
-              alt={i18n.t("presets:studio.segmentStoryboard", { number: selected.seq + 1 })}
+              alt={`片段 ${selected.seq + 1} 的故事板`}
               mode="full"
             />
             {status === "stale" && (
               <div className="text-primary absolute top-3 left-3 flex h-7 items-center gap-1.5 rounded-full bg-black/70 py-0 pr-1 pl-3 text-[12.5px] ring-1 ring-amber-400/35 backdrop-blur-md">
-                {i18n.t("presets:studio.sourceChanged")}
+                原稿已改
                 <button
                   type="button"
                   disabled={!!shared || !!blocked}
@@ -291,7 +258,7 @@ export function BoardStage() {
                   onClick={generate}
                   className="bg-primary text-primary-foreground h-5 rounded-full px-2.5 text-xs font-semibold disabled:opacity-50"
                 >
-                  {i18n.t("presets:studio.regenerate")}
+                  重新生成
                 </button>
               </div>
             )}
@@ -309,9 +276,7 @@ export function BoardStage() {
             <h3
               className={cn("text-[15px] font-semibold", status === "failed" && "text-destructive")}
             >
-              {status === "failed"
-                ? i18n.t("presets:studio.failed")
-                : i18n.t("presets:studio.noStoryboard")}
+              {status === "failed" ? "生成失败" : "还没有故事板"}
             </h3>
             {status === "failed" && node?.error && (
               <p className="text-muted-foreground -mt-1.5 text-[13px]">{node.error}</p>
@@ -332,7 +297,7 @@ export function BoardStage() {
               key={item.id}
               type="button"
               data-version={item.id}
-              aria-label={i18n.t("presets:studio.storyboardVersion", { id: item.id })}
+              aria-label={`故事板版本 ${item.id}`}
               aria-current={item.id === activeId ? "true" : undefined}
               onClick={() => {
                 if (item.id !== activeId) pick(item.id);
@@ -356,11 +321,7 @@ export function BoardStage() {
       >
         {hasImage && node && node.shotCount > 0 && (
           <span className="text-muted-foreground text-xs tabular-nums">
-            {i18n.t("presets:studio.boardStats", {
-              count: node.shotCount,
-              layout: node.layout.replace("x", "×"),
-              ratio: BOARD_RATIO,
-            })}
+            {node.shotCount} 镜 · {node.layout.replace("x", "×")} · {BOARD_RATIO}
           </span>
         )}
         {/* 生成中框里已经有进度，不再放生成按钮；其余状态都是这一个按钮：没有图写「生成」，有过图或失败写「重新生成」 */}
@@ -374,11 +335,7 @@ export function BoardStage() {
               onClick={generate}
             >
               {hasImage && <RotateCw />}
-              {generateLabel(
-                hasImage || status === "failed"
-                  ? i18n.t("presets:studio.regenerate")
-                  : i18n.t("presets:studio.generateBoard"),
-              )}
+              {generateLabel(hasImage || status === "failed" ? "重新生成" : "生成故事板")}
             </button>
           </div>
         )}
@@ -393,8 +350,7 @@ export function BoardFillButton() {
   const { segments, boards } = useStudio();
   if (segments.length === 0) return null;
   const todo = boards.targets.length;
-  const blocked =
-    boards.blocked ?? (todo === 0 ? i18n.t("presets:studio.allBoardsAvailable") : null);
+  const blocked = boards.blocked ?? (todo === 0 ? "每个片段都有可用的故事板" : null);
   return (
     <Button
       variant="ghost"
@@ -402,12 +358,11 @@ export function BoardFillButton() {
       data-slot="board-fill"
       disabled={!!blocked}
       title={
-        blocked ??
-        i18n.t("presets:studio.fillBoardsHint", { ready: boards.ready, total: segments.length })
+        blocked ?? `生成缺的、失败的和已过期的故事板（已可用 ${boards.ready}/${segments.length}）`
       }
       onClick={() => void boards.fill()}
     >
-      {i18n.t("presets:studio.fillBoards")}
+      批量生成故事板
       {todo > 0 && <span className="tabular-nums opacity-60">· {todo}</span>}
     </Button>
   );
@@ -419,7 +374,7 @@ export function CanvasLocationButton({ nodeId }: { nodeId: string }) {
   return (
     <div className={PILL}>
       <button type="button" className={PILL_BUTTON} onClick={() => openNodeInCanvas(nodeId)}>
-        {i18n.t("presets:studio.openInCanvas")}
+        进入画布查看
       </button>
     </div>
   );

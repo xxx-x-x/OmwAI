@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 
 import type { CheckItemStatus, ProcessorView } from "@/api/admin/image-processor/type.d";
@@ -50,18 +49,17 @@ export function StepCheck({
   processor: ProcessorView | null;
   running: boolean;
 }) {
-  const { t } = useTranslation("admin");
   if (running) {
     return (
       <div className="text-muted-foreground flex items-center gap-2 py-6 text-sm" aria-busy="true">
         <Loader2 className="size-4 animate-spin" />
-        {t("imageProcessor.checking")}
+        校验中…
       </div>
     );
   }
   const check = processor?.check;
   if (!processor || !check) {
-    return <Notice tone="neutral">{t("imageProcessor.unchecked")}</Notice>;
+    return <Notice tone="neutral">尚未校验</Notice>;
   }
   const stale = checkIsStale(processor);
   const imageLine = trialLine(check, "image");
@@ -71,8 +69,8 @@ export function StepCheck({
   return (
     <div className="flex flex-col gap-4">
       {stale && (
-        <Notice tone="warning" title={t("imageProcessor.configChanged")}>
-          {t("imageProcessor.oldResults", { version: check.version })}
+        <Notice tone="warning" title="配置已修改">
+          以下为 v{check.version} 的结果，需重新校验才能发布
         </Notice>
       )}
 
@@ -91,9 +89,9 @@ export function StepCheck({
       </StepList>
 
       <dl className="bg-muted/40 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg border px-3 py-2 text-sm">
-        <dt className="text-muted-foreground">{t("imageProcessor.imageTrial")}</dt>
+        <dt className="text-muted-foreground">图片试跑</dt>
         <TrialValue line={imageLine} />
-        <dt className="text-muted-foreground">{t("imageProcessor.posterTrial")}</dt>
+        <dt className="text-muted-foreground">视频封面试跑</dt>
         <TrialValue line={videoLine} />
       </dl>
 
@@ -101,10 +99,10 @@ export function StepCheck({
         (check.ok ? (
           <Notice
             tone={hasWarn ? "warning" : "success"}
-            title={hasWarn ? t("imageProcessor.publishWarning") : t("imageProcessor.publishPass")}
+            title={hasWarn ? "可以发布，但有提示。" : "全部通过，可以发布。"}
           />
         ) : (
-          <Notice tone="danger" title={t("imageProcessor.publishFail")} />
+          <Notice tone="danger" title="校验未通过，不能发布。" />
         ))}
     </div>
   );

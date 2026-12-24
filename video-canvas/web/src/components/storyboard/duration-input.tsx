@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 
-import { MAX_SHOT_DURATION, MIN_SHOT_DURATION } from "@/constants/storyboard";
 import { cn } from "@/lib/utils";
 import { commitDuration, stepDuration } from "@/utils/storyboard/shots";
 
@@ -19,7 +17,6 @@ export function DurationInput({
   value: number;
   onChange: (value: number) => void;
 }) {
-  const { t } = useTranslation("storyboard");
   const [text, setText] = useState(String(value));
   const [shown, setShown] = useState(value);
   const [flash, setFlash] = useState(false);
@@ -43,14 +40,14 @@ export function DurationInput({
 
   return (
     <label
-      title={t("duration.range", { min: MIN_SHOT_DURATION, max: MAX_SHOT_DURATION })}
+      title="时长范围 1–60 秒"
       className={cn(
         "hover:bg-chrome-hover focus-within:bg-background focus-within:ring-node-ring/60 flex h-9 items-center gap-0.5 rounded-lg px-2 transition-shadow focus-within:ring-1",
         flash && "ring-1 ring-amber-500/60 focus-within:ring-amber-500/60",
       )}
     >
       <input
-        aria-label={t("duration.label")}
+        aria-label="时长（秒）"
         inputMode="decimal"
         value={text}
         onChange={(e) => setText(e.target.value)}

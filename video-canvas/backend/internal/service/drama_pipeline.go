@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"video-canvas/internal/drama"
-	"video-canvas/internal/llmgateway"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
 	"video-canvas/internal/pkg/idcodec"
@@ -98,8 +97,6 @@ func (s *DramaService) currentCheckpoint(ctx context.Context, j *model.DramaJob)
 
 // HandleDrama 执行一个短剧步骤；模型业务失败退款，数据库错误交给River恢复。
 func (s *DramaService) HandleDrama(ctx context.Context, userID, dramaID, jobID uint64) error {
-	ctx = llmgateway.WithRelayJob(ctx, "drama", jobID)
-	ctx = logger.WithUser(ctx, userID)
 	// 1. 在项目锁内领取任务；终态重复投递不会再调用模型。
 	run, err := s.startDrama(ctx, userID, dramaID, jobID)
 	if errors.Is(err, repository.ErrNotFound) {
@@ -218,7 +215,7 @@ func (s *DramaService) executeDrama(ctx context.Context, run *dramaRun) (*dramaR
 	case "storyboard":
 		return s.runStoryboard(ctx, run, vars, selected)
 	default:
-		err = errcode.ErrInvalidParams.WithText("errors.drama.unsupportedStep", "不支持的流水线步骤", nil)
+		err = errcode.ErrInvalidParams.WithMsg("不支持的流水线步骤")
 	}
 	return result, err
 }
@@ -254,7 +251,7 @@ func (s *DramaService) runBreakdown(ctx context.Context, run *dramaRun, vars map
 func (s *DramaService) runAssetPrompts(ctx context.Context, run *dramaRun, vars map[string]any) (*dramaResult, error) {
 	var assets []DramaCanvasAsset
 	if e := json.Unmarshal(run.job.InputJSON, &assets); e != nil || len(assets) == 0 {
-		return nil, errcode.ErrDramaStepNotReady.WithText("errors.drama.missingAssetPrompts", "没有待生成提示词的新资产", nil)
+		return nil, errcode.ErrDramaStepNotReady.WithMsg("没有待生成提示词的新资产")
 	}
 	if s.canvas == nil {
 		return nil, errcode.ErrInternal
@@ -270,7 +267,7 @@ func (s *DramaService) runAssetPrompts(ctx context.Context, run *dramaRun, vars 
 	}
 	result := &dramaResult{cost: cp.Cost}
 	if len(cp.Filtered) > 0 {
-		result.failure = filteredError(cp.Filtered)
+		result.failure = errcode.ErrDramaContentFiltered.WithMsg(filteredMessage(cp.Filtered))
 	}
 	return result, nil
 }

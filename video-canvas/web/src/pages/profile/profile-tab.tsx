@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useEffect, useState, type FormEvent } from "react";
 import { useDropzone, type FileRejection } from "react-dropzone";
 import { LoaderCircle, Lock, Trash2, Upload } from "lucide-react";
@@ -43,7 +42,6 @@ const CARD = "bg-card ring-foreground/10 grid content-start gap-3 rounded-xl p-4
  * 值有变化才能保存，保存中禁用并转圈。成功后身份卡与所有头像菜单同步刷新。
  */
 function NicknameCard() {
-  const { t } = useTranslation("profile");
   const me = useMeStore((state) => state.me);
   const updateNickname = useMeStore((state) => state.updateNickname);
   const [value, setValue] = useState(me?.nickname ?? "");
@@ -70,7 +68,7 @@ function NicknameCard() {
     setSaving(true);
     try {
       await updateNickname(value.trim());
-      toast.success(t("nicknameUpdated"));
+      toast.success("昵称已更新");
     } catch (error) {
       if (error instanceof ApiError && error.code === INVALID_PARAM_CODE) {
         setServerError(error.message);
@@ -83,7 +81,7 @@ function NicknameCard() {
   return (
     <form className={CARD} onSubmit={submit} noValidate>
       <div className="grid gap-1.5">
-        <Label htmlFor="profile-nickname">{t("nickname")}</Label>
+        <Label htmlFor="profile-nickname">昵称</Label>
         <Input
           id="profile-nickname"
           autoComplete="nickname"
@@ -109,16 +107,16 @@ function NicknameCard() {
         </p>
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="profile-username">{t("username")}</Label>
+        <Label htmlFor="profile-username">用户名</Label>
         <Input id="profile-username" value={me.username} disabled readOnly />
         <p className="text-muted-foreground flex items-center gap-1 text-xs">
           <Lock className="size-3" />
-          {t("usernameHint")}
+          用户名是登录凭据，不能修改
         </p>
       </div>
       <Button type="submit" className="justify-self-start" disabled={!canSave}>
         {saving && <LoaderCircle className="animate-spin" />}
-        {saving ? t("saving") : t("save")}
+        {saving ? "保存中" : "保存"}
       </Button>
     </form>
   );
@@ -129,7 +127,6 @@ function NicknameCard() {
  * 再弹圆形裁剪框。已有头像时可以移除（二次确认）。
  */
 function AvatarCard() {
-  const { t } = useTranslation("profile");
   const me = useMeStore((state) => state.me);
   const removeAvatar = useMeStore((state) => state.removeAvatar);
   const [fileError, setFileError] = useState("");
@@ -166,7 +163,7 @@ function AvatarCard() {
     setRemoving(true);
     try {
       await removeAvatar();
-      toast.success(t("avatarRemoved"));
+      toast.success("头像已移除");
       setConfirmOpen(false);
     } finally {
       setRemoving(false);
@@ -176,8 +173,10 @@ function AvatarCard() {
   return (
     <section className={CARD}>
       <div>
-        <h2 className="text-sm font-semibold">{t("avatar")}</h2>
-        <p className="text-muted-foreground text-xs">{t("avatarHint")}</p>
+        <h2 className="text-sm font-semibold">头像</h2>
+        <p className="text-muted-foreground text-xs">
+          支持 PNG / JPEG / WebP / GIF，原图不超过 10MB。上传前先裁剪成圆形；动图会保存为静态图。
+        </p>
       </div>
       <div
         {...getRootProps({
@@ -187,12 +186,12 @@ function AvatarCard() {
           ),
         })}
       >
-        <input {...getInputProps({ "aria-label": t("chooseAvatar") })} />
+        <input {...getInputProps({ "aria-label": "选择头像图片" })} />
         <UserAvatar userId={me.id} name={displayName(me)} src={me.avatarUrl} size={72} />
         <div className="grid min-w-0 gap-2">
           <Button variant="outline" size="sm" className="justify-self-start" onClick={open}>
             <Upload />
-            {t("newAvatar")}
+            上传新头像
           </Button>
           {me.avatarUrl ? (
             <Button
@@ -202,10 +201,10 @@ function AvatarCard() {
               onClick={() => setConfirmOpen(true)}
             >
               <Trash2 />
-              {t("removeAvatar")}
+              移除头像
             </Button>
           ) : (
-            <span className="text-muted-foreground text-xs">{t("dropAvatar")}</span>
+            <span className="text-muted-foreground text-xs">也可以把图片拖到这里</span>
           )}
         </div>
       </div>
@@ -220,18 +219,20 @@ function AvatarCard() {
       <AlertDialog open={confirmOpen} onOpenChange={(next) => !removing && setConfirmOpen(next)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("confirmRemove")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("removeHint")}</AlertDialogDescription>
+            <AlertDialogTitle>移除头像？</AlertDialogTitle>
+            <AlertDialogDescription>
+              移除后显示首字母头像，可以随时重新上传。
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={removing}>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogCancel disabled={removing}>取消</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={removing}
               onClick={() => void confirmRemove()}
             >
               {removing && <LoaderCircle className="animate-spin" />}
-              {t("remove")}
+              移除
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

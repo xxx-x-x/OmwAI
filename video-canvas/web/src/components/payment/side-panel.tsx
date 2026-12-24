@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import {
   CircleCheckBig,
@@ -21,8 +20,8 @@ import { CheckoutQr } from "./checkout-qr";
 
 /** 支付方式图标底色：品牌色，两个支付方式一眼能分开 */
 const METHOD_BADGE: Record<PayMethod, { text: string; className: string }> = {
-  wechat: { text: "wechatBadge", className: "bg-[#07c160]" },
-  alipay: { text: "alipayBadge", className: "bg-[#1677ff]" },
+  wechat: { text: "微", className: "bg-[#07c160]" },
+  alipay: { text: "支", className: "bg-[#1677ff]" },
 };
 
 /** 用到「当前时间」的组件：每秒走一次，只更新自己，不让整个弹窗重绘 */
@@ -63,31 +62,30 @@ export function ConfirmPanel({
   onSelectMethod,
   onSubmit,
 }: ConfirmPanelProps) {
-  const { t } = useTranslation("payment");
   const anyAvailable = methods.some((m) => m.available);
   const total = product ? product.baseCredits + product.bonusCredits : 0;
   return (
     <div className="bg-card flex flex-col gap-3 rounded-xl border p-4">
-      <div className="text-muted-foreground text-xs">{t("current")}</div>
+      <div className="text-muted-foreground text-xs">当前选择</div>
       {product ? (
         <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-sm">
-          <dt className="text-muted-foreground">{t("baseCredits")}</dt>
+          <dt className="text-muted-foreground">基础积分</dt>
           <dd className="font-mono tabular-nums">{formatCredits(product.baseCredits)}</dd>
-          <dt className="text-muted-foreground">{t("bonusCredits")}</dt>
+          <dt className="text-muted-foreground">赠送积分</dt>
           <dd className="font-mono tabular-nums">
             {product.bonusCredits ? `+${formatCredits(product.bonusCredits)}` : "—"}
           </dd>
-          <dt className="text-muted-foreground">{t("totalCredits")}</dt>
+          <dt className="text-muted-foreground">到账合计</dt>
           <dd className="font-mono font-semibold tabular-nums">{formatCredits(total)}</dd>
         </dl>
       ) : (
-        <p className="text-muted-foreground text-sm">{t("choose")}</p>
+        <p className="text-muted-foreground text-sm">请先选择一档积分</p>
       )}
       <div className="flex items-baseline justify-between border-t pt-3">
-        <span className="text-muted-foreground text-sm">{t("amount")}</span>
+        <span className="text-muted-foreground text-sm">实付金额</span>
         <b className="text-2xl tabular-nums">{product ? formatYuan(product.priceFen) : "—"}</b>
       </div>
-      <div className="grid gap-1.5" role="group" aria-label={t("method")}>
+      <div className="grid gap-1.5" role="group" aria-label="支付方式">
         {methods.map((m) => {
           const badge = METHOD_BADGE[m.method];
           const selected = method === m.method && m.available;
@@ -111,7 +109,7 @@ export function ConfirmPanel({
                   badge.className,
                 )}
               >
-                {t(badge.text)}
+                {badge.text}
               </span>
               <span>{METHOD_LABEL[m.method]}</span>
               {!m.available && m.reason ? (
@@ -137,10 +135,12 @@ export function ConfirmPanel({
         onClick={onSubmit}
       >
         {submitting ? <Loader2 className="animate-spin" /> : null}
-        {submitting ? t("submitting") : anyAvailable ? t("pay") : t("disabled")}
+        {submitting ? "正在下单…" : anyAvailable ? "立即支付" : "暂未开放支付"}
       </Button>
       <p className="text-muted-foreground text-center text-[11px]">
-        {anyAvailable ? t("terms") : t("methodsUnavailable")}
+        {anyAvailable
+          ? "积分长期有效 · 支付成功即时到账 · 不支持退款"
+          : "两种支付方式都不可用，请联系管理员"}
       </p>
     </div>
   );
@@ -161,7 +161,6 @@ interface CheckoutPanelProps {
 
 /** 收银面板：二维码或跳转按钮、倒计时、我已完成支付、取消 */
 export function CheckoutPanel({ order, onCheck, onCancel, onReorder, busy }: CheckoutPanelProps) {
-  const { t } = useTranslation("payment");
   const now = useNow(true);
   const left = remainingSeconds(order.expiresAt, now);
   const expired = left === 0;
@@ -177,7 +176,7 @@ export function CheckoutPanel({ order, onCheck, onCancel, onReorder, busy }: Che
             method.className,
           )}
         >
-          {t(method.text)}
+          {method.text}
         </span>
         <b className="text-sm">{METHOD_LABEL[order.method]}</b>
         <b className="ml-auto text-lg tabular-nums">{formatYuan(order.amountFen)}</b>
@@ -190,69 +189,71 @@ export function CheckoutPanel({ order, onCheck, onCancel, onReorder, busy }: Che
             expired={expired}
           />
           <p className="text-muted-foreground text-center text-xs">
-            {t("scan", { method: t(order.method), amount: formatYuan(order.amountFen) })}
+            请使用{order.method === "wechat" ? "微信" : "支付宝"}扫码支付{" "}
+            {formatYuan(order.amountFen)}
           </p>
         </>
       ) : checkout ? (
         <div className="grid place-items-center gap-2 rounded-lg border px-3 py-4 text-center">
           <ExternalLink className="size-5" />
-          <span className="text-sm">{t("newTab")}</span>
+          <span className="text-sm">在新标签页完成付款</span>
           <Button
             className="w-full"
             disabled={expired}
             onClick={() => window.open(checkout.value, "_blank", "noopener,noreferrer")}
           >
-            {t("gotoPay", { method: METHOD_LABEL[order.method] })}
+            前往{METHOD_LABEL[order.method]}付款
           </Button>
-          <span className="text-muted-foreground text-[11px]">{t("returnAfter")}</span>
+          <span className="text-muted-foreground text-[11px]">
+            付款完成后回到这里，系统会自动确认。
+          </span>
         </div>
       ) : null}
       <div className="text-muted-foreground flex items-center justify-center gap-1.5 text-xs">
         <Timer className="size-3.5" />
         <span className="font-mono tabular-nums">
-          {expired ? t("expired") : t("remaining", { time: formatCountdown(left) })}
+          {expired ? "已过期" : `剩余 ${formatCountdown(left)}`}
         </span>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-muted-foreground">{t("creditedCredits")}</dt>
+        <dt className="text-muted-foreground">到账积分</dt>
         <dd className="text-right font-mono tabular-nums">{formatCredits(order.credits)}</dd>
-        <dt className="text-muted-foreground">{t("orderNo")}</dt>
+        <dt className="text-muted-foreground">订单号</dt>
         <dd className="text-right font-mono text-[11px] break-all">{order.orderNo}</dd>
       </dl>
       {expired ? (
         <Button onClick={onReorder} disabled={busy}>
-          {t("reorder")}
+          重新下单
         </Button>
       ) : (
         <>
           <Button onClick={onCheck} disabled={busy}>
-            <RefreshCw /> {t("paid")}
+            <RefreshCw /> 我已完成支付
           </Button>
           <Button variant="outline" onClick={onCancel} disabled={busy}>
-            {t("cancelOrder")}
+            取消订单
           </Button>
         </>
       )}
-      <p className="text-muted-foreground text-[11px]">{t("closeHint")}</p>
+      <p className="text-muted-foreground text-[11px]">
+        关闭弹窗不影响订单：结果会自动推送，再次打开商城会回到这里。
+      </p>
     </div>
   );
 }
 
 /** 到账成功面板 */
 export function SuccessPanel({ order, onContinue }: { order: OrderDto; onContinue: () => void }) {
-  const { t } = useTranslation("payment");
   return (
     <div className="bg-card flex flex-col items-center gap-2 rounded-xl border px-4 py-7 text-center">
       <CircleCheckBig className="text-status-success size-9" />
-      <b className="text-lg">{t("added", { count: formatCredits(order.credits) })}</b>
+      <b className="text-lg">已到账 +{formatCredits(order.credits)} 积分</b>
       <p className="text-muted-foreground text-xs">
-        {order.latePaid ? t("latePayment") : t("success")}
+        {order.latePaid ? "这笔是订单关闭后才收到的付款，已照常入账。" : "支付成功，积分已入账。"}
       </p>
-      <span className="text-muted-foreground font-mono text-[11px]">
-        {t("orderNumber", { number: order.orderNo })}
-      </span>
+      <span className="text-muted-foreground font-mono text-[11px]">订单号 {order.orderNo}</span>
       <Button className="mt-1" onClick={onContinue}>
-        {t("continue")}
+        继续充值
       </Button>
     </div>
   );
@@ -260,23 +261,19 @@ export function SuccessPanel({ order, onContinue }: { order: OrderDto; onContinu
 
 /** 订单已关闭面板（过期、取消、在别处被关闭） */
 export function ClosedPanel({ order, onBack }: { order: OrderDto; onBack: () => void }) {
-  const { t } = useTranslation("payment");
   const reason =
     order.closeReason === "timeout"
-      ? t("timeout")
+      ? "订单已过期。"
       : order.closeReason === "admin"
-        ? t("adminClosed")
-        : t("closedReason");
+        ? "管理员关闭了这笔订单。"
+        : "订单已关闭。";
   return (
     <div className="bg-card flex flex-col items-center gap-2 rounded-xl border px-4 py-7 text-center">
       <CircleSlash className="text-muted-foreground size-8" />
-      <b>{t("closed")}</b>
-      <p className="text-muted-foreground text-xs">
-        {reason}
-        {t("paidLater")}
-      </p>
+      <b>订单已关闭</b>
+      <p className="text-muted-foreground text-xs">{reason}如果已经付款，会在确认后自动到账。</p>
       <Button variant="outline" onClick={onBack}>
-        {t("chooseAgain")}
+        重新选择
       </Button>
     </div>
   );
@@ -284,15 +281,16 @@ export function ClosedPanel({ order, onBack }: { order: OrderDto; onBack: () => 
 
 /** 异常面板：金额等核对不通过，不自动入账，等管理员处理 */
 export function AbnormalPanel({ order, onBack }: { order: OrderDto; onBack: () => void }) {
-  const { t } = useTranslation("payment");
   return (
     <div className="bg-card flex flex-col items-center gap-2 rounded-xl border px-4 py-7 text-center">
       <OctagonAlert className="text-destructive size-8" />
-      <b>{t("abnormal")}</b>
-      <p className="text-muted-foreground text-xs">{t("contactAdmin")}</p>
-      <span className="font-mono text-[11px]">{t("orderNumber", { number: order.orderNo })}</span>
+      <b>支付金额异常</b>
+      <p className="text-muted-foreground text-xs">
+        已通知管理员处理，请保留付款凭证并联系管理员。
+      </p>
+      <span className="font-mono text-[11px]">订单号 {order.orderNo}</span>
       <Button variant="outline" onClick={onBack}>
-        {t("back")}
+        返回
       </Button>
     </div>
   );

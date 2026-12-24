@@ -15,7 +15,6 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/datatypes"
 
-	"video-canvas/internal/config"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
 	"video-canvas/internal/pkg/logger"
@@ -37,10 +36,10 @@ func (s *GenerationTaskService) Create(ctx context.Context, userID uint64, idemp
 		nodes = []string{req.NodeID}
 	}
 	if len(idempotencyKey) > maxIdempotencyKeyLen-len("#9") {
-		return nil, errcode.ErrInvalidParams.WithText("errors.task.idempotencyLength", "Idempotency-Key 过长", nil)
+		return nil, errcode.ErrInvalidParams.WithMsg("Idempotency-Key 过长")
 	}
 	if req.Collaboration != nil && (req.CanvasID == 0 || !sameCollaborationGenerationNode(nodes) || idempotencyKey == "") {
-		return nil, errcode.ErrInvalidParams.WithText("errors.task.collabNode", "协作生成需要一个已保存的画布节点和请求编号", nil)
+		return nil, errcode.ErrInvalidParams.WithMsg("协作生成需要一个已保存的画布节点和请求编号")
 	}
 	idempotencyKey, err := automationGenerationKey(ctx, userID, req, idempotencyKey)
 	if err != nil {
@@ -63,12 +62,9 @@ func (s *GenerationTaskService) Create(ctx context.Context, userID uint64, idemp
 		}
 	}
 	if allFound(existing) {
-		return taskItems(ctx, nodes, existing, nil), nil
+		return taskItems(nodes, existing, nil), nil
 	}
 
-	if binding := req.Collaboration; config.GatewayBilling() && binding != nil && (binding.MaxCredits != nil || binding.Budget != nil) {
-		return nil, errcode.ErrGenerationBudget
-	}
 	// 3. 冻结模型快照（模型 revision + 渠道配置 + 插件版本）：任务此后只按快照执行，运营改配置不影响进行中的任务
 	snap, err := s.snapshotFor(ctx, req)
 	if err != nil {
@@ -93,12 +89,9 @@ func (s *GenerationTaskService) Create(ctx context.Context, userID uint64, idemp
 	caps := snap.Model.Capabilities
 	n := modelcfg.FanoutCount(caps, input)
 	if n != len(nodes) {
-		return nil, errcode.ErrInvalidParams.WithText("errors.task.nodeCount", "node_ids 的数量（{{actual}}）必须等于生成数量（{{expected}}）", map[string]any{"actual": len(nodes), "expected": n})
+		return nil, errcode.ErrInvalidParams.WithMsg(fmt.Sprintf("node_ids 的数量（%d）必须等于生成数量（%d）", len(nodes), n))
 	}
-	one := 0
-	if !config.GatewayBilling() {
-		one = max(modelcfg.Quote(snap.Model.Pricing, caps, modelcfg.SpecFromInput(input, caps.System)), 0)
-	}
+	one := max(modelcfg.Quote(snap.Model.Pricing, caps, modelcfg.SpecFromInput(input, caps.System)), 0)
 	if binding := req.Collaboration; binding != nil && binding.MaxCredits != nil {
 		budget := *binding.MaxCredits
 		if budget < 0 || one > budget/len(nodes) {
@@ -116,7 +109,7 @@ func (s *GenerationTaskService) Create(ctx context.Context, userID uint64, idemp
 	if err != nil {
 		return nil, err
 	}
-	return taskItems(ctx, nodes, existing, errs), nil
+	return taskItems(nodes, existing, errs), nil
 }
 
 func automationGenerationKey(ctx context.Context, user uint64, req *model.CreateGenerationTaskReq, idempotencyKey string) (string, error) {
@@ -132,7 +125,7 @@ func automationGenerationKey(ctx context.Context, user uint64, req *model.Create
 		return "", errcode.ErrForbidden
 	}
 	if req.Collaboration.Budget != nil {
-		return "", errcode.ErrInvalidParams.WithText("errors.task.fixedBudget", "自动化任务使用凭据的固定预算", nil)
+		return "", errcode.ErrInvalidParams.WithMsg("自动化任务使用凭据的固定预算")
 	}
 	digest := sha256.Sum256([]byte(idempotencyKey))
 	return fmt.Sprintf("%s%d:%x", model.CanvasAutomationBudgetPrefix, key.ID, digest), nil
@@ -166,7 +159,7 @@ func collaborationGenerationRequestHash(req *model.CreateGenerationTaskReq) (str
 // matchCollaborationGenerationRequest 拒绝跨画布、跨版本或使用不同输入的幂等键重用。
 func matchCollaborationGenerationRequest(task *model.GenerationTask, hash string) error {
 	if task != nil && task.CollaborationRequestHash != hash {
-		return errcode.ErrCanvasConflict.WithText("errors.task.requestConflict", "生成请求编号已用于不同的生成内容", nil)
+		return errcode.ErrCanvasConflict.WithMsg("生成请求编号已用于不同的生成内容")
 	}
 	return nil
 }
@@ -291,12 +284,12 @@ func allFound(tasks []*model.GenerationTask) bool {
 
 // taskItems 按节点顺序组装响应：有任务给任务，否则给这个节点的错误。
 // 业务错误（errcode）原样带出 HTTP 状态与错误码，前端可以继续按状态码给文案；其它错误记日志后按内部错误返回。
-func taskItems(ctx context.Context, nodes []string, tasks []*model.GenerationTask, errs []error) *model.CreateGenerationTaskResp {
+func taskItems(nodes []string, tasks []*model.GenerationTask, errs []error) *model.CreateGenerationTaskResp {
 	items := make([]model.CreateTaskItem, len(nodes))
 	for i, nodeID := range nodes {
 		items[i].NodeID = nodeID
 		if tasks[i] != nil {
-			items[i].Task = localizedTaskView(ctx, tasks[i])
+			items[i].Task = taskView(tasks[i])
 			continue
 		}
 		var e *errcode.Error
@@ -318,11 +311,11 @@ func (s *GenerationTaskService) SubmitTest(ctx context.Context, userID uint64, s
 	if existing, err := s.findIdempotent(ctx, s.repo, userID, key); err != nil {
 		return nil, err
 	} else if existing != nil {
-		return localizedTaskView(ctx, existing), nil
+		return taskView(existing), nil
 	}
 	// 1. 快照必须有效
 	if snap == nil {
-		return nil, errcode.ErrInvalidParams.WithText("errors.task.testConfig", "缺少试跑配置", nil)
+		return nil, errcode.ErrInvalidParams.WithMsg("缺少试跑配置")
 	}
 
 	// 2. 与正式提交同样的输入校验与素材归属校验（素材必须属于发起试跑的管理员）
@@ -354,7 +347,7 @@ func (s *GenerationTaskService) SubmitTest(ctx context.Context, userID uint64, s
 			return nil, findErr
 		}
 		if existing != nil {
-			return localizedTaskView(ctx, existing), nil
+			return taskView(existing), nil
 		}
 	}
 	if err != nil {
@@ -362,7 +355,7 @@ func (s *GenerationTaskService) SubmitTest(ctx context.Context, userID uint64, s
 	}
 
 	// 4. 不推送（is_test 任务对普通用户不可见，管理端自己轮询 GetTestTask）
-	return localizedTaskView(ctx, task), nil
+	return taskView(task), nil
 }
 
 // findIdempotent 按幂等键查已存在的任务；key 为空或没找到返回 (nil, nil)。q 可以是仓储本身，也可以是事务。
@@ -387,9 +380,9 @@ func (s *GenerationTaskService) FindAgentTask(ctx context.Context, run *model.Ag
 		return nil, err
 	}
 	if task.AgentRunID != run.ID || task.CollaborationEpoch != run.CollaborationEpoch || task.CanvasProjectID == nil || *task.CanvasProjectID != run.CanvasID {
-		return nil, errcode.ErrInvalidParams.WithText("errors.task.runMismatch", "任务编号不属于本次小镜运行", nil)
+		return nil, errcode.ErrInvalidParams.WithMsg("任务编号不属于本次小镜运行")
 	}
-	return localizedTaskView(ctx, task), nil
+	return taskView(task), nil
 }
 
 // snapshotFor 取模型的当前快照并核对种类：模型不存在 / 未发布 / 已下架 / 渠道或插件不可用统一返回“模型不可用”；
@@ -403,7 +396,7 @@ func (s *GenerationTaskService) snapshotFor(ctx context.Context, req *model.Crea
 		return nil, err
 	}
 	if snap.Model.Kind != req.Kind {
-		return nil, errcode.ErrTaskInput.WithText("errors.task.kindMismatch", "生成参数不合法：模型的生成种类与请求不一致", nil)
+		return nil, errcode.ErrTaskInput.WithMsg(taskUserVisibleErrPrefix + "模型的生成种类与请求不一致")
 	}
 	return snap, nil
 }
@@ -433,39 +426,14 @@ func (s *GenerationTaskService) fillTask(task *model.GenerationTask, snap *provi
 	return nil
 }
 
-type generationUserLocker interface {
-	// LockGenerationUser 在事务内按用户串行化任务提交。
-	LockGenerationUser(context.Context, uint64) error
-}
-
-// lockGenerationUser 让同一用户的提交串行化；网关模式不用积分账户，以事务建议锁保护幂等与排队上限。
-func lockGenerationUser(ctx context.Context, tx repository.GenerationTaskTx, userID uint64, initial int, gateway bool) (*model.UserCredit, error) {
-	if gateway {
-		locker, ok := tx.(generationUserLocker)
-		if !ok {
-			return nil, errors.New("缺少生成任务用户锁")
-		}
-		return nil, locker.LockGenerationUser(ctx, userID)
-	}
-	if err := tx.EnsureCredit(ctx, userID, initial); err != nil {
-		return nil, err
-	}
-	return tx.LockCredit(ctx, userID)
-}
-
-// insertAndFreeze 在单个事务里：锁用户 → 幂等复查 → 校验排队上限 → 插入任务 → 本地模式冻结积分 → 入队。
+// insertAndFreeze 在单个事务里：锁账户 → 幂等复查 → 校验余额与排队上限 → 插入任务 → 冻结积分 → 写 freeze 流水 → 入队。
 // 任何一步失败整体回滚，不会出现“积分冻结了但任务没创建”。命中幂等键（事务内复查或唯一索引冲突）时返回已存在的任务。
 func (s *GenerationTaskService) insertAndFreeze(ctx context.Context, task *model.GenerationTask) (*model.GenerationTask, error) {
 	userID, key, credits := task.UserID, task.IdempotencyKey, task.Credits
 	// 事务外先读初始积分与并发上限：它们是设置读取，不属于积分事务，也避免在持有账户行锁时多做查询
-	gateway := config.GatewayBilling()
-	var initial int
-	var err error
-	if !gateway {
-		initial, err = s.initialCredits(ctx)
-		if err != nil {
-			return nil, err
-		}
+	initial, err := s.initialCredits(ctx)
+	if err != nil {
+		return nil, err
 	}
 	maxActive, err := s.maxActiveTasks(ctx, userID)
 	if err != nil {
@@ -495,8 +463,12 @@ func (s *GenerationTaskService) insertAndFreeze(ctx context.Context, task *model
 				return err
 			}
 		}
-		// 1. 锁住用户，本地模式同时惰性创建并读取积分账户。
-		acc, err := lockGenerationUser(ctx, tx, userID, initial, gateway)
+		// 1. 惰性创建积分账户（初始积分来自系统设置，缺省 config；真正建出新账户时仓储会在同一事务补写 initial 流水），
+		//    再对账户行加锁：同一个用户的并发提交在这里被串行化，余额与并发数的检查因此不会被并发穿透
+		if err := tx.EnsureCredit(ctx, userID, initial); err != nil {
+			return err
+		}
+		acc, err := tx.LockCredit(ctx, userID)
 		if err != nil {
 			return err
 		}
@@ -506,7 +478,7 @@ func (s *GenerationTaskService) insertAndFreeze(ctx context.Context, task *model
 		}
 		// 3. 可用余额 = 余额 - 冻结，不足返回 402；未完成的任务数（含排队等名额的）不能超过“并发上限 × 排队倍数”，超过返回 429。
 		//    并发上限本身不在这里拦：超出并发的任务照常创建、排队，等前面的完成后才拿到用户名额（见 AcquireSlot）
-		if !gateway && acc.Balance-acc.Frozen < credits {
+		if acc.Balance-acc.Frozen < credits {
 			return errcode.ErrInsufficientCredits
 		}
 		active, err := tx.CountActive(ctx, userID)
@@ -525,10 +497,7 @@ func (s *GenerationTaskService) insertAndFreeze(ctx context.Context, task *model
 		if !inserted {
 			return errIdempotentConflict
 		}
-		// 5. 网关计费只入队；本地计费先冻结并写流水。
-		if gateway {
-			return tx.EnqueueTask(ctx, task)
-		}
+		// 5. 冻结积分并写 freeze 流水（流水需要任务 id，所以在插入任务之后）
 		if err := tx.AddCredit(ctx, userID, 0, credits); err != nil {
 			return err
 		}
@@ -543,10 +512,10 @@ func (s *GenerationTaskService) insertAndFreeze(ctx context.Context, task *model
 		return s.repo.FindByIdempotencyKey(ctx, userID, key)
 	}
 	if errors.Is(err, repository.ErrCanvasCollaborationActive) {
-		return nil, errcode.ErrCanvasCollaborationActive.WithText("errors.task.collabEntry", "协作画布需要通过协作生成入口提交任务", nil)
+		return nil, errcode.ErrCanvasCollaborationActive.WithMsg("协作画布需要通过协作生成入口提交任务")
 	}
 	if errors.Is(err, repository.ErrCanvasCollaborationInput) {
-		return nil, errcode.ErrCanvasConflict.WithText("errors.task.collabInputChanged", repository.ErrCanvasCollaborationInput.Error(), nil)
+		return nil, errcode.ErrCanvasConflict.WithMsg(err.Error())
 	}
 	if errors.Is(err, repository.ErrCanvasGenerationBudget) || errors.Is(err, repository.ErrCanvasCollaborationOpID) || errors.Is(err, repository.ErrCanvasCollaborationInvalidBatch) {
 		return nil, collaborationError(err)

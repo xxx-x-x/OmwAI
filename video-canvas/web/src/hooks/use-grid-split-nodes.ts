@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import { useCallback } from "react";
 import { useReactFlow } from "@xyflow/react";
 import { toast } from "sonner";
@@ -49,7 +48,7 @@ export function useGridSplitNodes() {
       const source = getNode(nodeId);
       if (!source || isGroupNode(source) || !source.data.src) return 0;
       if (splitting.has(nodeId)) {
-        toast(i18n.t("canvas:useGridSplitNodes.busy"));
+        toast("正在切分，请稍候");
         return 0;
       }
       const src = source.data.src;
@@ -94,8 +93,8 @@ export function useGridSplitNodes() {
         } else if (result.failed > 0) {
           toast.error(
             result.failed === 1
-              ? i18n.t("canvas:useGridSplitNodes.failedOne")
-              : i18n.t("canvas:useGridSplitNodes.failedMany", { count: result.failed }),
+              ? "有 1 个宫格处理失败，可以在节点上重试"
+              : `有 ${result.failed} 个宫格处理失败，可以在节点上重试`,
           );
         }
       } finally {

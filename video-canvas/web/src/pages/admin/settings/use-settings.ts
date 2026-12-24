@@ -16,7 +16,7 @@ import { useAliveRef, type LoadStatus } from "../use-admin";
  * @param fetcher 读取接口
  * @returns 数据、加载状态、刷新与直接替换数据的方法
  */
-export function useSettings<T>(fetcher: () => Promise<T>) {
+function useSettings<T>(fetcher: () => Promise<T>) {
   const aliveRef = useAliveRef();
   const [data, setData] = useState<T | null>(null);
   const [status, setStatus] = useState<LoadStatus>("loading");

@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import type { AgentEventDto, AgentWatchBatchDto, AgentWatchTaskDto } from "@/api/agent/type";
 
 import type { AgentSessionState } from "./session-state";
@@ -12,14 +10,9 @@ export type WatchTaskView = {
   nodeId: string;
   /** 节点标题 */
   label: string;
-  /** 任务进展：生成中 / 成功 / 失败（结束了但没成功的都算失败） */
-  state: WatchTaskState;
-  /** 状态文字，读取时按当前界面语言翻译（getter，不缓存译文） */
-  readonly statusText: string;
+  /** 生成中 / 成功 / 失败 */
+  statusText: "生成中" | "成功" | "失败";
 };
-
-/** 监听条里任务的进展 */
-export type WatchTaskState = "running" | "succeeded" | "failed";
 
 /** 监听条要显示的内容：多批合并后的进度 */
 export type WatchSummary = {
@@ -31,8 +24,8 @@ export type WatchSummary = {
   failed: number;
   /** 有批已全部结束、在等当前运行结束后交给 Agent */
   queued: boolean;
-  /** 条上的一句话，读取时按当前界面语言翻译（getter，不缓存译文） */
-  readonly text: string;
+  /** 条上的一句话 */
+  text: string;
   /** 逐个任务（按批的顺序） */
   tasks: WatchTaskView[];
 };
@@ -45,19 +38,12 @@ export function activeWatches(state: AgentSessionState): AgentWatchBatchDto[] {
   return Object.values(state.watches).filter((b) => ACTIVE_WATCH_STATES.includes(b.state));
 }
 
-const taskView = (t: AgentWatchTaskDto): WatchTaskView => {
-  const state: WatchTaskState =
-    t.status === "pending" ? "running" : t.task_status === "succeeded" ? "succeeded" : "failed";
-  return {
-    taskId: t.task_id,
-    nodeId: t.node_id,
-    label: t.label,
-    state,
-    get statusText() {
-      return i18n.t(`agent:watch.taskState.${state}`);
-    },
-  };
-};
+const taskView = (t: AgentWatchTaskDto): WatchTaskView => ({
+  taskId: t.task_id,
+  nodeId: t.node_id,
+  label: t.label,
+  statusText: t.status === "pending" ? "生成中" : t.task_status === "succeeded" ? "成功" : "失败",
+});
 
 /**
  * 把进行中的批合并成监听条的内容；没有批返回 null（条不显示）。
@@ -68,20 +54,12 @@ export function summarizeWatches(batches: readonly AgentWatchBatchDto[]): WatchS
   const tasks = batches.flatMap((b) => b.tasks.map(taskView));
   const total = batches.reduce((n, b) => n + b.total, 0);
   const settled = batches.reduce((n, b) => n + b.settled, 0);
-  const failed = tasks.filter((t) => t.state === "failed").length;
+  const failed = tasks.filter((t) => t.statusText === "失败").length;
   const queued = batches.some((b) => b.state === "deliverable");
-  return {
-    total,
-    settled,
-    failed,
-    queued,
-    get text() {
-      return queued
-        ? i18n.t("agent:watch.queued")
-        : i18n.t("agent:watch.waiting", { settled, total });
-    },
-    tasks,
-  };
+  const text = queued
+    ? "已全部结束 · 等当前运行结束后 Agent 继续"
+    : `后台等待生成 · ${settled}/${total} 已结束`;
+  return { total, settled, failed, queued, text, tasks };
 }
 
 /**
@@ -91,7 +69,7 @@ export function summarizeWatches(batches: readonly AgentWatchBatchDto[]): WatchS
  * @param summary 监听条的内容
  */
 export function watchTitlePrefix(pending: boolean, summary: WatchSummary | null): string {
-  if (pending) return i18n.t("agent:watch.titlePending");
+  if (pending) return "⏸ 待批准 · ";
   if (summary && !summary.queued) return `⏳ ${summary.settled}/${summary.total} · `;
   return "";
 }
@@ -114,13 +92,13 @@ export function notificationFor(
   ctx: { canvasTitle: string; hidden: boolean },
 ): AgentNotice | null {
   if (!ctx.hidden) return null;
-  const name = ctx.canvasTitle.trim() || i18n.t("common:pageTitle.untitledCanvas");
+  const name = ctx.canvasTitle.trim() || "未命名画布";
   const data = event.data ?? {};
   if (event.type === "approval.created" && data.kind === "generate" && data.status === "pending") {
-    return { title: i18n.t("agent:watch.noticeApproval", { name }) };
+    return { title: `${name}：Agent 需要你批准一批生成` };
   }
   if (event.type === "tasks.settled" && data.steer === false) {
-    return { title: i18n.t("agent:watch.noticeSettled", { name }) };
+    return { title: `${name}：生成已完成，Agent 正在验收` };
   }
   return null;
 }

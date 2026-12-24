@@ -1,5 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { useTranslation } from "react-i18next";
 import { MotionConfig, AnimatePresence, motion } from "motion/react";
 import { RefreshCw, TriangleAlert } from "lucide-react";
 import { useRef, useState } from "react";
@@ -30,6 +28,11 @@ import { TaskTrendChart } from "./task-trend-chart";
 import { TodoList } from "./todo-list";
 import { useChannelLoads, useOverview, useOverviewStats } from "./use-overview-stats";
 
+const RANGES: { days: AdminStatsDays; label: string }[] = [
+  { days: 7, label: "近 7 天" },
+  { days: 30, label: "近 30 天" },
+];
+
 /**
  * 总览页（后台首页）：一眼看清“系统健康吗、最近用得怎么样、哪里要处理”。
  * 设计稿见 docs/design/总览页。
@@ -42,45 +45,6 @@ import { useChannelLoads, useOverview, useOverviewStats } from "./use-overview-s
  * 运行类数据来自 GET /admin/ai/stats。点卡片、去渠道页都进渠道与模型主从页（channelsPagePath）。
  */
 export default function OverviewPage() {
-  return platformEnabled ? <CreationOverview /> : <LocalOverview />;
-}
-
-/** 平台模式只展示创作侧任务统计，不加载本地渠道、模型检查和配置向导。 */
-function CreationOverview() {
-  const { t } = useTranslation("admin");
-  const stats = useOverviewStats();
-  const chart = { stats: stats.stats, status: stats.status, onRetry: () => void stats.reload() };
-  return (
-    <main className="grid h-full content-start gap-4 overflow-y-auto px-4 py-6 lg:px-6">
-      <PageHeader>
-        <PageHeaderHeading>
-          <PageHeaderTitle>{t("screens.overview")}</PageHeaderTitle>
-        </PageHeaderHeading>
-        <PageHeaderActions>
-          <GlassSegmented
-            id="overview-range"
-            label={t("screens.rangeStats")}
-            value={stats.days}
-            onValueChange={stats.changeDays}
-            items={[
-              { value: 7, label: t("screens.last7") },
-              { value: 30, label: t("screens.last30") },
-            ]}
-          />
-        </PageHeaderActions>
-      </PageHeader>
-      <TaskTrendChart {...chart} />
-      <ShareRanking {...chart} />
-    </main>
-  );
-}
-
-function LocalOverview() {
-  const { t } = useTranslation("admin");
-  const RANGES: { days: AdminStatsDays; label: string }[] = [
-    { days: 7, label: t("screens.last7") },
-    { days: 30, label: t("screens.last30") },
-  ];
   const { overview, status: overviewStatus, reload: reloadOverview } = useOverview();
   const stats = useOverviewStats();
   const loads = useChannelLoads();
@@ -126,7 +90,7 @@ function LocalOverview() {
         <main className="@container/overview px-4 py-6 lg:px-6">
           <PageHeader>
             <PageHeaderHeading>
-              <PageHeaderTitle>{t("screens.overview")}</PageHeaderTitle>
+              <PageHeaderTitle>总览</PageHeaderTitle>
             </PageHeaderHeading>
             <PageHeaderActions>
               <AnimatePresence>
@@ -152,21 +116,21 @@ function LocalOverview() {
                     )}
                   >
                     <TriangleAlert className="size-4" />
-                    {t("screens.todoCount", { count: todos.length })}
+                    <span className="tabular-nums">{todos.length}</span> 项待处理
                   </motion.button>
                 )}
               </AnimatePresence>
               <GlassSegmented
                 id="overview-range"
-                label={t("screens.rangeStats")}
+                label="统计范围"
                 value={stats.days}
                 onValueChange={stats.changeDays}
                 items={RANGES.map(({ days, label }) => ({ value: days, label }))}
               />
               <ChromePill>
-                <ChromeTooltip label={t("screens.refresh")} side="bottom">
+                <ChromeTooltip label="刷新" side="bottom">
                   <ChromeButton
-                    aria-label={t("screens.refresh")}
+                    aria-label="刷新"
                     disabled={refreshing}
                     onClick={() => void refresh()}
                   >
@@ -183,10 +147,7 @@ function LocalOverview() {
 
           <div className="grid gap-4">
             <Reveal index={1}>
-              <section
-                aria-label={t("screens.taskSummary")}
-                className={cn(GLASS_PANEL, "overflow-hidden")}
-              >
+              <section aria-label="任务概况" className={cn(GLASS_PANEL, "overflow-hidden")}>
                 <KpiRow
                   stats={stats.stats}
                   statsStatus={stats.status}
@@ -213,7 +174,7 @@ function LocalOverview() {
             </Reveal>
 
             <section
-              aria-label={t("screens.callsAndChannels")}
+              aria-label="调用与渠道"
               className="grid gap-4 @[38rem]/overview:grid-cols-2 @[60rem]/overview:grid-cols-3"
             >
               <Reveal index={2} className="flex min-w-0 flex-col [&>*]:flex-1">

@@ -252,14 +252,9 @@ test("个人和协作共用工具、背景切换及小镜停靠布局", async ()
   const { mapCanvasProject } = await import("@/api/canvas");
   const { useAgentSettings } = await import("@/store/agent-settings");
   const { useSettingsStore } = await import("@/store");
-  const { pet, docked, dockWidth, modelKey } = useAgentSettings.getState();
+  const { pet, docked, dockWidth } = useAgentSettings.getState();
   const { background, updateSettings } = useSettingsStore.getState();
-  useAgentSettings.setState({
-    pet: { ...pet, mode: "hidden" },
-    docked: true,
-    dockWidth: 400,
-    modelKey: "removed",
-  });
+  useAgentSettings.setState({ pet: { ...pet, mode: "hidden" }, docked: true, dockWidth: 400 });
   const raw = {
     id: "toolbar-parity",
     title: "画布",
@@ -273,10 +268,7 @@ test("个人和协作共用工具、背景切换及小镜停靠布局", async ()
     if (url.endsWith("/events")) return { role: "owner", epoch: 1, revision: 8, events: [] };
     if (url.endsWith("/agent/sessions")) return [];
     if (url === "/agent/models")
-      return [
-        { key: "z-default", name: "默认模型", vision: false, context_window: 0 },
-        { key: "a-other", name: "备选模型", vision: false, context_window: 0 },
-      ];
+      return [{ key: "test-model", name: "测试模型", vision: false, context_window: 0 }];
     return { items: [] };
   });
   const labels: string[][] = [];
@@ -365,19 +357,6 @@ test("个人和协作共用工具、背景切换及小镜停靠布局", async ()
           expect(dock?.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
         }
         expect(dock?.querySelector('[contenteditable="true"]')).not.toBeNull();
-        const model = dock?.querySelector('[aria-label="Agent 模型"]');
-        if (mode === "personal") {
-          expect(model?.textContent).toContain("默认模型");
-          await dom.click(model);
-          const choices = [
-            ...document.querySelectorAll(
-              '[role="radiogroup"][aria-label="Agent 模型"] [role="radio"]',
-            ),
-          ];
-          expect(choices[0]?.textContent).toContain("默认模型");
-          await dom.click(choices[1]);
-        }
-        expect(model?.textContent).toContain("备选模型");
 
         const backgroundControl = (label: string) =>
           workbench!.querySelector(
@@ -418,7 +397,7 @@ test("个人和协作共用工具、背景切换及小镜停靠布局", async ()
     expect(labels[0]).toEqual(labels[1]);
   } finally {
     get.mockRestore();
-    useAgentSettings.setState({ pet, docked, dockWidth, modelKey });
+    useAgentSettings.setState({ pet, docked, dockWidth });
     updateSettings("background", background);
     dom.restore();
   }
@@ -515,25 +494,12 @@ test.each([
         '[data-position="bottom-right"] [aria-label="小镜"]',
       );
       expect(Boolean(assistant)).toBe(showCredits);
-      if (showCredits) {
-        expect(assistant?.getAttribute("aria-disabled")).toBe("true");
-        const { toast } = await import("sonner");
-        const info = spyOn(toast, "info").mockReturnValue("empty");
-        try {
-          await dom.click(assistant);
-          expect(info.mock.calls[0]?.[0]).toContain("暂无可用的智能体模型");
-        } finally {
-          info.mockRestore();
-        }
-      }
+      if (showCredits) expect(assistant?.getAttribute("aria-disabled")).toBe("true");
       expect(get.mock.calls.some(([url]) => url === "/agent/models")).toBe(showCredits);
       expect(get.mock.calls.some(([url]) => url.endsWith("/agent/sessions"))).toBe(showCredits);
       const credits = view.container.querySelector('[data-position="top-right"]');
       expect(credits?.querySelector('[aria-label="账户"]') !== null).toBe(true);
-      const { platformEnabled } = await import("@/utils/auth/platform");
-      const balanceLabel = platformEnabled ? "余额（quota）" : "我的积分";
-      const balance = credits?.querySelector(`button[aria-label^="${balanceLabel}"]`);
-      expect(Boolean(balance)).toBe(showCredits);
+      expect(credits?.querySelector('button[aria-label^="我的积分"]') !== null).toBe(showCredits);
       await dom.click(credits?.querySelector('[aria-label="更多"]'));
       const canvasSettings = [...document.querySelectorAll('[role="menuitem"]')].find(
         (item) => item.textContent?.trim() === "画布设置",
@@ -550,7 +516,7 @@ test.each([
       if (showCredits) {
         expect(credits?.textContent).not.toContain("我的积分");
         expect(credits?.querySelector('[title="实时进度已连接"]')).toBeNull();
-        await dom.click(balance);
+        await dom.click(credits?.querySelector('button[aria-label^="我的积分"]'));
         expect(document.body.textContent).toContain("总余额");
         await dom.act(async () =>
           window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),

@@ -201,11 +201,6 @@ func (r *GenerationTaskRepository) CountAllActive(ctx context.Context) (int64, e
 	return n, err
 }
 
-// LockGenerationUser 在事务内按用户串行化网关任务提交，不依赖积分账户；失败返回数据库错误。
-func (r *GenerationTaskRepository) LockGenerationUser(ctx context.Context, userID uint64) error {
-	return r.db.WithContext(ctx).Exec(userSlotLockSQL, fmt.Sprintf("vc_submit_user:%d", userID)).Error
-}
-
 // EnsureCredit 账户不存在时以 initial 惰性创建，已存在则不改动（INSERT … ON CONFLICT DO NOTHING）。
 func (r *GenerationTaskRepository) EnsureCredit(ctx context.Context, userID uint64, initial int) error {
 	return insertInitialCredit(ctx, r.db, userID, initial)

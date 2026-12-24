@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import type { ProductDto } from "@/api/payment/type";
 import { cn } from "@/lib/utils";
 import { formatCredits, formatYuan } from "@/utils/payment/format";
@@ -16,11 +15,10 @@ interface ProductGridProps {
 
 /** 商品网格：一行最多四档，每档显示到账积分、售价和赠送；选中的有描边，带角标的右上角显示角标 */
 export function ProductGrid({ products, selectedId, disabled, onSelect }: ProductGridProps) {
-  const { t } = useTranslation("payment");
   if (products.length === 0) {
     return (
       <div className="text-muted-foreground grid min-h-48 place-items-center rounded-xl border border-dashed text-sm">
-        {t("empty")}
+        暂无可购买的积分商品
       </div>
     );
   }
@@ -59,12 +57,12 @@ export function ProductGrid({ products, selectedId, disabled, onSelect }: Produc
                 <b className="text-[15px]">{formatYuan(p.priceFen)}</b>
                 {p.bonusCredits > 0 ? (
                   <span className="bg-credit/15 text-credit rounded-full px-1.5 py-px text-[11px]">
-                    {t("bonus", { count: formatCredits(p.bonusCredits) })}
+                    +赠 {formatCredits(p.bonusCredits)}
                   </span>
                 ) : null}
               </div>
               <div className="text-muted-foreground text-xs">
-                {t("receives", { count: formatCredits(p.baseCredits + p.bonusCredits) })}
+                到账 {formatCredits(p.baseCredits + p.bonusCredits)} 积分
               </div>
             </div>
           </button>

@@ -21,7 +21,7 @@ import {
   type ExportResolution,
 } from "@/utils/director/export";
 import {
-  unsupportedExportMessage,
+  UNSUPPORTED_EXPORT_MESSAGE,
   canExportVideo,
   createExportEngine,
 } from "@/utils/director/export-engine";
@@ -38,12 +38,10 @@ type Phase = "idle" | "running" | "done";
  * 画在编辑器里面（不走 Portal），跟着编辑器的深色主题；导出中锁住，只能取消。
  */
 export function DirectorExportDialog({
-  moveScene,
   nodeId,
   onClose,
   onBackToCanvas,
 }: {
-  moveScene?: DirectorScene | null;
   nodeId: string;
   onClose: () => void;
   onBackToCanvas: () => void;
@@ -53,7 +51,7 @@ export function DirectorExportDialog({
     CanvasEdge
   >();
   const history = useCanvasHistoryContext();
-  const scene = useDirectorStore((state) => moveScene ?? state.scene);
+  const scene = useDirectorStore((state) => state.scene);
   const [cameraIds, setCameraIds] = useState<string[]>(() =>
     scene?.activeCameraId ? [scene.activeCameraId] : scene?.cameras[0] ? [scene.cameras[0].id] : [],
   );
@@ -123,7 +121,7 @@ export function DirectorExportDialog({
   };
 
   const run = async (ids: string[]) => {
-    const snapshot = moveScene ?? useDirectorStore.getState().scene;
+    const snapshot = useDirectorStore.getState().scene;
     if (!snapshot || ids.length === 0) return;
     const abort = new AbortController();
     controller.current = abort;
@@ -145,7 +143,6 @@ export function DirectorExportDialog({
         },
         createExportEngine(),
       );
-      abort.signal.throwIfAborted();
       const ok: Extract<CameraExportResult, { ok: true }>[] = [];
       const failed: Record<string, string> = {};
       for (const result of results) {
@@ -178,7 +175,7 @@ export function DirectorExportDialog({
   const locked = running || phase === "done";
   const blocked =
     supported === false
-      ? unsupportedExportMessage()
+      ? UNSUPPORTED_EXPORT_MESSAGE
       : chosen.length === 0
         ? "至少选一台机位"
         : null;
@@ -306,7 +303,7 @@ export function DirectorExportDialog({
 
         <p className="text-muted-foreground mt-3 text-[11px] tabular-nums">
           {supported === false
-            ? unsupportedExportMessage()
+            ? UNSUPPORTED_EXPORT_MESSAGE
             : running
               ? "导出中，请保持页面在前台"
               : `预计约 ${estimateMb.toFixed(1)}MB（粗估）· 逐帧离线渲染，不依赖实时播放`}

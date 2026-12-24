@@ -2,37 +2,6 @@
 
 Gin + GORM + go-redis + Viper + Zap 的 Go 后端骨架。
 
-## 网关账户
-
-设置 `OMWAI_GATEWAY_URL` 后，创作页以 `/api/v1/auth` 为前缀请求 `GET /config`、`POST /gateway/register/code`、`POST /gateway/register`、`POST /login` 和 `POST /login/verify`。邮箱验证开启时将 `code` 转为 New API 的 `verification_code`。成功返回创作令牌；需要二步验证时返回 `challenge_id` 和 `methods`；已注册但未登录时返回 `registered: true`。不启用本地注册和密码校验。下表中本地账户策略仅适用于独立模式。
-
-## 网关模型管理
-
-仅统一计费平台模式开放，需管理员权限。以下路径相对 `/api/v1`：
-
-| 方法 | 路径 | 约定 |
-| --- | --- | --- |
-| GET | `/admin/ai/gateway-models` | `data` 为管理员当前分组实时目录数组，含下架项。每项展开公开 `ModelInfo`，另有 `enabled`（默认 `true`）、`sort`（默认 `0`，升序，同值沿用网关顺序）、`overridden`（存在创作站覆盖）。 |
-| PUT | `/admin/ai/gateway-models/:key` | 支持单独提交 `{"enabled":false}`、`{"vendor":"openai"}`（图标）或任意非空字段子集：`label`、`hint`、`vendor`、`tags`、`capabilities`、`enabled`、`sort`。单独提交 `{"reset":true}` 清除该模型全部覆盖。成功返回 HTTP 200。 |
-
-只写提交的字段：未提交字段保留已有覆盖，否则继续跟随网关；`capabilities` 按整个对象替换并按实时模型类型校验，不能设置私有系统提示。`label` 非空且最多 128 字，`hint` 最多 500 字，`vendor` 为空或最多 64 位小写字母、数字、连字符（首位不能为连字符），`tags` 最多 5 个不重复的非空标签（每个最多 12 字），`sort` 为 ±1000000 以内整数。空对象、未知字段、顶层 `null` 值或非法能力返回 400/10001，当前目录外的模型返回 400/40003。
-
-创作库 `system_settings` 按模型 key 摘要和字段分别保存覆盖，写入记录管理员审计。不复制网关目录，不改变网关分组、路由和定价。每次列表、执行快照、估价及 Agent 选模均先按当前账号读取实时目录，下架项不可选、不可新建快照或估价。
-
-## 网关智能体配置
-
-统一计费模式下，`GET /api/v1/admin/agent/config` 返回 `enabled`、`default_model`、`allowed_models`、`system_prompt` 及管理员当前网关 `models`。`PUT` 提交除 `models` 外全部字段，空列表允许全部，空默认值表示自动。只允许管理员访问。策略保存在创作库 `system_settings.gateway_agent_policy`，不缓存用户模型目录，不改变渠道或价格。画布运行及续跑会在内置系统提示词后追加配置内容。
-
-## 网关计费
-
-`OMWAI_GATEWAY_URL` 非空且 `OMWAI_SERVICE_SECRET` 至少 32 字节时，模型调用由网关计费，本地只推进任务、记录用量并保留并发和幂等校验。未设置服务密钥时沿用本地计费；非空但无效的密钥使启动失败。切换前应先清空在途任务，避免旧冻结额未解冻。网关模式禁用本地支付和调账；不能由网关保证的本地积分上限请求会被拒绝。
-
-## 网关文本调用
-
-Agent、短剧、营销、分镜及环节试跑只向 `OMWAI_GATEWAY_URL` 指定源的 `/api/app/relay/v1/chat/completions` 发送服务凭证，不跟随重定向。开发时可显式配置 `http://127.0.0.1:端口`，普通渠道仍禁止回环。网关超时不自动重发；队列重投同一请求沿用幂等键，409 表示已受理过，不能据此取回结果。
-
-独立 Agent 运行时需与后端同步部署：在服务令牌保护的 `/internal/platform/v1/agent/models` 请求中用 `X-Agent-User` 传本地用户编号。网关用户编号由后端解析，浏览器不能指定。
-
 ## 目录结构
 
 ```
@@ -223,8 +192,8 @@ docker compose logs agent plugin-runner | grep '<编号>'
 | POST                | /api/v1/generation-tasks/:id/cancel                   | 软取消，退回冻结积分                                                                                                                                                                                                                                                                                                                                                               |
 | GET                 | /api/v1/credits                                       | 积分余额 `{balance, frozen, available}`（新用户初始积分取后台注册设置，缺省 50）                                                                                                                                                                                                                                                                                                   |
 | GET                 | /api/v1/announcements                                 | 首页公告（需登录）→ `{items:[{id, title, ends_at, version}]}`：只返回启用且在生效时间内（`starts_at <= now < ends_at`，空 = 不限）的公告，按 `sort`、`id` 升序，最多 5 条；`version` 是 `updated_at` 毫秒（启停、排序不改它），前端按 `id+version` 记「已关闭」；带 `Cache-Control: private, max-age=60` |
-| GET                 | /api/v1/me                                            | 个人资料 `{id, username, nickname, email, role, avatar_url, created_at, email_verified_at, locale}`；`locale` 是界面语言 `zh-CN` / `en-US`，空串表示没选过；`avatar_url = /files/<avatar_key>`，没有头像为空串 |
-| PATCH               | /api/v1/me                                            | 改昵称和界面语言 `{nickname?, locale?}`，至少传一个，只更新传了的字段：昵称去首尾空白后 0..32 字符、不含控制字符 / 换行，空串表示清空；`locale` 只能是 `""`、`zh-CN`、`en-US`（空串表示清除），否则 10001 |
+| GET                 | /api/v1/me                                            | 个人资料 `{id, username, nickname, email, role, avatar_url, created_at, email_verified_at}`；`avatar_url = /files/<avatar_key>`，没有头像为空串 |
+| PATCH               | /api/v1/me                                            | 改昵称 `{nickname}`：去首尾空白后 0..32 字符、不含控制字符 / 换行，否则 10001；空串表示清空 |
 | POST                | /api/v1/me/avatar                                     | 上传头像（multipart `file`，≤2MB）：内容嗅探只允许 png/jpeg/webp/gif（否则 55005），超 2MB 或尺寸 >2048 返回 55006；key 为 `avatars/<uid>/<16 位随机>.<ext>`，不入 assets 表，尽力删除旧头像 |
 | DELETE              | /api/v1/me/avatar                                     | 移除头像，尽力删除旧文件 |
 | PUT                 | /api/v1/me/password                                   | 改密码 `{old_password, new_password}` → 与登录同构的 `{token, expire_at, role}`；15 分钟内输错 5 次锁 15 分钟（55004 / 429）；55001 当前密码错误（Msg 带剩余次数）/ 55002 与当前相同 / 55003 过于常见或等于用户名；成功后 token_version+1、断开全部 WS |
@@ -353,12 +322,6 @@ docker compose logs agent plugin-runner | grep '<编号>'
 ```
 
 `code` 为 0 表示成功，错误码定义在 `internal/pkg/errcode`。
-
-错误的 `msg` 按请求头 `Accept-Language` 返回：`zh*` 是中文，其他能识别的语言一律英文，**不带这个头时是中文**（CLI、脚本行为不变）。中文写在代码里，英文翻译在 `internal/pkg/i18n/locales/en-US.json`：
-
-- 预定义错误码在 `errcode.go` 里用 `def` 定义，翻译 key 自动是 `errors.<code>`，新增错误码时要同时加英文，否则 `internal/tests/pkg/errcode` 会失败；
-- 换具体文案用 `WithText("key", "中文 {{参数}}", map[string]any{...})`，key 要在 en-US.json 里有翻译，占位要和中文一致，否则 `internal/tests/arch` 会失败；
-- `WithMsg` 和运行时 `errcode.New` 的文案原样输出、不翻译。已迁移的文件（清单在 `internal/tests/arch/i18n_test.go`）不能再用 `WithMsg` 写中文。
 
 ### 短剧预设接口（admin / super_admin）
 

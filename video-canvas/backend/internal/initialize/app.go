@@ -30,8 +30,6 @@ import (
 	"video-canvas/internal/pkg/logger"
 	"video-canvas/internal/pkg/videoframe"
 	"video-canvas/internal/pkg/ws"
-	"video-canvas/internal/provider"
-	"video-canvas/internal/provider/appgateway"
 	"video-canvas/internal/provider/arkasset"
 	"video-canvas/internal/provider/fx"
 	"video-canvas/internal/provider/plugin"
@@ -85,22 +83,13 @@ func NewApp(cfg *config.Config) (*App, error) {
 
 	// 用户
 	userRepo := repository.NewUserRepository(db)
-	var gatewayAuth *service.GatewayAuth
-	if origin := os.Getenv("OMWAI_GATEWAY_URL"); origin != "" {
-		gatewayAuth, err = service.NewGatewayAuth(origin, cfg.JWT.Secret, userRepo)
-		if err != nil {
-			closeRedis(rdb)
-			closeDB(db)
-			return nil, err
-		}
-	}
 	userCache := cache.NewUserCache(rdb)
 	// 注册 / 系统设置 / 邮件：设置库值优先、config 兜底；SMTP 密码复用 ai_secrets 的加密（APP_AI_SECRET_KEY），
 	// 发信与主机校验都经 netguard，拒绝内网 / 回环 / 链路本地
 	auditRepo := repository.NewAdminAuditRepository(db)
 	settingsSvc := service.NewSettingsService(repository.NewSystemSettingRepository(db), auditRepo)
-	var pricingSvc *service.PricingSettingsService
-	var exchangeRates *fx.Service
+	pricingRepo := repository.NewSystemSettingRepository(db)
+	pricingSvc := service.NewPricingSettingsService(pricingRepo, nil)
 	smtpSvc := service.NewSMTPService(repository.NewSMTPSettingRepository(db), mailer.NewSMTPSender(nil), auditRepo, cfg.AI.SecretKey, service.NewNetguardHostChecker())
 	userSvc := service.NewUserService(service.UserDeps{
 		Repo: userRepo, Cache: userCache, Codes: cache.NewRegisterCodeStore(rdb),
@@ -128,43 +117,18 @@ func NewApp(cfg *config.Config) (*App, error) {
 	canvasProjectRepo := repository.NewCanvasProjectRepository(db)
 
 	// 命令行：设备授权签发的是同一套 JWT（含 token_version，改密码后同样失效）。
-	var cliDevice *handler.CLIDeviceHandler
-	var cliInstall *handler.CLIInstallHandler
-	var cliCleaner *service.CLIDeviceCleaner
-	var loginCleaner *service.LoginLogCleaner
-	if gatewayAuth == nil {
-		cliDeviceRepo := repository.NewCLIDeviceRepository(db)
-		cliDeviceSvc := service.NewCLIDeviceService(service.CLIDeviceDeps{
-			Repo: cliDeviceRepo, Users: userRepo, Issuer: userSvc, TokenDays: settingsSvc,
-			Limiter: cache.NewRegisterCodeStore(rdb), // 申请设备码免登录，按 IP 限频；Redis 关闭时降级为进程内存
-		})
-		cliDevice = handler.NewCLIDeviceHandler(cliDeviceSvc)
-		cliInstall = handler.NewCLIInstallHandler()
-		cliCleaner = service.NewCLIDeviceCleaner(cliDeviceRepo, nil)
-		loginCleaner = service.NewLoginLogCleaner(userRepo)
-	}
+	cliDeviceRepo := repository.NewCLIDeviceRepository(db)
+	cliDeviceSvc := service.NewCLIDeviceService(service.CLIDeviceDeps{
+		Repo: cliDeviceRepo, Users: userRepo, Issuer: userSvc, TokenDays: settingsSvc,
+		Limiter: cache.NewRegisterCodeStore(rdb), // 申请设备码免登录，按 IP 限频；Redis 关闭时降级为进程内存
+	})
 
 	// AI 配置（平台协议 / 模型 / 凭证）：service 同时是 provider.Registry 与 provider.SecretResolver
 	aiConfigRepo := repository.NewAIConfigRepository(db)
 	aiChannelRepo := repository.NewAIChannelRepository(db)
 	aiPluginRepo := repository.NewAIPluginRepository(db)
 	aiCfgSvc := service.NewAIConfigService(aiConfigRepo, aiChannelRepo, aiPluginRepo, cfg.AI.SecretKey)
-	var registry provider.Registry = aiCfgSvc
-	var secrets provider.SecretResolver = aiCfgSvc
-	var platform *service.GatewayPlatform
-	var platformHandler *handler.GatewayPlatformHandler
-	if secret := os.Getenv("OMWAI_SERVICE_SECRET"); secret != "" {
-		platform, err = service.NewGatewayPlatform(gatewayAuth, secret, userRepo)
-		if err != nil {
-			closeRedis(rdb)
-			closeDB(db)
-			return nil, err
-		}
-		registry, secrets = platform, platform
-		platform.SetModelSettings(settingsSvc)
-		platformHandler = &handler.GatewayPlatformHandler{Platform: platform}
-	}
-	if cfg.AI.SecretKey == "" && platform == nil {
+	if cfg.AI.SecretKey == "" {
 		logger.Warn("未配置 ai.secret_key（环境变量 APP_AI_SECRET_KEY），管理端无法设置或读取平台凭证，生成任务将无法提交")
 	}
 
@@ -210,39 +174,30 @@ func NewApp(cfg *config.Config) (*App, error) {
 	// 实时推送：Redis 开启时 ticket 存 Redis，关闭时降级为进程内存
 	ticketStore := ws.NewTicketStore(rdb)
 
+	runnerClient, runnerStop, err := newPluginRunnerClient(cfg)
+	if err != nil {
+		closeRedis(rdb)
+		closeDB(db)
+		return nil, err
+	}
 	virtualHumanRepo := repository.NewVirtualHumanRepository(db)
 	filedAssets := service.NewFiledAssetResolver(virtualHumanRepo)
-	var executor provider.Executor
-	var runnerClient plugin.RunnerClient
-	var runnerStop func()
-	var localExecutor *plugin.Executor
-	if platform != nil {
-		executor = appgateway.New(platform, assetSvc, assetSvc)
-	} else {
-		runnerClient, runnerStop, err = newPluginRunnerClient(cfg)
-		if err != nil {
-			closeRedis(rdb)
-			closeDB(db)
-			return nil, err
-		}
-		localExecutor = plugin.New(plugin.Options{
-			Runner:      runnerClient,
-			Codes:       pluginCodeStore{repo: aiPluginRepo},
-			Secrets:     aiCfgSvc,
-			Assets:      assetSvc,
-			Saver:       assetSvc,
-			FiledAssets: filedAssets, // 真人库里备案可用的图片换成 asset://
-			IPAllowed:   outboundIPPolicy(cfg),
-		})
+	executor := plugin.New(plugin.Options{
+		Runner:      runnerClient,
+		Codes:       pluginCodeStore{repo: aiPluginRepo},
+		Secrets:     aiCfgSvc,
+		Assets:      assetSvc,
+		Saver:       assetSvc,
+		FiledAssets: filedAssets, // 真人库里备案可用的图片换成 asset://
+		IPAllowed:   outboundIPPolicy(cfg),
+	})
 
-		executor = localExecutor
-	}
 	// 生成任务：提交 / 对账 / 取消 / 积分事务
 	taskRepo := repository.NewGenerationTaskRepository(db)
 	taskSvc := service.NewGenerationTaskService(service.GenerationTaskDeps{
 		FiledAssets: filedAssets,
 		Repo:        taskRepo,
-		Registry:    registry,
+		Registry:    aiCfgSvc,
 		Executor:    executor,
 		Assets:      assetSvc,
 		Broadcaster: hub,
@@ -275,7 +230,7 @@ func NewApp(cfg *config.Config) (*App, error) {
 		service.WithCoverURL(func(key string) string { return assetSvc.FileURL(key) + "?v=thumb" }),
 		service.WithSegmentVideos(dramaSegments), service.WithScriptDocuments(scriptCanvas),
 		service.WithCanvasBroadcaster(hub),                             // 节点级编辑写库后推 canvas.patch
-		service.WithCanvasModelOps(service.RegistryModelOps(registry))) // 按模型能力校验 mode，与 Agent 一致
+		service.WithCanvasModelOps(service.RegistryModelOps(aiCfgSvc))) // 按模型能力校验 mode，与 Agent 一致
 	// 短剧和环节协议层共用同一个 LLM 网关实例，渠道限流（RPS / 并发）才是对两者合计生效。
 	textGateway := llmgateway.New(llmgateway.Options{IPAllowed: outboundIPPolicy(cfg), Observer: llmlog.Observer{}})
 	var dramaPresets service.DramaPromptPresetRepo
@@ -284,7 +239,7 @@ func NewApp(cfg *config.Config) (*App, error) {
 	}
 	dramaSvc := service.NewDramaService(service.DramaDeps{
 		ScriptCanvas: scriptCanvas, Presets: dramaPresets,
-		Repo: dramaRepo, Settings: dramaRepo, Skills: skillSvc, Registry: registry, Streamer: textGateway, Secrets: secrets, Canvas: dramaCanvasSvc, Broadcaster: hub, Credits: settingsSvc,
+		Repo: dramaRepo, Settings: dramaRepo, Skills: skillSvc, Registry: aiCfgSvc, Streamer: textGateway, Secrets: aiCfgSvc, Canvas: dramaCanvasSvc, Broadcaster: hub, Credits: settingsSvc,
 		Segments: dramaSegments, CanvasAssets: canvasProjectRepo,
 		Compose: videoframe.New(videoframe.Options{Timeout: 30 * time.Minute}), Assets: assetSvc, // 实际超时由合成任务按成片时长决定
 		// 列表封面：资产画布里第一张生成成功的图，和画布列表一样取缩略图
@@ -307,14 +262,14 @@ func NewApp(cfg *config.Config) (*App, error) {
 	stepRepo := repository.NewStepRepository(db)
 	marketingRepo := repository.NewMarketingRepository(db)
 	storyboardRepo := repository.NewStoryboardRepository(db)
-	stepCaller := &stepkit.GatewayCaller{Streamer: textGateway, Secrets: secrets}
+	stepCaller := &stepkit.GatewayCaller{Streamer: textGateway, Secrets: aiCfgSvc}
 	stepSvc := service.NewStepAdminService(service.StepAdminDeps{
-		Registry: stepRegistry, Repo: stepRepo, Skills: skillSvc, Models: registry, Credits: settingsSvc, Audit: auditRepo,
+		Registry: stepRegistry, Repo: stepRepo, Skills: skillSvc, Models: aiCfgSvc, Credits: settingsSvc, Audit: auditRepo,
 		Caller: stepCaller, Stats: service.NewMarketingStats(marketingRepo, nil), // 环节失败率读营销环节运行记录
 	})
 	// 营销工作室：四个环节按后台绑定的方法运行（Resolver），写脚本走 River，出片走现有生成任务（node_id = mkt:{脚本id}）。
 	marketingSvc := service.NewMarketingService(service.MarketingDeps{
-		Repo: marketingRepo, Steps: stepRegistry, Resolver: stepSvc.Resolver(), Caller: stepCaller, Models: registry,
+		Repo: marketingRepo, Steps: stepRegistry, Resolver: stepSvc.Resolver(), Caller: stepCaller, Models: aiCfgSvc,
 		Assets: assetSvc, Tasks: taskSvc, Canvases: canvasProjectSvc, Frames: newVideoFrames(), Credits: settingsSvc, Broadcaster: hub,
 	})
 	// 生成任务的关联业务观察者：短剧片段和营销脚本各按节点前缀认领自己的任务；短剧画布上的故事板图片任务由片段服务认领。
@@ -324,15 +279,13 @@ func NewApp(cfg *config.Config) (*App, error) {
 	taskSvc.SetCanvasCollaborationBus(canvasBus)
 	// 分镜表拆分镜：异步任务，提交、worker 执行和推送都在这个服务里；队列晚于它创建，入队器稍后回填到仓储
 	storyboardSvc := service.NewStoryboardService(service.StoryboardDeps{
-		Repo: storyboardRepo, Models: registry, Caller: stepCaller, Credits: settingsSvc, Broadcaster: hub,
+		Repo: storyboardRepo, Models: aiCfgSvc, Caller: stepCaller, Credits: settingsSvc, Broadcaster: hub,
 		CanvasBus: canvasBus,
 	})
 
 	// 配置服务反向依赖插件宿主与任务服务，所以组装完后再注入。
-	if localExecutor != nil {
-		aiCfgSvc.SetDryRunner(localExecutor)
-		aiCfgSvc.SetTestTaskCreator(taskSvc)
-	}
+	aiCfgSvc.SetDryRunner(executor)
+	aiCfgSvc.SetTestTaskCreator(taskSvc)
 
 	// 画布 Agent：模型清单来自后台已发布的 agent 类型模型；会话、运行、审批在独立的 Agent 服务里，按 agent.enabled 装配平台 API 和反向代理
 	agentRepo := repository.NewAgentRepository(db)
@@ -354,18 +307,11 @@ func NewApp(cfg *config.Config) (*App, error) {
 	if buildSHA == "none" {
 		buildSHA = "" // 没有注入构建号（本地 go run）：不记，免得把占位文字当成真实的 commit
 	}
-	agentModels := agentsvc.NewRegistryAgentModels(registry)
-	var agentPolicy *service.AgentPolicyService
-	if platform != nil {
-		agentPolicy = service.NewAgentPolicy(settingsSvc, agentModels)
-		platformHandler.AgentPolicy = agentPolicy
-	}
 	agentSvc := agentsvc.NewAgentService(agentsvc.AgentDeps{
-		Policy:  agentPolicy,
 		Harness: agentsvc.CurrentHarness(buildSHA),
 		Repo:    agentRepo, Canvas: agentCanvasSvc,
-		Models: agentModels, Registry: registry, Skills: skillSvc,
-		Generator: agentsvc.NewAgentGenerator(taskSvc, agentCanvasSvc, registry), // 批准生成后创建任务并绑定到节点
+		Models: agentsvc.NewRegistryAgentModels(aiCfgSvc), Registry: aiCfgSvc, Skills: skillSvc,
+		Generator: agentsvc.NewAgentGenerator(taskSvc, agentCanvasSvc, aiCfgSvc), // 批准生成后创建任务并绑定到节点
 	})
 	// 切换到独立 Agent 服务之前留在 Go 库里的旧运行：没有人会再推进它们，不该一直显示成进行中。幂等
 	if n, err := agentRepo.InterruptActiveRuns(context.Background()); err != nil {
@@ -377,45 +323,31 @@ func NewApp(cfg *config.Config) (*App, error) {
 		logger.Warn("Go 库里有旧的 Agent 运行还停在进行中，已标为中断", zap.Int64("runs", n))
 	}
 	// 插件与渠道管理同助手共用服务；审批写入复用原有预检、校验与版本分配。
-	var aiPluginSvc *service.AIPluginService
-	aiChannelSvc := service.NewAIChannelService(aiChannelRepo, aiCfgSvc, aiCfgSvc, localExecutor, aiChannelRepo, aiCfgSvc)
+	aiPluginSvc := service.NewAIPluginService(aiPluginRepo, aiCfgSvc, aiChannelRepo, plugin.NewPrechecker(runnerClient), aiCfgSvc)
+	aiChannelSvc := service.NewAIChannelService(aiChannelRepo, aiCfgSvc, aiCfgSvc, executor, aiChannelRepo, aiCfgSvc)
 	// 方舟虚拟人像库：真人库和生成时的审核状态查询共用一个客户端；解析器比渠道服务先建，这里补上备案目标
 	arkAssets := arkasset.New(arkasset.Options{})
 	aiChannelSvc.UseFilingGroups(arkAssets, arkAssets)
 	filedAssets.UseFiling(aiChannelSvc, arkAssets)
 	virtualHumans := service.NewVirtualHumanService(service.VirtualHumanDeps{
-		Registry: registry,
+		Registry: aiCfgSvc,
 		Repo:     virtualHumanRepo, Canvases: canvasProjectRepo, Assets: assetSvc, AssetRows: assetRepo, Views: assetSvc,
 		Filing: aiChannelSvc, Client: arkAssets,
 		Batches:  virtualHumanRepo,
 		Workflow: &service.FilingWorkflow{Store: virtualHumanRepo, Client: arkAssets, LoadTargetKeys: aiChannelSvc.LoadFilingKeys},
 	})
+	adminAuditRepo := repository.NewAdminAssistantRepository(db)
+	adminUsers := service.NewAdminUserService(userRepo, auditRepo, settingsSvc, service.WithAdminControls(service.AdminControls{
+		Credits: taskRepo, // 积分调整与任务冻结 / 结算共用 LockCredit 行锁
+		Users:   userSvc,  // 封禁 / 启用 / 改并发后清用户状态缓存
+		Tasks:   taskSvc,  // 封禁并取消任务：复用任务服务的取消与退款流程
+		Conns:   hub,      // 封禁后断开该用户全部 WebSocket
+	}))
+	adminUsage := service.NewAdminUsageService(repository.NewAdminUsageRepository(db))
 	adminLogs := service.NewAuditLogService(auditRepo)
-	var adminAssistant *agentsvc.AdminAssistantService
-	var management agentsvc.AdminManagementDeps
-	var adminUsers *service.AdminUserService
-	var adminUsage *service.AdminUsageService
-	if platform == nil {
-		pricingRepo := repository.NewSystemSettingRepository(db)
-		pricingSvc = service.NewPricingSettingsService(pricingRepo, nil)
-		exchangeRates = fx.New(pricingRepo, outboundIPPolicy(cfg))
-		aiPluginSvc = service.NewAIPluginService(aiPluginRepo, aiCfgSvc, aiChannelRepo, plugin.NewPrechecker(runnerClient), aiCfgSvc)
-		adminAuditRepo := repository.NewAdminAssistantRepository(db)
-		adminUsers = service.NewAdminUserService(userRepo, auditRepo, settingsSvc, service.WithAdminControls(service.AdminControls{
-			Credits: taskRepo, // 积分调整与任务冻结 / 结算共用 LockCredit 行锁
-			Users:   userSvc,  // 封禁 / 启用 / 改并发后清用户状态缓存
-			Tasks:   taskSvc,  // 封禁并取消任务：复用任务服务的取消与退款流程
-			Conns:   hub,      // 封禁后断开该用户全部 WebSocket
-		}))
-		adminUsage = service.NewAdminUsageService(repository.NewAdminUsageRepository(db))
-
-		management = agentsvc.AdminManagementDeps{Users: adminUsers, Register: settingsSvc, SMTP: smtpSvc, Storages: storageSvc, Processors: processorSvc, Usage: adminUsage, Logs: adminLogs, Operations: adminAuditRepo}
-		if gatewayAuth != nil {
-			management.Users, management.Register = nil, nil
-		}
-		adminAssistant = agentsvc.NewAdminAssistantService(agentsvc.AdminAssistantDeps{Management: &management, Models: aiConfigRepo, Writer: aiCfgSvc, Users: userRepo, Channels: aiChannelRepo, Settings: pricingSvc, Audit: adminAuditRepo, History: adminAuditRepo, Plugins: aiPluginRepo, PluginWriter: aiPluginSvc, ChannelWriter: aiChannelSvc, Checker: plugin.NewDraftChecker(runnerClient), Trials: aiCfgSvc, TrialAssets: assetRepo, TrialPreview: aiCfgSvc, Attempts: adminAuditRepo})
-	}
-	agentRT, err := newAgentRuntime(cfg, agentDeps{admin: adminAssistant, tasks: taskSvc, assets: assetSvc, assetLinks: assetSvc, frames: newVideoFrames(), frameStore: assetFrameStore{assetSvc}, repo: agentRepo, agent: agentSvc, canvas: agentCanvasSvc, registry: registry, secrets: secrets, skills: skillSvc, drama: dramaSvc, segments: dramaSegments, toolCalls: observeRepo, modelRequests: observeRepo, ipAllowed: outboundIPPolicy(cfg), broadcaster: hub})
+	management := agentsvc.AdminManagementDeps{Users: adminUsers, Register: settingsSvc, SMTP: smtpSvc, Storages: storageSvc, Processors: processorSvc, Usage: adminUsage, Logs: adminLogs, Operations: adminAuditRepo}
+	adminAssistant := agentsvc.NewAdminAssistantService(agentsvc.AdminAssistantDeps{Management: &management, Models: aiConfigRepo, Writer: aiCfgSvc, Users: userRepo, Channels: aiChannelRepo, Settings: pricingSvc, Audit: adminAuditRepo, History: adminAuditRepo, Plugins: aiPluginRepo, PluginWriter: aiPluginSvc, ChannelWriter: aiChannelSvc, Checker: plugin.NewDraftChecker(runnerClient), Trials: aiCfgSvc, TrialAssets: assetRepo, TrialPreview: aiCfgSvc, Attempts: adminAuditRepo})
+	agentRT, err := newAgentRuntime(cfg, agentDeps{admin: adminAssistant, tasks: taskSvc, assets: assetSvc, assetLinks: assetSvc, frames: newVideoFrames(), frameStore: assetFrameStore{assetSvc}, repo: agentRepo, agent: agentSvc, canvas: agentCanvasSvc, registry: aiCfgSvc, secrets: aiCfgSvc, skills: skillSvc, drama: dramaSvc, segments: dramaSegments, toolCalls: observeRepo, modelRequests: observeRepo, ipAllowed: outboundIPPolicy(cfg), broadcaster: hub})
 	if err != nil {
 		stopRunner(runnerStop)
 		closeRedis(rdb)
@@ -425,11 +357,9 @@ func NewApp(cfg *config.Config) (*App, error) {
 
 	// 插件与渠道管理：aiChannelRepo 同时负责审计日志；变更后经 aiCfgSvc 刷新 Registry
 	// 内置插件按 key + version 登记（在 runner 就绪之后）；失败只记日志，不阻止启动
-	if aiPluginSvc != nil {
-		regCtx, regCancel := context.WithTimeout(context.Background(), time.Minute)
-		registerBuiltinPlugins(regCtx, aiPluginSvc)
-		regCancel()
-	}
+	regCtx, regCancel := context.WithTimeout(context.Background(), time.Minute)
+	registerBuiltinPlugins(regCtx, aiPluginSvc)
+	regCancel()
 
 	// 生成任务队列（River）：任务调度、并发、重试之外的实例心跳与救回都交给它；业务处理仍是 worker。
 	// 入队和后台操作总是可用，是否在本实例执行任务由 ai.worker.enabled 决定（API-only 实例关闭它）。
@@ -474,24 +404,11 @@ func NewApp(cfg *config.Config) (*App, error) {
 	})
 
 	// 积分充值与支付：渠道密钥复用 AI 配置的加密存储，入账走积分账户的同一套行锁与流水；回调、补单、后台管理都在这里装配
-	pay := &paymentWiring{}
-	if platform == nil {
-		pay = wirePayment(db, hub, aiCfgSvc, settingsSvc, auditRepo, outboundIPPolicy(cfg))
-	}
+	pay := wirePayment(db, hub, aiCfgSvc, settingsSvc, auditRepo, outboundIPPolicy(cfg))
 
 	// 鉴权用的用户状态查询：RequireActive 与 RequireAdmin / RequireSuperAdmin 共用同一套（Redis 缓存，无 Redis 直接查库）。
 	// 封禁、改角色、重置密码时由 UserService.InvalidateUser 主动删缓存，所以不再需要进程内的角色缓存
 	stateLookup := func(ctx context.Context, id uint64) (*middleware.UserState, error) {
-		if gatewayAuth != nil {
-			u, err := userRepo.GetByID(ctx, id)
-			if err != nil {
-				return nil, err
-			}
-			if u.GatewayUserID == nil {
-				return nil, nil
-			}
-			return &middleware.UserState{Role: u.Role, Status: u.Status, TokenVersion: u.TokenVersion}, nil
-		}
 		u, err := userSvc.State(ctx, id)
 		if err != nil || u == nil {
 			return nil, err
@@ -524,19 +441,8 @@ func NewApp(cfg *config.Config) (*App, error) {
 	if agentProxy != nil {
 		agentProxy.WithRoleLookup(roleLookup)
 	}
-	var gateway *handler.GatewayHandler
-	if gatewayAuth != nil {
-		gateway = &handler.GatewayHandler{Auth: gatewayAuth}
-	}
-	modelHandler := handler.NewAIModelHandler(registry)
-	var statsModels service.AIStatsModels
-	if platform == nil {
-		statsModels = aiCfgSvc
-		modelHandler.WithFilingSupport(taskSvc)
-	}
-	handlers := router.Handlers{
-		Gateway:             gateway,
-		Platform:            platformHandler,
+	engineHTTP := router.New(cfg.Server.Mode, cfg.JWT.Secret, router.Handlers{
+		PricingSettings:     handler.NewPricingSettingsHandler(pricingSvc),
 		AgentProxy:          agentProxy,
 		Health:              handler.NewHealthHandler(db, rdb),
 		User:                handler.NewUserHandler(userSvc),
@@ -563,8 +469,8 @@ func NewApp(cfg *config.Config) (*App, error) {
 		CanvasCut:    handler.NewCanvasCutHandler(canvasCutSvc, taskQueue),
 		Conversation: handler.NewConversationHandler(service.NewConversationService(repository.NewConversationRepository(db), taskSvc)),
 		AgentSkill:   agenthandler.NewSkillHandler(skillSvc),
-		CLIDevice:    cliDevice,
-		CLIInstall:   cliInstall,
+		CLIDevice:    handler.NewCLIDeviceHandler(cliDeviceSvc),
+		CLIInstall:   handler.NewCLIInstallHandler(),
 		AgentObserve: agenthandler.NewAgentObserveHandler(observeSvc),
 		AnalysisToken: func(ctx context.Context, plain string) (uint64, uint64, error) {
 			who, err := observeSvc.AuthenticateToken(ctx, plain)
@@ -582,8 +488,12 @@ func NewApp(cfg *config.Config) (*App, error) {
 		})),
 		VirtualHuman: handler.NewVirtualHumanHandler(virtualHumans),
 		Files:        handler.NewFilesHandler(assetSvc),
-		AIModel:      modelHandler,
-		AdminStats:   handler.NewAdminStatsHandler(service.NewAIStatsService(repository.NewAIStatsRepository(db), statsModels)),
+		AIModel:      handler.NewAIModelHandler(aiCfgSvc).WithFilingSupport(taskSvc),
+		AdminAI:      handler.NewAdminAIHandler(aiCfgSvc),
+		AdminCatalog: handler.NewAdminCatalogHandler(service.NewAICatalogService(aiChannelSvc, aiPluginSvc, aiCfgSvc)),
+		AdminPlugin:  handler.NewAdminPluginHandler(aiPluginSvc),
+		AdminChannel: handler.NewAdminChannelHandler(aiChannelSvc, aiCfgSvc, arkAssets),
+		AdminStats:   handler.NewAdminStatsHandler(service.NewAIStatsService(repository.NewAIStatsRepository(db), aiCfgSvc)),
 		AdminQueue:   handler.NewAdminQueueHandler(adminQueue),
 		// River UI 能重试和删除 job，只许仍然启用的 super_admin 打开：停用的账号即使 cookie 还没过期也立即失效
 		RiverUI: handler.NewRiverUIHandler(riverUI, ticketStore, func(ctx context.Context, id uint64) (string, error) {
@@ -596,6 +506,8 @@ func NewApp(cfg *config.Config) (*App, error) {
 		AdminStorage:   handler.NewAdminStorageHandler(storageSvc),
 		AdminImageProc: handler.NewAdminImageProcessorHandler(processorSvc),
 		AdminMe:        handler.NewAdminMeHandler(roleLookup),
+		AdminUser:      handler.NewAdminUserHandler(adminUsers),
+		AdminUsage:     handler.NewAdminUsageHandler(adminUsage),
 		AdminLogs:      handler.NewAdminLogHandler(adminLogs),
 		AdminSettings:  handler.NewAdminSettingsHandler(settingsSvc, smtpSvc),
 		AdminSystem:    newAdminSystemHandler(cfg, db, taskRepo, auditRepo),
@@ -606,20 +518,10 @@ func NewApp(cfg *config.Config) (*App, error) {
 		AdminPayment:   pay.admin,
 		AdminRole:      roleLookup,
 		UserState:      stateLookup,
-	}
-	if platform == nil {
-		handlers.PricingSettings = handler.NewPricingSettingsHandler(pricingSvc)
-		handlers.AdminAI = handler.NewAdminAIHandler(aiCfgSvc)
-		handlers.AdminCatalog = handler.NewAdminCatalogHandler(service.NewAICatalogService(aiChannelSvc, aiPluginSvc, aiCfgSvc))
-		handlers.AdminPlugin = handler.NewAdminPluginHandler(aiPluginSvc)
-		handlers.AdminChannel = handler.NewAdminChannelHandler(aiChannelSvc, aiCfgSvc, arkAssets)
-		handlers.AdminUser = handler.NewAdminUserHandler(adminUsers)
-		handlers.AdminUsage = handler.NewAdminUsageHandler(adminUsage)
-	}
-	engineHTTP := router.New(cfg.Server.Mode, cfg.JWT.Secret, handlers)
+	})
 
 	return &App{
-		fx:                  exchangeRates,
+		fx:                  fx.New(pricingRepo, outboundIPPolicy(cfg)),
 		cfg:                 cfg,
 		db:                  db,
 		rdb:                 rdb,
@@ -633,8 +535,8 @@ func NewApp(cfg *config.Config) (*App, error) {
 		queueConn:           queueConn,
 		runnerStop:          runnerStop,
 		assets:              assetSvc,
-		loginLogs:           loginCleaner,
-		cliDevices:          cliCleaner,
+		loginLogs:           service.NewLoginLogCleaner(userRepo),
+		cliDevices:          service.NewCLIDeviceCleaner(cliDeviceRepo, nil),
 		observe:             observeSvc,
 		payment:             pay.svc,
 		server: &http.Server{
@@ -786,32 +688,28 @@ func (a *App) Run(ctx context.Context) error {
 	}()
 
 	// 登录记录清理：同样先于关库停止
-	if a.loginLogs != nil {
-		loginCtx, loginCancel := context.WithCancel(context.Background())
-		loginDone := make(chan struct{})
-		go func() {
-			defer close(loginDone)
-			a.cleanupLoginLogs(loginCtx)
-		}()
-		defer func() {
-			loginCancel()
-			<-loginDone
-		}()
-	}
+	loginCtx, loginCancel := context.WithCancel(context.Background())
+	loginDone := make(chan struct{})
+	go func() {
+		defer close(loginDone)
+		a.cleanupLoginLogs(loginCtx)
+	}()
+	defer func() {
+		loginCancel()
+		<-loginDone
+	}()
 
 	// 命令行设备码清理：同样先于关库停止
-	if a.cliDevices != nil {
-		cliCtx, cliCancel := context.WithCancel(context.Background())
-		cliDone := make(chan struct{})
-		go func() {
-			defer close(cliDone)
-			a.cleanupCLIDevices(cliCtx)
-		}()
-		defer func() {
-			cliCancel()
-			<-cliDone
-		}()
-	}
+	cliCtx, cliCancel := context.WithCancel(context.Background())
+	cliDone := make(chan struct{})
+	go func() {
+		defer close(cliDone)
+		a.cleanupCLIDevices(cliCtx)
+	}()
+	defer func() {
+		cliCancel()
+		<-cliDone
+	}()
 
 	// Agent 观测大字段清理：先于关库停止
 	observeCtx, observeCancel := context.WithCancel(context.Background())
@@ -854,9 +752,7 @@ func (a *App) Run(ctx context.Context) error {
 	payDone := make(chan struct{})
 	go func() {
 		defer close(payDone)
-		if a.payment != nil {
-			a.runPayment(payCtx)
-		}
+		a.runPayment(payCtx)
 	}()
 	defer func() {
 		payCancel()

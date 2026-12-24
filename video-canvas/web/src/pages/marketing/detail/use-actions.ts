@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -79,7 +78,7 @@ export function useMarketingActions(project: Project) {
     run(`cancel:${round.id}`, async () => {
       applyRound(await cancelMarketingRound(round.id));
       refreshCredits();
-      toast.info(i18n.t("home:marketingPage.cancelRefunded"));
+      toast.info("已取消，积分已退回");
     });
 
   /** 重试一个失败的环节，只重跑它 */
@@ -98,7 +97,7 @@ export function useMarketingActions(project: Project) {
   const restoreReverse = (round: Round) =>
     run(`reverse-restore:${round.id}`, async () => {
       applyRound(await restoreMarketingReverse(round.id));
-      toast.success(i18n.t("home:marketingPage.breakdownRestored"));
+      toast.success("拆解已恢复原稿");
     });
 
   const refollow = (round: Round) =>
@@ -116,7 +115,7 @@ export function useMarketingActions(project: Project) {
   const restoreScript = (script: Script) =>
     run(`script-restore:${script.id}`, async () => {
       applyScript(await restoreMarketingScript(script.id));
-      toast.success(i18n.t("home:marketingPage.restored"));
+      toast.success("已恢复原稿");
     });
 
   /** 单条出片 / 重出 */
@@ -140,14 +139,12 @@ export function useMarketingActions(project: Project) {
       const started = result.round.scripts.filter((s) => s.status === "rendering").length;
       if (result.skipped.length > 0) {
         toast.warning(
-          i18n.t("home:marketingPage.renderSkipped", {
-            started,
-            skipped: result.skipped.length,
-            reason: result.skipped.map((item) => item.reason).join("；"),
-          }),
+          `已开始 ${started} 条；${result.skipped.length} 条被跳过（${result.skipped
+            .map((item) => item.reason)
+            .join("；")}）`,
         );
       } else {
-        toast.success(i18n.t("home:marketingPage.renderStarted", { count: started }));
+        toast.success(`已开始 ${started} 条`);
       }
     });
 
@@ -180,7 +177,7 @@ export function useMarketingActions(project: Project) {
           }),
         );
       }
-      toast.success(i18n.t("home:marketingPage.factsSaved"));
+      toast.success("已保存，之后出片按新的商品信息");
       return true;
     });
     return result === true;
@@ -191,7 +188,7 @@ export function useMarketingActions(project: Project) {
     const result = await run("refresh-facts", async () => {
       applyRound(await refreshMarketingFacts(project.id));
       refreshCredits();
-      toast.info(i18n.t("home:marketingPage.refreshingFacts"));
+      toast.info("正在按商品图重新识别外观锚点");
       return true;
     });
     return result === true;

@@ -6,8 +6,6 @@ import {
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useReactFlow } from "@xyflow/react";
 import { AnimatePresence } from "motion/react";
-import i18n from "i18next";
-import { toast } from "sonner";
 import type { ReactNode } from "react";
 
 import { useCanvasEditorNodes } from "@/components/canvas-editor/editor-api";
@@ -68,18 +66,8 @@ export function AgentHostProvider({
     enabled,
   });
   const toggle = useCallback(() => {
-    if (!enabled) return;
-    if (models?.length === 0) {
-      toast.info(i18n.t("canvas:agentUnavailable"), { id: "agent-unavailable" });
-      return;
-    }
+    if (!enabled || (!open && models?.length === 0)) return;
     setOpen((current) => !current);
-  }, [enabled, models]);
-  /** 点击时目录还在加载，返回空列表也要给出反馈。 */
-  useEffect(() => {
-    if (enabled && open && models?.length === 0) {
-      toast.info(i18n.t("canvas:agentUnavailable"), { id: "agent-unavailable" });
-    }
   }, [enabled, models, open]);
   useEffect(() => {
     if (!enabled) return;

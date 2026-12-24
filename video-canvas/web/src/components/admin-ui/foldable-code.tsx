@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -20,7 +19,6 @@ function FoldableCode({
   maxChars?: number;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const { t } = useTranslation("admin");
   const { folded, preview } = foldText(text, undefined, maxChars);
   return (
     <div data-slot="foldable-code" className={cn("flex flex-col gap-1", className)}>
@@ -35,7 +33,7 @@ function FoldableCode({
           onClick={() => setOpen((value) => !value)}
         >
           {open ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
-          {open ? t("code.collapse") : t("code.expand", { count: text.length })}
+          {open ? "收起" : `展开全部（${text.length} 字符）`}
         </button>
       )}
     </div>

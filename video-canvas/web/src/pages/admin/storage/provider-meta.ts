@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import {
   Cloud,
   CloudCog,
@@ -31,81 +30,50 @@ export type ProviderMeta = {
 export const PROVIDER_META: Record<StorageProvider, ProviderMeta> = {
   local: {
     icon: HardDrive,
-    get hint() {
-      return i18n.t("admin:storage.builtinConfig");
-    },
+    hint: "内置，配置来自 config.yaml",
     bucketPlaceholder: "",
     keyLabel: "",
     secretLabel: "",
   },
   aliyun_oss: {
     icon: Cloud,
-    get hint() {
-      return i18n.t("admin:storage.s3Compatible");
-    },
+    hint: "S3 兼容协议",
     bucketPlaceholder: "video-canvas-prod",
     keyLabel: "AccessKey ID",
     secretLabel: "AccessKey Secret",
   },
   tencent_cos: {
     icon: CloudCog,
-    get hint() {
-      return i18n.t("admin:storage.s3Compatible");
-    },
+    hint: "S3 兼容协议",
     bucketPlaceholder: "canvas-1250000000",
     keyLabel: "SecretId",
     secretLabel: "SecretKey",
   },
   s3: {
     icon: Database,
-    get hint() {
-      return i18n.t("admin:storage.includesMinio");
-    },
+    hint: "含 MinIO 等兼容服务",
     bucketPlaceholder: "video-canvas-prod",
     keyLabel: "AccessKey ID",
     secretLabel: "AccessKey Secret",
   },
   r2: {
     icon: CloudLightning,
-    get hint() {
-      return i18n.t("admin:storage.r2Hint");
-    },
+    hint: "S3 兼容 · 无出口流量费",
     bucketPlaceholder: "video-canvas-prod",
-    get keyLabel() {
-      return i18n.t("admin:storage.r2Key");
-    },
+    keyLabel: "Access Key ID（R2 API 令牌）",
     secretLabel: "Secret Access Key",
   },
 };
 
 /** 寻址方式的下拉文案 */
 export const ADDRESSING_OPTIONS = [
-  {
-    value: "auto",
-    get label() {
-      return i18n.t("admin:storage.automatic");
-    },
-  },
-  {
-    value: "virtual",
-    get label() {
-      return i18n.t("admin:storage.virtualHost");
-    },
-  },
-  {
-    value: "path",
-    get label() {
-      return i18n.t("admin:storage.pathStyle");
-    },
-  },
+  { value: "auto", label: "自动" },
+  { value: "virtual", label: "虚拟主机（bucket.endpoint）" },
+  { value: "path", label: "路径（endpoint/bucket，MinIO 常用）" },
 ] as const;
 
 /** 直传方式的说明文案，跟着服务商预设走，管理员不用选 */
 export const DIRECT_METHOD_LABEL = {
-  get post_policy() {
-    return i18n.t("admin:storage.postPolicy");
-  },
-  get presigned_put() {
-    return i18n.t("admin:storage.presignedPut");
-  },
+  post_policy: "POST Policy 表单（桶侧限制大小）",
+  presigned_put: "预签名 PUT（签入 Content-Length，登记时复核大小）",
 } as const;

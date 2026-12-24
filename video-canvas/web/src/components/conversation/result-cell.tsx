@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import { CircleAlert, Download, ImagePlus, Music, Play, RotateCw } from "lucide-react";
 
 import type { RecordDto } from "@/api/conversation/type";
@@ -62,7 +61,6 @@ export function ResultCell({
   onRetry: (index: number) => void;
   onUseAsRef: (output: TaskOutput) => void;
 }) {
-  const { t } = useTranslation("generation");
   const initial = record.tasks[index];
   const live = useTask(initial ? String(initial.id) : undefined);
   const task = live ?? initial ?? undefined;
@@ -92,7 +90,7 @@ export function ResultCell({
       className="bg-background/80 hover:bg-background mt-2 inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium"
     >
       <RotateCw className="size-3.5" />
-      {t("cell.retry")}
+      重试
     </button>
   );
 
@@ -102,7 +100,7 @@ export function ResultCell({
         <div className={cn(PLACEHOLDER, size)} style={frame}>
           <div className="grid justify-items-center">
             <CircleAlert className="mb-1 size-4" />
-            {t("cell.submitFailed", { message: cell.message })}
+            提交失败：{cell.message}
             {retry}
           </div>
         </div>
@@ -110,7 +108,7 @@ export function ResultCell({
     case "missing":
       return (
         <div className={cn(PLACEHOLDER, size)} style={frame}>
-          {t("cell.missing")}
+          找不到这个任务
         </div>
       );
     case "queued":
@@ -143,7 +141,7 @@ export function ResultCell({
       return (
         <div className={cn(PLACEHOLDER, size)} style={frame}>
           <div className="grid justify-items-center">
-            {t(cell.refunded ? "cell.canceledRefunded" : "cell.canceledNoRefund")}
+            已取消 · {cell.refunded ? "积分已退回" : "积分不退回"}
             {retry}
           </div>
         </div>
@@ -153,7 +151,7 @@ export function ResultCell({
   const { output } = cell;
   const url = output.url ?? "";
   const download = () =>
-    void downloadMedia(url, `${record.prompt.slice(0, 20) || t("result.fileName")}-${index + 1}`);
+    void downloadMedia(url, `${record.prompt.slice(0, 20) || "生成结果"}-${index + 1}`);
   return (
     <div
       data-slot="result-cell"
@@ -162,13 +160,7 @@ export function ResultCell({
     >
       <button
         type="button"
-        aria-label={
-          audio
-            ? t("cell.playAudio")
-            : output.media_type === "video"
-              ? t("cell.playVideo")
-              : t("cell.viewImage")
-        }
+        aria-label={audio ? "播放音频" : output.media_type === "video" ? "播放视频" : "查看大图"}
         onClick={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
           onPreview({
@@ -209,8 +201,8 @@ export function ResultCell({
       <div className="absolute right-2 bottom-2 flex gap-1 opacity-0 transition-opacity group-focus-within/cell:opacity-100 group-hover/cell:opacity-100">
         <button
           type="button"
-          aria-label={t("cell.download")}
-          title={t("cell.download")}
+          aria-label="下载"
+          title="下载"
           onClick={download}
           className={OVERLAY_BUTTON}
         >
@@ -218,8 +210,8 @@ export function ResultCell({
         </button>
         <button
           type="button"
-          aria-label={t("cell.useAsRef")}
-          title={t("cell.useAsRefTitle")}
+          aria-label="用作参考"
+          title="用作参考（图片、视频、音频都可以）"
           onClick={() => onUseAsRef(output)}
           className={OVERLAY_BUTTON}
         >
@@ -229,10 +221,10 @@ export function ResultCell({
           <button
             type="button"
             disabled
-            aria-label={t("cell.sendToCanvasSoon")}
+            aria-label="发到画布，即将上线"
             className={cn(OVERLAY_BUTTON, "opacity-60")}
           >
-            <span className="text-[10px] leading-none">{t("cell.canvas")}</span>
+            <span className="text-[10px] leading-none">画布</span>
           </button>
         </SoonTip>
       </div>

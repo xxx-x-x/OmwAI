@@ -1,6 +1,5 @@
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { ChromeButton } from "@/components/canvas/chrome/chrome";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
@@ -24,27 +23,20 @@ export function SharedRefreshControl({
   live?: boolean;
   onLiveChange?: (enabled: boolean) => void;
 }) {
-  const { t } = useTranslation("editor");
   const group = useId();
   const [draftSeconds, setDraftSeconds] = useState(seconds);
 
   return (
     <div className="flex shrink-0 items-center">
       <ChromeButton className="rounded-r-sm" onClick={onRefresh}>
-        {t("refresh.refresh")}
+        刷新
       </ChromeButton>
       <Popover>
         <PopoverTrigger
           render={
             <ChromeButton
-              aria-label={t("refresh.settingsLabel")}
-              title={
-                live
-                  ? t("refresh.live")
-                  : enabled
-                    ? t("refresh.autoEvery", { count: seconds })
-                    : t("refresh.off")
-              }
+              aria-label="自动刷新设置"
+              title={live ? "实时观看" : enabled ? `自动刷新 · ${seconds} 秒` : "不刷新"}
               className="rounded-l-sm data-popup-open:bg-chrome-hover"
             >
               <ChevronDown />
@@ -52,9 +44,9 @@ export function SharedRefreshControl({
           }
         />
         <PopoverContent align="end" sideOffset={10} className="w-56 gap-3 rounded-xl p-3">
-          <PopoverTitle>{t("refresh.settings")}</PopoverTitle>
+          <PopoverTitle>刷新设置</PopoverTitle>
           <fieldset className="grid gap-1">
-            <legend className="sr-only">{t("refresh.mode")}</legend>
+            <legend className="sr-only">刷新方式</legend>
             <label className="hover:bg-chrome-hover flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2">
               <input
                 type="radio"
@@ -67,7 +59,7 @@ export function SharedRefreshControl({
                 }}
                 className="accent-primary"
               />
-              {t("refresh.off")}
+              不刷新
             </label>
             <label className="hover:bg-chrome-hover flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2">
               <input
@@ -78,7 +70,7 @@ export function SharedRefreshControl({
                 onChange={() => onEnabledChange(true)}
                 className="accent-primary"
               />
-              {t("refresh.auto")}
+              自动刷新
             </label>
             {onLiveChange && (
               <label className="hover:bg-chrome-hover flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2">
@@ -90,13 +82,13 @@ export function SharedRefreshControl({
                   onChange={() => onLiveChange(true)}
                   className="accent-primary"
                 />
-                {t("refresh.live")}
+                实时观看
               </label>
             )}
           </fieldset>
           {enabled && !live && (
             <label className="flex items-center gap-3 px-2 py-1">
-              <span className="sr-only">{t("refresh.interval")}</span>
+              <span className="sr-only">自动刷新间隔（秒）</span>
               <Slider
                 min={1}
                 max={MAX_SHARED_REFRESH_SECONDS}
@@ -112,7 +104,7 @@ export function SharedRefreshControl({
                 aria-hidden="true"
                 className="text-muted-foreground w-11 shrink-0 text-right tabular-nums"
               >
-                {t("refresh.seconds", { count: draftSeconds })}
+                {draftSeconds} 秒
               </span>
             </label>
           )}

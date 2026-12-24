@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -18,7 +17,6 @@ import { Switch } from "@/components/ui/switch";
 import {
   USAGE_KIND_OPTIONS,
   USAGE_RANGES,
-  rangeLabel,
   moreFilterCount,
   segmentValue,
   type RangeKey,
@@ -27,14 +25,18 @@ import {
 
 /** 模型下拉的选项：全部模型 + 已有模型（值是模型 key，文字取展示名） */
 function useModelOptions() {
-  const { t } = useTranslation("admin");
-  const [options, setOptions] = useState<ReadonlyArray<readonly [string, string]>>([]);
+  const [options, setOptions] = useState<ReadonlyArray<readonly [string, string]>>([
+    ["", "全部模型"],
+  ]);
   useEffect(() => {
     let alive = true;
     listModelOptions()
       .then((models) => {
         if (!alive) return;
-        setOptions([...models.map((m) => [m.key, m.label || m.name || m.key] as const)]);
+        setOptions([
+          ["", "全部模型"],
+          ...models.map((m) => [m.key, m.label || m.name || m.key] as const),
+        ]);
       })
       // 模型列表拿不到不影响看记录，保留“全部模型”
       .catch(() => undefined);
@@ -42,17 +44,15 @@ function useModelOptions() {
       alive = false;
     };
   }, []);
-  return [["", t("screens.allModels")], ...options] as const;
+  return options;
 }
 
 /** 状态分段的选项：取消、超时从概览卡进入 */
-const STATUS_SEGMENTS: ReadonlyArray<
-  readonly [UsageStatusFilter, "all" | "succeeded" | "failed" | "active"]
-> = [
-  ["all", "all"],
-  ["succeeded", "succeeded"],
-  ["failed", "failed"],
-  ["active", "active"],
+const STATUS_SEGMENTS: ReadonlyArray<readonly [UsageStatusFilter, string]> = [
+  ["all", "全部"],
+  ["succeeded", "成功"],
+  ["failed", "失败"],
+  ["active", "进行中"],
 ];
 
 /**
@@ -69,7 +69,6 @@ function UsageFilterBar({
   userName: string | undefined;
   onChange: (patch: Partial<UsageFilters>) => void;
 }) {
-  const { t } = useTranslation("admin");
   const modelOptions = useModelOptions();
   const selected = segmentValue(filters.status);
   return (
@@ -78,10 +77,10 @@ function UsageFilterBar({
         <ListSearch
           value={filters.q}
           onCommit={(q) => onChange({ q })}
-          placeholder={t("screens.usageSearch")}
+          placeholder="搜索用户名、邮箱或任务编号"
           className="sm:w-96"
         />
-        <Segmented aria-label={t("screens.statusFilter")} className="self-start">
+        <Segmented aria-label="状态筛选" className="self-start">
           {STATUS_SEGMENTS.map(([value, label]) => (
             <SegmentedItem
               key={value}
@@ -89,41 +88,39 @@ function UsageFilterBar({
               active={selected === value}
               onClick={() => onChange({ status: value })}
             >
-              {t(`screens.${label}`)}
+              {label}
             </SegmentedItem>
           ))}
         </Segmented>
         <div className="flex flex-wrap items-center gap-2">
           <OptionSelect
-            aria-label={t("screens.range")}
+            aria-label="时间范围"
             size="sm"
             className="w-auto text-xs"
             value={filters.range}
             onValueChange={(value) => onChange({ range: value as RangeKey })}
-            options={USAGE_RANGES.map(([value]) => ({ value, label: rangeLabel(value, t) }))}
+            options={USAGE_RANGES.map(([value, label]) => ({ value, label }))}
           />
           <FilterPopover>
-            <FilterPopoverTrigger count={moreFilterCount(filters)}>
-              {t("screens.moreFilters")}
-            </FilterPopoverTrigger>
+            <FilterPopoverTrigger count={moreFilterCount(filters)}>更多筛选</FilterPopoverTrigger>
             <FilterPopoverContent>
-              <FilterPopoverField label={t("screens.kind")}>
+              <FilterPopoverField label="类型">
                 <div className="flex flex-wrap gap-1.5">
-                  {USAGE_KIND_OPTIONS.map(([value]) => (
+                  {USAGE_KIND_OPTIONS.map(([value, label]) => (
                     <ToggleChip
                       key={value}
                       pressed={filters.kind === value}
                       className="h-7 px-2.5"
                       onClick={() => onChange({ kind: value as UsageKind | "" })}
                     >
-                      {value ? t(`screens.${value}`) : t("screens.all")}
+                      {label.replace("全部类型", "全部")}
                     </ToggleChip>
                   ))}
                 </div>
               </FilterPopoverField>
-              <FilterPopoverField label={t("screens.model")}>
+              <FilterPopoverField label="模型">
                 <OptionSelect
-                  aria-label={t("screens.modelFilter")}
+                  aria-label="模型筛选"
                   size="sm"
                   className="w-full text-xs"
                   value={filters.model}
@@ -137,7 +134,7 @@ function UsageFilterBar({
                   checked={filters.includeTest}
                   onCheckedChange={(includeTest) => onChange({ includeTest })}
                 />
-                {t("screens.includeTest")}
+                显示试跑任务
               </label>
             </FilterPopoverContent>
           </FilterPopover>
@@ -149,7 +146,7 @@ function UsageFilterBar({
             {userName ? `用户：${userName} · #${filters.userId}` : `用户 #${filters.userId}`}
             <button
               type="button"
-              aria-label={t("screens.clearUser")}
+              aria-label="清除用户筛选"
               className="text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-ring/50 inline-flex size-5 items-center justify-center rounded outline-none focus-visible:ring-2"
               onClick={() => onChange({ userId: null })}
             >

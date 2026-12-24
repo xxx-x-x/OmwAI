@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import type { CanvasArchivePreviewDto } from "@/api/canvas/type";
 import {
   AlertDialog,
@@ -15,18 +14,6 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/utils/requests/request";
 import type { CanvasArchiveAdapter, CanvasSessionCommands } from "./canvas-session";
 
-/** 错误提示：本地文案存 key，渲染时再翻译；接口返回的错误原样显示 */
-type ArchiveError =
-  | { key: "saveFirst" | "loadFailed" | "changed" | "failed" }
-  | { message: string };
-
-/** 失败原因转成错误提示：有 message 用 message，否则用兜底文案 key */
-function toArchiveError(failure: unknown, fallback: "loadFailed" | "failed"): ArchiveError {
-  return failure instanceof Error && failure.message
-    ? { message: failure.message }
-    : { key: fallback };
-}
-
 export function CanvasArchiveDialog({
   open,
   onOpenChange,
@@ -40,8 +27,7 @@ export function CanvasArchiveDialog({
 }) {
   const [impact, setImpact] = useState<CanvasArchivePreviewDto | null>(null);
   const [busy, setBusy] = useState(false);
-  const { t } = useTranslation("editor");
-  const [error, setError] = useState<ArchiveError | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const saveRef = useRef(saveNow);
@@ -54,19 +40,14 @@ export function CanvasArchiveDialog({
     const load = async () => {
       if (request.signal.aborted) return;
       try {
-        if (!(await saveRef.current())) {
-          if (request.signal.aborted) return;
-          setLoadFailed(true);
-          setError({ key: "saveFirst" });
-          return;
-        }
+        if (!(await saveRef.current())) throw new Error("请先保存修改并处理冲突。");
         if (request.signal.aborted) return;
         const preview = await adapter.preview(request.signal);
         if (!request.signal.aborted) setImpact(preview);
       } catch (failure) {
         if (request.signal.aborted) return;
         setLoadFailed(true);
-        setError(toArchiveError(failure, "loadFailed"));
+        setError(failure instanceof Error ? failure.message : "无法读取归档影响范围。");
       }
     };
     queueMicrotask(() => void load());
@@ -85,7 +66,7 @@ export function CanvasArchiveDialog({
     setError(null);
     try {
       if (!(await saveRef.current())) {
-        setError({ key: "saveFirst" });
+        setError("请先保存修改并处理冲突。");
         return;
       }
       await adapter.archive(impact);
@@ -94,9 +75,9 @@ export function CanvasArchiveDialog({
       if (failure instanceof ApiError && failure.status === 409 && failure.code === 30002) {
         setImpact(null);
         setAttempt((count) => count + 1);
-        setError({ key: "changed" });
+        setError("画布版本或成员范围已变化，请核对更新后的影响并重新确认。");
       } else {
-        setError(toArchiveError(failure, "failed"));
+        setError(failure instanceof Error ? failure.message : "归档失败，请重试。");
       }
     } finally {
       setBusy(false);
@@ -107,27 +88,22 @@ export function CanvasArchiveDialog({
     <AlertDialog open={open} onOpenChange={(next) => !next && !busy && close()}>
       <AlertDialogContent surface="glass" className="rounded-2xl [corner-shape:squircle]">
         <AlertDialogHeader>
-          <AlertDialogTitle>{t("archive.title")}</AlertDialogTitle>
+          <AlertDialogTitle>归档这张画布？</AlertDialogTitle>
           <AlertDialogDescription>
             {impact
-              ? t("archive.impact", {
-                  title: impact.title,
-                  revision: impact.revision,
-                  editors: impact.editors,
-                  viewers: impact.viewers,
-                })
+              ? `「${impact.title}」版本 ${impact.revision}。归档后，你和 ${impact.editors} 位编辑者、${impact.viewers} 位查看者都将失去访问权限。`
               : loadFailed
-                ? t("archive.needImpact")
-                : t("archive.loading")}
+                ? "需要读取当前影响范围才能确认。"
+                : "正在保存并读取归档影响范围…"}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error && (
           <p role="alert" className="text-destructive text-sm">
-            {"message" in error ? error.message : t(`archive.errors.${error.key}`)}
+            {error}
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{t("archive.cancel")}</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>取消</AlertDialogCancel>
           {loadFailed ? (
             <Button
               onClick={() => {
@@ -136,7 +112,7 @@ export function CanvasArchiveDialog({
                 setAttempt((count) => count + 1);
               }}
             >
-              {t("archive.reload")}
+              重新读取
             </Button>
           ) : (
             <AlertDialogAction
@@ -144,7 +120,7 @@ export function CanvasArchiveDialog({
               disabled={busy || !impact}
               onClick={() => void confirm()}
             >
-              {busy ? t("archive.archiving") : t("archive.confirm")}
+              {busy ? "正在归档…" : "确认归档"}
             </AlertDialogAction>
           )}
         </AlertDialogFooter>

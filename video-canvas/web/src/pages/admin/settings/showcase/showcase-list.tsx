@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { Reorder, useDragControls } from "motion/react";
 import { GripVertical, Pencil, Trash2, TriangleAlert } from "lucide-react";
@@ -8,9 +7,13 @@ import { Tag } from "@/components/admin-ui/tag";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { showcaseWarnings } from "@/utils/showcase/rules";
+import { showcaseWarnings, type ShowcaseWarning } from "@/utils/showcase/rules";
 
 /** 体积 / 画幅提示的文案 */
+const WARNING_TEXT: Record<ShowcaseWarning, string> = {
+  heavy: "体积偏大，首屏会变慢",
+  portrait: "竖屏素材，横屏会被裁切",
+};
 
 /**
  * 一行的缩略图：封面在上，序号角标；悬停时才挂上视频并开始播放，
@@ -81,7 +84,6 @@ function ShowcaseRow({
   onEdit: () => void;
   onRemove: () => void;
 }) {
-  const { t } = useTranslation("admin");
   const controls = useDragControls();
   const warnings = showcaseWarnings(item.byte_size, item.width, item.height);
 
@@ -99,8 +101,8 @@ function ShowcaseRow({
       {canWrite && (
         <button
           type="button"
-          aria-label={t("showcase.dragSort")}
-          title={t("showcase.dragSort")}
+          aria-label="拖动排序"
+          title="拖动排序"
           onPointerDown={(event) => controls.start(event)}
           className="text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-ring/50 grid h-8 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-md outline-none focus-visible:ring-2 active:cursor-grabbing"
         >
@@ -121,15 +123,11 @@ function ShowcaseRow({
           {item.byte_size > 0 && (
             <span className="tabular-nums">{(item.byte_size / 1024 / 1024).toFixed(1)} MB</span>
           )}
-          {item.start_sec > 0 && (
-            <span className="tabular-nums">
-              {t("showcase.startOffset", { seconds: item.start_sec })}
-            </span>
-          )}
+          {item.start_sec > 0 && <span className="tabular-nums">从 {item.start_sec}s 开始</span>}
           {warnings.map((warning) => (
             <span key={warning} className="text-status-warning inline-flex items-center gap-1">
               <TriangleAlert className="size-3.5" />
-              {t(warning === "heavy" ? "showcase.heavy" : "showcase.portraitWarning")}
+              {WARNING_TEXT[warning]}
             </span>
           ))}
         </div>
@@ -137,26 +135,20 @@ function ShowcaseRow({
       <Switch
         checked={item.enabled}
         disabled={!canWrite || busy}
-        title={item.enabled ? t("showcase.enabled") : t("showcase.disabled")}
-        aria-label={t("showcase.enable")}
+        title={item.enabled ? "已启用" : "未启用"}
+        aria-label="启用"
         onCheckedChange={onToggle}
       />
       {canWrite && (
         <div className="flex shrink-0 gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("showcase.edit")}
-            title={t("showcase.edit")}
-            onClick={onEdit}
-          >
+          <Button variant="ghost" size="icon" aria-label="编辑" title="编辑" onClick={onEdit}>
             <Pencil />
           </Button>
           <Button
             variant="ghost"
             size="icon"
-            aria-label={t("showcase.remove")}
-            title={t("showcase.remove")}
+            aria-label="移除"
+            title="移除"
             className="hover:text-destructive"
             onClick={onRemove}
           >

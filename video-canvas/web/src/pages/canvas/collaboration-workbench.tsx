@@ -17,7 +17,6 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useShallow } from "zustand/react/shallow";
 
@@ -69,7 +68,6 @@ export function CollaborationWorkbench({
   const navigate = useNavigate();
   const { epoch } = connection.state;
   const { discardAccess } = connection;
-  const { t } = useTranslation("collab");
   const [conflictsOpen, setConflictsOpen] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [showPresence, setShowPresence] = useState(true);
@@ -216,7 +214,7 @@ export function CollaborationWorkbench({
         id: "comment",
         placement: "header",
         capability: "comment",
-        label: t("workbench.comment"),
+        label: "查看所选节点的评论",
         icon: <MessageSquare />,
         disabled: () => !selectedNodeId,
         onInvoke: () => {
@@ -227,7 +225,7 @@ export function CollaborationWorkbench({
         id: "versions",
         placement: "header",
         capability: "history",
-        label: t("workbench.versions"),
+        label: "查看版本活动",
         icon: <History />,
         onInvoke: () => session.history?.open(),
       },
@@ -235,7 +233,7 @@ export function CollaborationWorkbench({
         id: "peer-cursors",
         placement: "header",
         capability: "presence",
-        label: t("workbench.peerCursors"),
+        label: "显示协作者光标和选区",
         icon: <MousePointer2 />,
         active: showPresence,
         onInvoke: () => setShowPresence((visible) => !visible),
@@ -244,7 +242,7 @@ export function CollaborationWorkbench({
         id: "agent-suggestions",
         placement: "header",
         capability: "open-agent",
-        label: t("workbench.agentSuggestions"),
+        label: "小镜协作建议",
         icon: <Sparkles />,
         onInvoke: () => setSuggestionsOpen(true),
       },
@@ -254,7 +252,7 @@ export function CollaborationWorkbench({
               id: "resolve-conflicts",
               placement: "header",
               capability: "resolve-conflicts",
-              label: t("workbench.resolveConflicts"),
+              label: "处理协作冲突",
               icon: <CircleAlert />,
               onInvoke: () => session.conflicts?.open(),
             } as const,
@@ -264,7 +262,7 @@ export function CollaborationWorkbench({
         id: "retire",
         placement: "danger",
         capability: "retire-collaboration",
-        label: t("workbench.retire"),
+        label: "关闭协作",
         icon: <UserRoundX />,
         onInvoke: () => setModeOpen(true),
       },
@@ -272,7 +270,7 @@ export function CollaborationWorkbench({
         id: "leave",
         placement: "danger",
         capability: "leave",
-        label: t("workbench.leave"),
+        label: "退出协作",
         icon: <LogOut />,
         onInvoke: () => setLeaveOpen(true),
       },

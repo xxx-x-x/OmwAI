@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"video-canvas/internal/config"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
 	"video-canvas/internal/provider"
@@ -88,13 +87,9 @@ func (s *StepAdminService) CreateTrials(ctx context.Context, actorID uint64, key
 
 // insertTrials 在一个事务里写入试跑并冻结积分、入队。
 func (s *StepAdminService) insertTrials(ctx context.Context, actorID uint64, stepKey, sampleKey, modelKey string, drafts []trialDraft) ([]model.StepTrial, error) {
-	var initial int
-	var err error
-	if !config.GatewayBilling() {
-		initial, err = s.credit.InitialCredits(ctx)
-		if err != nil {
-			return nil, err
-		}
+	initial, err := s.credit.InitialCredits(ctx)
+	if err != nil {
+		return nil, err
 	}
 	total := 0
 	for _, d := range drafts {

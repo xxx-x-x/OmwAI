@@ -13,7 +13,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"video-canvas/internal/llmgateway"
 	"video-canvas/internal/marketing"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/idcodec"
@@ -54,7 +53,6 @@ func (s *MarketingService) HandleMarketingRound(ctx context.Context, roundID uin
 		if err != nil {
 			return err
 		}
-		ctx = logger.WithUser(ctx, round.UserID)
 		logRun.SetUser(round.UserID)
 		if round.Status != model.MarketingRoundScripting {
 			// 本次执行跑过环节才收尾；醒来发现轮次早已结束的执行什么都不打
@@ -133,7 +131,6 @@ func (s *MarketingService) execStep(ctx context.Context, round *model.MarketingR
 	// 每个环节运行是一个 mkt 运行，父运行是轮次（队列任务）；模型调用经网关自动带上它
 	ctx, logRun := logger.BeginRun(ctx, logger.RunRef{Kind: "mkt", ID: idcodec.Encode(run.ID), UserID: round.UserID,
 		ParentKind: "mkt_round", ParentID: idcodec.Encode(round.ID)})
-	ctx = llmgateway.WithRelayJob(ctx, "marketing", run.ID)
 	ctx = logger.WithPurpose(ctx, "mkt."+run.StepKey)
 	err := s.repo.WithTx(ctx, func(tx repository.MarketingTx) error {
 		return tx.UpdateRunIf(ctx, run.ID, []string{model.MarketingRunQueued, model.MarketingRunRunning},

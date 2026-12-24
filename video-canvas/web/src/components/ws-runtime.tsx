@@ -1,4 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
 
@@ -19,7 +18,6 @@ export function WsRuntime() {
   useEffect(() => {
     void useCreditsStore.getState().refresh();
     // 积分商城是否开启决定了点积分胶囊打开商城还是余额小卡片，也要恢复上次没付完的订单
-    if (platformEnabled) return;
     void usePaymentStore
       .getState()
       .init()

@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import type {
   MethodDto,
   OrderDto,
@@ -191,7 +190,7 @@ function applySubmitted(state: PayState, order: OrderDto): PayState {
       phase: "confirm",
       order: null,
       idempotencyKey: "",
-      errorMessage: i18n.t("payment:retryMethod"),
+      errorMessage: "下单失败，请稍后重试或换一种支付方式",
     };
   }
   return { ...state, phase: phaseOf(order.status), order, errorMessage: "" };

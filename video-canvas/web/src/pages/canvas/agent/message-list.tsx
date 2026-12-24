@@ -1,6 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
-import { platformEnabled } from "@/utils/auth/platform";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowDown,
@@ -335,11 +333,6 @@ function RunFooterWithChanges({
   );
 }
 
-function MessagePageContext({ context }: { context: Parameters<typeof describePageContext>[0] }) {
-  useTranslation("admin");
-  return <ContextChips refs={describePageContext(context)} />;
-}
-
 function Item({
   item,
   copied,
@@ -361,7 +354,7 @@ function Item({
         <div className="flex flex-col items-end gap-1">
           {item.steer && <span className="text-muted-foreground text-[11px]">插话</span>}
           <SelectionRefs ids={item.selection} nodes={refNodes} />
-          {item.pageContext && <MessagePageContext context={item.pageContext} />}
+          <ContextChips refs={describePageContext(item.pageContext)} />
           <MessageAttachments items={item.attachments} />
           <div className="agent-inset bg-foreground/7 max-w-[88%] rounded-2xl rounded-br-sm px-3 py-2 text-[13.5px] leading-[1.7] break-words whitespace-pre-wrap">
             <MessageText text={item.text} />
@@ -666,7 +659,7 @@ function StatusCard({
       actions={
         resumable && (
           <>
-            {!platformEnabled && item.status === "budget_exhausted" && (
+            {item.status === "budget_exhausted" && (
               <Button size="sm" variant="outline" onClick={() => void ctl.resume(item.runId, 20)}>
                 追加 20 积分并继续
               </Button>

@@ -60,7 +60,7 @@ function PickerRow({
     >
       <VendorAvatar vendor={vendor} name={name} seed={seed} />
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           <span className="truncate text-sm font-medium">{name || "未命名模型"}</span>
           {tags?.map((tag) => (
             <Tag key={tag} tone="info" className="px-1 py-0 text-[10px]">
@@ -68,7 +68,7 @@ function PickerRow({
             </Tag>
           ))}
           {price && (
-            <span className="text-muted-foreground ml-auto max-w-full text-xs tabular-nums">
+            <span className="text-muted-foreground ml-auto shrink-0 text-xs tabular-nums">
               {price}
             </span>
           )}
@@ -88,9 +88,7 @@ export function PickerPreview({
   tags,
   price,
   hint,
-  peers,
 }: {
-  peers?: readonly Pick<ModelListItem, "key" | "label" | "name" | "vendor" | "tags">[];
   modelKey: string;
   label: string;
   kind: string;
@@ -102,7 +100,6 @@ export function PickerPreview({
   // 灰色的“同类已上架的模型”：向后端要同类型在线的前 3 个，排除自己后留 2 个
   const [others, setOthers] = useState<ModelListItem[]>([]);
   useEffect(() => {
-    if (peers) return;
     if (!kind) return setOthers([]);
     let cancelled = false;
     listModels({ kind, status: "online", page: 1, page_size: 3 })
@@ -113,7 +110,7 @@ export function PickerPreview({
     return () => {
       cancelled = true;
     };
-  }, [kind, modelKey, peers]);
+  }, [kind, modelKey]);
   return (
     <PreviewFrame title="创作端预览 · 模型选择器">
       <div className="bg-popover rounded-xl border p-2 shadow-lg">
@@ -129,7 +126,7 @@ export function PickerPreview({
           price={price}
           hint={hint}
         />
-        {(peers ?? others).map((item) => (
+        {others.map((item) => (
           <PickerRow
             key={item.key}
             name={item.label || item.name || item.key}

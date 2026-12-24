@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import type { AssetDto } from "@/api/asset/type";
 import { ANIMATED_EDGE_OPTIONS } from "@/constants/canvas";
 import type { CanvasEdge, CanvasNode, CanvasNodeData, FlowNode } from "@/types";
@@ -28,7 +26,7 @@ export function placeCutExport(
   const position = placeBeside({ source, nodes, size });
   const [node] = planAssetNodes([asset], position, [], () => `cut-export-${jobId}`);
   node.data.label = newNodeLabel(
-    i18n.t("canvas:cutExport.label", { label: source.data.label }),
+    `${source.data.label} · 成片`,
     nodes.map((item) => item.data.label),
   );
   return {

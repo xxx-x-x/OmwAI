@@ -141,16 +141,13 @@ func (a *accumulator) result() *Result {
 // 收到 [DONE] 或者「已有 finish_reason 后连接正常关闭」算成功（部分上游不发 [DONE]）；
 // 其余提前关闭返回 ErrStreamTruncated，已收到的部分仍随结果返回。touch 在每读到一行时调用，用来重置空闲计时；
 // raw 不为 nil 时，每读到一行就原样回调一次（透传）。
-func readSSE(r io.Reader, emit func(Event), touch func(), raw func([]byte), onFinish func(), redact string) (*Result, error) {
+func readSSE(r io.Reader, emit func(Event), touch func(), raw func([]byte), onFinish func()) (*Result, error) {
 	acc := newAccumulator(emit)
 	br := bufio.NewReaderSize(io.LimitReader(r, maxStreamBytes), 64<<10)
 	finish := &finishNotifier{fn: onFinish}
 	for {
 		line, err := br.ReadBytes('\n')
 		if len(line) > 0 {
-			if redact != "" {
-				line = []byte(redactKey(string(line), redact))
-			}
 			done, perr := acc.consume(line, touch, raw)
 			finish.afterFinish(acc.finish)
 			if perr != nil {
@@ -219,14 +216,7 @@ func (a *accumulator) handleLine(line []byte) (done bool, err error) {
 }
 
 // readWhole 读整段（非流式）JSON 响应，转成同样的事件和结果：上游忽略了 stream 参数时用。
-func readWhole(r io.Reader, emit func(Event), raw func([]byte), redact string) (*Result, error) {
-	if redact != "" {
-		body, err := io.ReadAll(io.LimitReader(r, maxStreamBytes+1))
-		if err != nil || len(body) > maxStreamBytes {
-			return nil, ErrStreamTruncated
-		}
-		r = strings.NewReader(redactKey(string(body), redact))
-	}
+func readWhole(r io.Reader, emit func(Event), raw func([]byte)) (*Result, error) {
 	var c wireChunk
 	if err := json.NewDecoder(io.LimitReader(r, maxStreamBytes)).Decode(&c); err != nil {
 		return nil, ErrStreamTruncated

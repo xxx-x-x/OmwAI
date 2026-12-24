@@ -205,7 +205,6 @@ export interface StartRunRequest {
   collaborationEpoch?: CollaborationEpoch;
   maxSteps?: number;
   pageContext?: unknown;
-  locale?: "zh-CN" | "en-US";
 }
 
 /** 一个正在进行的运行片段 */
@@ -807,7 +806,6 @@ export class AgentEngine {
         userId: req.userId,
         status: "queued",
         mode,
-        locale: req.locale,
         budgetCredits: req.budgetCredits ?? 0,
         collaborationEpoch: req.collaborationEpoch,
         maxSteps,
@@ -1044,7 +1042,6 @@ export class AgentEngine {
       session_id: sess.id,
       canvas_id: sess.canvasId,
       mode: run.mode,
-      ...(run.locale && { locale: run.locale }),
       model_key: sess.modelKey,
       selection,
       ...(run.budgetCredits ? { budget_credits: run.budgetCredits } : {}),

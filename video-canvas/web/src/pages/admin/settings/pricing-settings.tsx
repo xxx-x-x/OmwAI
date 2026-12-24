@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -32,11 +31,10 @@ import { usePricingSettings } from "./use-settings";
  * @param usd 服务端给的汇率
  */
 function UsdCnyLine({ usd }: { usd: PricingSettingsView["usd_cny"] }) {
-  const { t } = useTranslation("admin");
   const view = describeUsdCny(usd);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
-      <span className="text-muted-foreground">{t("pricing.currentRate")}</span>
+      <span className="text-muted-foreground">当前汇率</span>
       <span className="font-mono font-medium tabular-nums">
         {view.rate ? `USD/CNY ${view.rate}` : "—"}
       </span>
@@ -44,7 +42,7 @@ function UsdCnyLine({ usd }: { usd: PricingSettingsView["usd_cny"] }) {
       {view.date && (
         <span className="text-muted-foreground font-mono text-xs tabular-nums">{view.date}</span>
       )}
-      {view.stale && <Tag tone="warning">{t("pricing.stale")}</Tag>}
+      {view.stale && <Tag tone="warning">已过期</Tag>}
     </div>
   );
 }
@@ -61,7 +59,6 @@ function PricingForm({
   settings: PricingSettingsView;
   onSaved: (next: PricingSettingsView) => void;
 }) {
-  const { t } = useTranslation("admin");
   const aliveRef = useAliveRef();
   const [initial, setInitial] = useState(() => pricingFromView(settings));
   const [values, setValues] = useState<PricingValues>(initial);
@@ -76,7 +73,7 @@ function PricingForm({
     try {
       const next = await updatePricingSettings(pricingToRequest(values));
       if (!aliveRef.current) return;
-      toast.success(t("pricing.saved"));
+      toast.success("定价设置已保存");
       const saved = pricingFromView(next);
       setInitial(saved);
       setValues(saved);
@@ -100,7 +97,7 @@ function PricingForm({
           <UsdCnyLine usd={settings.usd_cny} />
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField
-              label={t("pricing.creditsPerYuan")}
+              label="1 元 = N 积分"
               htmlFor="pricing-credits"
               error={errors.credits_per_yuan}
             >
@@ -114,7 +111,7 @@ function PricingForm({
               />
             </FormField>
             <FormField
-              label={t("pricing.markup")}
+              label="默认加价率（%）"
               htmlFor="pricing-markup"
               error={errors.default_markup_pct}
             >
@@ -127,15 +124,11 @@ function PricingForm({
                 onChange={(event) => set({ default_markup_pct: event.target.value })}
               />
             </FormField>
-            <FormField
-              label={t("pricing.fxOverride")}
-              htmlFor="pricing-fx"
-              error={errors.usd_cny_override}
-            >
+            <FormField label="美元汇率覆盖" htmlFor="pricing-fx" error={errors.usd_cny_override}>
               <Input
                 id="pricing-fx"
                 inputMode="decimal"
-                placeholder={t("pricing.fxPlaceholder")}
+                placeholder="留空使用实时汇率"
                 value={values.usd_cny_override}
                 disabled={saving}
                 aria-invalid={!!errors.usd_cny_override}
@@ -147,7 +140,7 @@ function PricingForm({
         <CardFooter className="justify-end">
           <Button type="submit" disabled={!canSave}>
             {saving && <Loader2 className="animate-spin" />}
-            {t("pricing.save")}
+            保存
           </Button>
         </CardFooter>
       </Card>
@@ -161,7 +154,6 @@ function PricingForm({
  * 请求错误的全局提示由拦截器弹，这里不重复。
  */
 export default function PricingSettingsPage() {
-  const { t } = useTranslation("admin");
   const { data, status, reload, setData } = usePricingSettings();
   /** 外部改动后递增：让表单按最新数据重新初始化 */
   const [version, setVersion] = useState(0);
@@ -175,7 +167,7 @@ export default function PricingSettingsPage() {
       <main className="px-4 py-6 lg:px-6">
         <PageHeader>
           <PageHeaderHeading>
-            <PageHeaderTitle>{t("nav.pricing")}</PageHeaderTitle>
+            <PageHeaderTitle>定价设置</PageHeaderTitle>
           </PageHeaderHeading>
         </PageHeader>
 

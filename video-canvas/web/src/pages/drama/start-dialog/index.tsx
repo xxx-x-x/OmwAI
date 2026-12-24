@@ -1,5 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { gatewayQuote } from "@/utils/pricing/quote";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FileText, Loader2 } from "lucide-react";
 
@@ -771,14 +769,7 @@ function EstimateLine({ state }: { state: ReturnType<typeof useSourceEstimate> }
         ·
       </span>
       <span className="whitespace-nowrap">
-        {platformEnabled ? (
-          gatewayQuote(est.credits)
-        ) : (
-          <>
-            研读与规划约 <span className="text-credit">{est.credits.toLocaleString("en-US")}</span>{" "}
-            积分
-          </>
-        )}
+        研读与规划约 <span className="text-credit">{est.credits.toLocaleString("en-US")}</span> 积分
       </span>
       <span aria-hidden="true" className="text-muted-foreground/50">
         ·

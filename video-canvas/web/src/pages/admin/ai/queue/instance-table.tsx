@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import type { QueueInstance } from "@/api/admin/queue/type";
 import { Notice } from "@/components/admin-ui/notice";
 import { Tag } from "@/components/admin-ui/tag";
@@ -27,49 +26,41 @@ import {
  * @param now 取到数据的时间（毫秒），相对时间据此计算
  */
 export function InstanceTable({ instances, now }: { instances: QueueInstance[]; now: number }) {
-  const { t, i18n } = useTranslation("admin");
   const lost = lostInstances(instances);
 
   return (
     <Card className={GLASS_PANEL} data-slot="instance-table" size="sm">
       <CardHeader>
-        <CardTitle>{t("queue.instances")}</CardTitle>
+        <CardTitle>实例</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {lost.length > 0 && (
-          <Notice
-            tone="danger"
-            title={t("queue.lostAlert", {
-              hosts: new Intl.ListFormat(i18n.resolvedLanguage).format(
-                lost.map(({ hostname }) => hostname),
-              ),
-            })}
-          >
-            {t("queue.lostHint")}
+          <Notice tone="danger" title={`${lost.map((x) => x.hostname).join("、")} 已失联。`}>
+            其任务将由其他实例接管重跑
           </Notice>
         )}
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t("queue.instanceId")}</TableHead>
-              <TableHead>{t("queue.hostVersion")}</TableHead>
-              <TableHead>{t("queue.started")}</TableHead>
-              <TableHead>{t("queue.heartbeat")}</TableHead>
+              <TableHead>实例 ID</TableHead>
+              <TableHead>主机 · 版本</TableHead>
+              <TableHead>启动</TableHead>
+              <TableHead>心跳</TableHead>
               <TableHead />
-              <TableHead>{t("queue.instanceConcurrency")}</TableHead>
+              <TableHead>处理中 / 并发</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {instances.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="text-muted-foreground py-6 text-center">
-                  {t("queue.emptyInstances")}
+                  没有工作实例
                 </TableCell>
               </TableRow>
             ) : (
               instances.map((instance) => {
                 const gone = isInstanceLost(instance);
-                const ago = formatAgo(instance.heartbeat_at, now, t);
+                const ago = formatAgo(instance.heartbeat_at, now);
                 return (
                   <TableRow key={instance.id}>
                     <TableCell className="font-mono text-xs">{instance.id}</TableCell>
@@ -77,17 +68,15 @@ export function InstanceTable({ instances, now }: { instances: QueueInstance[]; 
                       {instance.hostname} · {instance.version}
                     </TableCell>
                     <TableCell className="text-muted-foreground tabular-nums">
-                      {formatStartedAt(instance.started_at, now, t)}
+                      {formatStartedAt(instance.started_at, now)}
                     </TableCell>
                     <TableCell>
                       <Tag tone={gone ? "danger" : "success"} className="tabular-nums">
-                        {gone ? t("queue.lost") : t("screens.online")}
+                        {gone ? "失联" : "在线"}
                         {ago && ` · ${ago}`}
                       </Tag>
                     </TableCell>
-                    <TableCell>
-                      {instance.is_leader && <Tag tone="info">{t("queue.leader")}</Tag>}
-                    </TableCell>
+                    <TableCell>{instance.is_leader && <Tag tone="info">leader</Tag>}</TableCell>
                     <TableCell className="text-xs tabular-nums">
                       {instanceLoadText(instance.stats, !gone)}
                     </TableCell>

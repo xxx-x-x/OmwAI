@@ -1,9 +1,13 @@
-import i18n from "i18next";
-
 import type { AssetDto } from "@/api/asset/type";
 
 /** 弹框一次最多引入多少个素材 */
 export const ASSET_PICK_LIMIT = 20;
+
+/** 达到上限时底部栏的提示 */
+export const PICK_LIMIT_HINT = `一次最多引入 ${ASSET_PICK_LIMIT} 个`;
+
+/** 没选素材时确认按钮的提示 */
+export const PICK_EMPTY_HINT = "请先选择素材";
 
 /** 选择是不是已经满了 */
 const isFull = (selected: AssetDto[], limit: number) => selected.length >= limit;
@@ -80,9 +84,7 @@ export type SelectionSummary = {
 
 /** 已满时的提示：默认上限用「一次最多引入 20 个」，其它上限（补充图只剩几个名额）直接说上限 */
 const limitHintOf = (limit: number) =>
-  i18n.t(limit === ASSET_PICK_LIMIT ? "editor:assetsUi.limit" : "editor:assetsUi.remaining", {
-    limit,
-  });
+  limit === ASSET_PICK_LIMIT ? PICK_LIMIT_HINT : `最多再选 ${limit} 个`;
 
 /**
  * 底部栏的文案与按钮状态。
@@ -96,9 +98,9 @@ export function describeSelection(
   const count = selected.length;
   return {
     count,
-    label: i18n.t("editor:assetsUi.selected", { count }),
+    label: `已选择 ${count} 个素材`,
     confirmDisabled: count === 0,
-    confirmHint: count === 0 ? i18n.t("editor:assetsUi.selectFirst") : null,
+    confirmHint: count === 0 ? PICK_EMPTY_HINT : null,
     limitHint: limit === 1 || !isFull(selected, limit) ? null : limitHintOf(limit),
   };
 }

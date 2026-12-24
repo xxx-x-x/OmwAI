@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import { frameHeight, frameWidth, type OriginSize, type OutpaintFrame } from "./outpaint-frame";
 
 /** 合成图最长边最多多少像素：框最大是原图的 3 倍，1920 宽的图会拼出 5760 宽，超出就等比压缩 */
@@ -77,7 +75,7 @@ export async function renderComposite(
   canvas.width = plan.width;
   canvas.height = plan.height;
   const context = canvas.getContext("2d");
-  if (!context) throw new Error(i18n.t("canvas:outpaintCompose.noCanvas"));
+  if (!context) throw new Error("合成图导出失败：浏览器不支持画布");
   (context.drawImage as (...args: unknown[]) => void)(
     source,
     plan.imageX,
@@ -87,8 +85,7 @@ export async function renderComposite(
   );
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
-      (blob) =>
-        blob ? resolve(blob) : reject(new Error(i18n.t("canvas:outpaintCompose.exportFailed"))),
+      (blob) => (blob ? resolve(blob) : reject(new Error("合成图导出失败"))),
       "image/png",
     );
   });
@@ -114,16 +111,16 @@ export async function loadSourceImage(
     response = await fetcher(src, { cache: "no-store" });
   } catch (error) {
     console.error("[outpaint] 读取原图被拦截（多半是对象存储没放行跨域 GET）", src, error);
-    throw new Error(i18n.t("canvas:outpaintCompose.blocked"));
+    throw new Error("无法读取原图：请求被拦截，可能是对象存储没有放行跨域读取（GET）");
   }
   if (!response.ok) {
     console.error("[outpaint] 读取原图失败", src, response.status);
-    throw new Error(i18n.t("canvas:outpaintCompose.badStatus", { status: response.status }));
+    throw new Error(`无法读取原图：服务器返回 ${response.status}`);
   }
   try {
     return await decode(await response.blob());
   } catch (error) {
     console.error("[outpaint] 原图解码失败", src, error);
-    throw new Error(i18n.t("canvas:outpaintCompose.undecodable"));
+    throw new Error("无法读取原图：图片格式无法解码");
   }
 }

@@ -65,9 +65,6 @@ func WithRequest(ctx context.Context, requestID string) context.Context {
 	})
 }
 
-// UserID 返回当前请求或后台任务关联的本地用户编号。
-func UserID(ctx context.Context) uint64 { return from(ctx).userID }
-
 // WithUser 挂上当前用户。由鉴权中间件调用。
 func WithUser(ctx context.Context, userID uint64) context.Context {
 	return with(ctx, func(s *state) { s.userID = userID })

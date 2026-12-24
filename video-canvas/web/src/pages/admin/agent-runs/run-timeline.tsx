@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import {
   Bot,
   Circle,
@@ -83,7 +82,6 @@ function Labeled({ title, children }: { title: string; children: React.ReactNode
 
 /** 工具步骤展开后的内容：提示、参数、结果、摘要 */
 function ToolDetail({ tool }: { tool: AgentRunStepTool }) {
-  const { t } = useTranslation("admin");
   const notes = toolNotes(tool);
   return (
     <div data-slot="tool-detail" className="mt-2 flex flex-col gap-2">
@@ -100,19 +98,19 @@ function ToolDetail({ tool }: { tool: AgentRunStepTool }) {
         </p>
       ))}
       {tool.args && (
-        <Labeled title={t("agentRuns.parameters")}>
+        <Labeled title="参数">
           <pre className={CODE_BLOCK}>{tool.args}</pre>
         </Labeled>
       )}
       {tool.result && (
-        <Labeled title={t("agentRuns.result")}>
+        <Labeled title="结果">
           <pre className={cn(CODE_BLOCK, tool.is_error && "text-destructive bg-destructive/10")}>
             {tool.result}
           </pre>
         </Labeled>
       )}
       {tool.summary && (
-        <Labeled title={t("agentRuns.summary")}>
+        <Labeled title="摘要">
           <p className={cn("text-sm break-words", tool.is_error && "text-destructive")}>
             {tool.summary}
           </p>
@@ -132,7 +130,6 @@ function ToolStep({
   view: StepView;
   defaultOpen: boolean;
 }) {
-  useTranslation("admin");
   const tool = step.tool;
   if (!tool) return null;
   const head = toolHeadline(tool);
@@ -170,7 +167,6 @@ function MessageStep({
   view: StepView;
   defaultOpenThinking: boolean;
 }) {
-  const { t } = useTranslation("admin");
   const Icon = KIND_ICON[step.kind];
   return (
     <div className="flex flex-col gap-1">
@@ -179,8 +175,8 @@ function MessageStep({
         <Icon className="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
         <span className="text-xs font-medium">{view.label}</span>
         {step.partial && (
-          <Tag tone="warning" title={t("agentRuns.responseInterrupted")}>
-            {t("agentRuns.interrupted")}
+          <Tag tone="warning" title="回答没说完就被中断了">
+            已中断
           </Tag>
         )}
         <StepTime view={view} />
@@ -197,9 +193,7 @@ function MessageStep({
       )}
       {step.thinking && (
         <Disclosure defaultOpen={defaultOpenThinking} className="pl-5">
-          <DisclosureTrigger className="text-muted-foreground text-xs">
-            {t("agentRuns.thinking")}
-          </DisclosureTrigger>
+          <DisclosureTrigger className="text-muted-foreground text-xs">思考</DisclosureTrigger>
           <DisclosureContent>
             <p className="text-muted-foreground mt-1 pl-5 text-xs break-words whitespace-pre-wrap">
               {step.thinking}
@@ -213,7 +207,6 @@ function MessageStep({
 
 /** 事件类步骤（审批、计划、撤销、反馈、提示、状态、其他）：编号 + 图标 + 类型名 + 一行正文 */
 function EventStep({ step, view }: { step: AgentRunStep; view: StepView }) {
-  useTranslation("admin");
   const Icon = KIND_ICON[step.kind];
   return (
     <div className="flex items-start gap-1.5">
@@ -244,9 +237,7 @@ export function RunTimeline({
   startMs: number | null;
   expandAll?: boolean;
 }) {
-  const { t } = useTranslation("admin");
-  if (steps.length === 0)
-    return <p className="text-muted-foreground text-sm">{t("agentRuns.noSteps")}</p>;
+  if (steps.length === 0) return <p className="text-muted-foreground text-sm">暂无步骤</p>;
   return (
     <ol data-slot="run-timeline" className="flex flex-col">
       {steps.map((step) => {

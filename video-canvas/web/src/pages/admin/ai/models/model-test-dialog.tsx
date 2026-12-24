@@ -1,5 +1,4 @@
 import { FlaskConical } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { VendorAvatar } from "@/components/admin-ui/vendor-avatar";
 import { Button } from "@/components/ui/button";
@@ -33,7 +32,6 @@ export function ModelTestDialog({
   /** 退出动画播完后回调 */
   onClosed?: () => void;
 }) {
-  const { t } = useTranslation("admin");
   const body = ws.body;
   const label = body ? readModelString(body, "label") : "";
   const kind = body ? readModelKind(body) : "";
@@ -55,11 +53,9 @@ export function ModelTestDialog({
             seed={ws.modelKey}
           />
           <div className="min-w-0 flex-1">
-            <DialogTitle className="text-base font-semibold">
-              {t("ai.testModel", { label: label || t("ai.model") })}
-            </DialogTitle>
+            <DialogTitle className="text-base font-semibold">测试 {label || "模型"}</DialogTitle>
             {ws.dirty && (
-              <DialogDescription className="text-xs">{t("ai.saveBeforeTest")}</DialogDescription>
+              <DialogDescription className="text-xs">开始前会先保存修改</DialogDescription>
             )}
           </div>
         </div>
@@ -82,7 +78,7 @@ export function ModelTestDialog({
               onAddRef={ws.addTestRef}
               onRemoveRef={ws.removeTestRef}
               action={{
-                label: t("ai.startTest"),
+                label: "开始测试",
                 busy: ws.busy === "test-run",
                 disabled: busy,
                 onClick: () => void ws.doTestRun(),
@@ -96,7 +92,7 @@ export function ModelTestDialog({
               onClick={() => void ws.doDryRun()}
             >
               <FlaskConical />
-              {t("ai.previewRequest")}
+              只看请求（不发送）
             </Button>
           </div>
           <div className="flex min-h-0 flex-col">
@@ -119,7 +115,7 @@ export function ModelTestDialog({
 
         <DialogFooter className="mx-0 mb-0 rounded-none px-6 py-3.5">
           <Button variant="outline" onClick={onClose}>
-            {t("shell.close")}
+            关闭
           </Button>
         </DialogFooter>
       </DialogContent>

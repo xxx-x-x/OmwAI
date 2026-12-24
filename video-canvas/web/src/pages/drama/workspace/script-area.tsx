@@ -1,8 +1,5 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { gatewayQuote } from "@/utils/pricing/quote";
 import { useSharedWorkspace } from "@/hooks/use-shared-workspace";
 import { useEffect, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
 import { ScriptCanvas } from "./script-canvas";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { BookOpen, Loader2, Lock } from "lucide-react";
@@ -74,7 +71,6 @@ export function EpisodeDoc({
 }) {
   const shared = useSharedWorkspace();
   const { drama, applyEpisode, reportSave } = useWorkspace();
-  const { t } = useTranslation("presets");
   const summary = drama.episodes.find((ep) => ep.no === no);
   const [episode, setEpisode] = useState<Episode | null>(null);
   const [failed, setFailed] = useState(false);
@@ -165,7 +161,7 @@ export function EpisodeDoc({
       });
     } catch (e) {
       if (isRevisionConflict(e)) {
-        toast.warning(t("scriptArea.conflict", { no }));
+        toast.warning(`第 ${no} 集在别处被修改过，已加载最新内容，你的改动没有保存`);
         const latest = await getEpisode(drama.id, no).catch(() => null);
         if (latest) {
           setEpisode(latest);
@@ -176,7 +172,7 @@ export function EpisodeDoc({
           });
         }
       } else {
-        toast.error(dramaErrorMessage(e, t("scriptArea.saveFailed")));
+        toast.error(dramaErrorMessage(e, "保存失败，请稍后重试"));
       }
       throw e;
     }
@@ -184,7 +180,7 @@ export function EpisodeDoc({
   if (failed && !episode) {
     return (
       <div className="text-muted-foreground p-10 text-center text-sm">
-        {t("scriptArea.loadFailed")}
+        这一集读取失败，请稍后重试
       </div>
     );
   }
@@ -220,17 +216,17 @@ export function EpisodeDoc({
       >
         <div className="flex items-center gap-2">
           <h2 className="font-display min-w-0 truncate text-[22px] font-black tracking-wide">
-            {t("scriptArea.episodeTitle", { no, title: summary.title })}
+            第 {no} 集 · {summary.title}
           </h2>
           {summary.locked && (
             <span className="bg-status-warning/15 text-status-warning inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs">
               <Lock className="size-3" />
-              {t("scriptArea.locked")}
+              已锁定
             </span>
           )}
           {empty && (
             <span className="bg-muted text-muted-foreground inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs">
-              {t("scriptArea.pending")}
+              待写剧本
             </span>
           )}
           {!empty && editor.phase === "ready" && (
@@ -238,23 +234,13 @@ export function EpisodeDoc({
             <ChromePill className="ml-auto h-9 shrink-0 text-xs">
               <span
                 className="text-muted-foreground hidden items-center gap-3 px-2.5 tabular-nums md:flex"
-                title={t("scriptArea.estimateHelp")}
+                title="预估时长按对白每秒 4 个字、动作 / 空镜 / 字幕每条 2 秒估算"
               >
                 <span>
-                  <Trans
-                    t={t}
-                    i18nKey="scriptArea.sceneCount"
-                    count={editor.stats.scenes}
-                    components={{ number: <b className="text-foreground" /> }}
-                  />
+                  <b className="text-foreground">{editor.stats.scenes}</b> 场
                 </span>
                 <span>
-                  <Trans
-                    t={t}
-                    i18nKey="scriptArea.characterCount"
-                    count={editor.stats.chars}
-                    components={{ number: <b className="text-foreground" /> }}
-                  />
+                  <b className="text-foreground">{editor.stats.chars.toLocaleString()}</b> 字
                 </span>
                 <span
                   className={cn(
@@ -263,16 +249,8 @@ export function EpisodeDoc({
                       "text-destructive",
                   )}
                 >
-                  <Trans
-                    t={t}
-                    i18nKey={
-                      drama.episodeSeconds > 0
-                        ? "scriptArea.durationWithTarget"
-                        : "scriptArea.duration"
-                    }
-                    values={{ seconds: editor.stats.seconds, target: drama.episodeSeconds }}
-                    components={{ number: <b className="text-foreground" /> }}
-                  />
+                  约 <b className="text-foreground">{editor.stats.seconds}</b>
+                  {drama.episodeSeconds > 0 && ` / ${drama.episodeSeconds}`} 秒
                 </span>
               </span>
               <ChromeSeparator className="max-md:hidden" />
@@ -284,7 +262,7 @@ export function EpisodeDoc({
                   onClick={() => setCompare((on) => !on)}
                 >
                   <BookOpen className="size-3.5!" />
-                  {t("scriptArea.compare")}
+                  原著对照
                 </ChromeButton>
               )}
             </ChromePill>
@@ -293,13 +271,13 @@ export function EpisodeDoc({
         {summary.locked && (
           <div className="bg-status-warning/10 mt-3 flex items-center gap-2 rounded-lg px-3 py-2 text-sm">
             <Lock className="text-status-warning size-4 shrink-0" />
-            {t("scriptArea.lockedExplanation")}
+            这一集已经拆解资产，剧本已锁定。资产和分镜都以这一版为准。
           </div>
         )}
         {summary.scriptStatus === "generating" ? (
           <div className="text-muted-foreground mt-16 flex flex-col items-center gap-2 text-center text-sm">
             <Loader2 className="size-6 animate-spin" />
-            {t("scriptArea.generating")}
+            正在生成这一集的剧本…
           </div>
         ) : empty ? (
           <EmptyScript
@@ -387,12 +365,12 @@ export function EpisodeDoc({
         {!empty && !shared && (
           <>
             <div className="text-muted-foreground mb-2 font-mono text-[10.5px] tracking-[0.14em]">
-              {t("scriptArea.scenes")}
+              本集场次
             </div>
             {editor.scenes.length > 0 && editor.phase === "ready" ? (
               <SceneList editor={editor} no={no} onJump={jumpTo} />
             ) : (
-              <p className="text-muted-foreground mb-5 text-xs">{t("scriptArea.noScenes")}</p>
+              <p className="text-muted-foreground mb-5 text-xs">这一集还没有场次</p>
             )}
           </>
         )}
@@ -419,7 +397,6 @@ function NextStepPill({
   onScripts: () => void;
 }) {
   const { drama, jobs } = useWorkspace();
-  const { t } = useTranslation("presets");
   const step = nextStep(drama, jobs);
   const estimate = useEstimate(
     drama.id,
@@ -442,30 +419,16 @@ function NextStepPill({
           >
             {step.kind === "scripts" ? (
               <>
-                <span className="tabular-nums">
-                  {t("scriptArea.missing", { count: step.episodes.length })}
-                </span>
+                <span className="tabular-nums">{step.episodes.length} 集还没有剧本</span>
                 {estimate.status === "ready" && (
                   <span className="text-muted-foreground text-xs tabular-nums">
-                    {platformEnabled ? (
-                      gatewayQuote(estimate.credits)
-                    ) : (
-                      <Trans
-                        t={t}
-                        i18nKey={
-                          step.episodes.length > MAX_JOB_EPISODES
-                            ? "scriptArea.partialCredits"
-                            : "scriptArea.credits"
-                        }
-                        values={{ credits: estimate.credits, limit: MAX_JOB_EPISODES }}
-                        components={{ cost: <span className="text-credit" /> }}
-                      />
-                    )}
+                    {step.episodes.length > MAX_JOB_EPISODES && `前 ${MAX_JOB_EPISODES} 集 `}约{" "}
+                    <span className="text-credit">{estimate.credits}</span> 积分
                   </span>
                 )}
               </>
             ) : (
-              <span>{t("scriptArea.nextBreakdown")}</span>
+              <span>剧本整理完毕，下一步拆解角色和场景</span>
             )}
             <Button
               size="sm"
@@ -474,7 +437,7 @@ function NextStepPill({
               title={step.disabledReason ?? undefined}
               onClick={step.kind === "scripts" ? onScripts : onBreakdown}
             >
-              {t(step.kind === "scripts" ? "scriptArea.generateScripts" : "scriptArea.breakdown")}
+              {step.kind === "scripts" ? "生成分集剧本" : "资产拆解"}
             </Button>
             {step.disabledReason && (
               <span className="text-muted-foreground max-w-48 truncate pr-3 text-xs">
@@ -509,7 +472,6 @@ export function ScriptArea({
 }) {
   const shared = useSharedWorkspace();
   const { drama, save } = useWorkspace();
-  const { t } = useTranslation("presets");
   const { analyzing, showAnalyzing } = useAnalyzing();
   /** 写剧本弹窗：从浮条打开用默认选择，从某一集的空状态打开预选这一集 */
   const [scripts, setScripts] = useState<{ open: boolean; initial?: number[] }>({ open: false });
@@ -531,7 +493,7 @@ export function ScriptArea({
             disabled={save === "saving" || save === "conflict" || save === "error"}
             onClick={() => setCanvas(true)}
           >
-            {t("scriptArea.openCanvas")}
+            在画布中查看
           </Button>
         </div>
         {/* 纵向排开：剧本编辑器占满剩余高度自己滚，其他页面照常整页滚 */}
@@ -541,23 +503,23 @@ export function ScriptArea({
               role="alert"
               className="bg-destructive/10 text-destructive mx-auto mt-4 w-full max-w-3xl rounded-lg px-4 py-2 text-sm"
             >
-              {t("scriptArea.previousFailed")}
+              上一步任务失败了，可以在上方重试，失败不扣积分。
             </div>
           )}
           {/* 窄屏没有左侧分集栏：顶部用标签切换大纲、人物和集 */}
           <div className="border-border flex gap-1 overflow-x-auto border-b p-2 sm:hidden">
             <TocItem active={doc === "outline"} onClick={() => onDoc("outline")}>
-              {t("scriptArea.outline")}
+              大纲
             </TocItem>
             <TocItem active={doc === "characters"} onClick={() => onDoc("characters")}>
-              {t("scriptArea.characters")}
+              人物
             </TocItem>
             <TocItem active={doc === "locations"} onClick={() => onDoc("locations")}>
-              {t("scriptArea.locations")}
+              地点
             </TocItem>
             {drama.episodes.map((item) => (
               <TocItem key={item.no} active={!doc && ep === item.no} onClick={() => onEp(item.no)}>
-                {t("scriptArea.episode", { no: item.no })}
+                第{item.no}集
               </TocItem>
             ))}
           </div>

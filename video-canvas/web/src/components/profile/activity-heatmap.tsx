@@ -1,6 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import i18n from "i18next";
-import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import { Sparkles } from "lucide-react";
@@ -14,7 +11,6 @@ import {
   moveCell,
   recentYearStart,
   tooltipLines,
-  weekdayLabel,
   type CellPos,
   type HeatCell,
 } from "./heatmap";
@@ -33,7 +29,11 @@ const LABEL_H = 16;
 /** 右侧留白：最后一列若是月份起点，"10月" 从该列左边画起，文字比一列宽，不留白会被 SVG 边界裁掉 */
 const RIGHT_PAD = 16;
 /** 左侧只标一、三、五 */
-const WEEKDAY_ROWS = [1, 3, 5];
+const WEEKDAY_LABELS: [number, string][] = [
+  [1, "一"],
+  [3, "三"],
+  [5, "五"],
+];
 
 /** 格子的 key，也用来找 DOM 元素 */
 const keyOf = (pos: CellPos) => `${pos.row}-${pos.col}`;
@@ -50,38 +50,29 @@ type Props =
 function cellLines(cell: HeatCell) {
   const [first, breakdown] = tooltipLines(cell.date, cell.day);
   if (!cell.bucket) return [first, breakdown];
-  const count = cell.count
-    ? i18n.t("profile:generations", { count: cell.count.toLocaleString(i18n.resolvedLanguage) })
-    : i18n.t("profile:noneGenerated");
+  const count = cell.count ? `${cell.count.toLocaleString()} 次生成` : "无生成";
   return [
     `${cell.bucket.label} · ${count}`,
     breakdown,
-    platformEnabled
-      ? `${cell.bucket.credits.toLocaleString(i18n.resolvedLanguage)} quota`
-      : i18n.t("profile:settledCredits", {
-          count: cell.bucket.credits.toLocaleString(i18n.resolvedLanguage),
-        }),
+    `已结算 ${cell.bucket.credits.toLocaleString("zh-CN")} 积分`,
   ];
 }
 
 /** 生成活跃热力图。日历和单行布局共用格子、主题色、键盘导航和 Tooltip。 */
 export function ActivityHeatmap(props: Props) {
-  const { t } = useTranslation("profile");
-  const locale = i18n.resolvedLanguage;
   const { data, period } = props;
   const year = period ? (/^\d{4}$/.test(period) ? Number(period) : null) : props.year;
   const model = useMemo(() => {
-    if (period && "buckets" in data) return buildPeriodHeatmap(data, period, locale);
+    if (period && "buckets" in data) return buildPeriodHeatmap(data, period);
     if ("days" in data) {
       return buildHeatmap({
         start: year === null ? recentYearStart(data.end) : data.start,
         end: data.end,
         days: data.days,
-        locale,
       });
     }
-    return buildHeatmap({ start: data.start, end: data.end, days: [], locale });
-  }, [data, period, year, locale]);
+    return buildHeatmap({ start: data.start, end: data.end, days: [] });
+  }, [data, period, year]);
   const strip = period && isActivityStrip(period);
   const rows = strip ? 1 : 7;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -144,11 +135,7 @@ export function ActivityHeatmap(props: Props) {
   const lines = activeCell ? cellLines(activeCell).filter(Boolean) : [];
   const hourly = period === "today" || period === "24h";
   const intermediate = period === "week" || period === "month" || period === "30d" || hourly;
-  const totalLabel = year
-    ? t("yearTotal", { year })
-    : intermediate
-      ? t("periodTotal")
-      : t("lastYearTotal");
+  const totalLabel = year ? `${year} 年共 ` : intermediate ? "共 " : "过去一年共 ";
 
   return (
     <div className="grid min-w-0 gap-2">
@@ -157,7 +144,7 @@ export function ActivityHeatmap(props: Props) {
           width={width}
           height={height}
           role="grid"
-          aria-label={t("chartLabel")}
+          aria-label="生成活跃热力图，方向键移动"
           aria-rowcount={rows}
           aria-colcount={model.columns.length}
           className="block"
@@ -176,7 +163,7 @@ export function ActivityHeatmap(props: Props) {
             </text>
           ))}
           {!strip &&
-            WEEKDAY_ROWS.map((row) => (
+            WEEKDAY_LABELS.map(([row, label]) => (
               <text
                 key={row}
                 aria-hidden
@@ -184,7 +171,7 @@ export function ActivityHeatmap(props: Props) {
                 y={LABEL_H + row * STEP + CELL - 1}
                 className="fill-muted-foreground text-[10px]"
               >
-                {weekdayLabel(row)}
+                {label}
               </text>
             ))}
           {Array.from({ length: rows }, (_, row) => (
@@ -208,7 +195,7 @@ export function ActivityHeatmap(props: Props) {
                     aria-colindex={col + 1}
                     tabIndex={isTab ? 0 : -1}
                     data-date={cell.date}
-                    aria-label={cellLines(cell).filter(Boolean).join(t("cellSeparator"))}
+                    aria-label={cellLines(cell).filter(Boolean).join("，")}
                     aria-selected={selected}
                     aria-controls={bucket ? "profile-period-usage" : undefined}
                     x={labelWidth + col * STEP}
@@ -259,9 +246,9 @@ export function ActivityHeatmap(props: Props) {
       {model.total === 0 && (
         <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
           <Sparkles className="size-3.5" />
-          {t("noHistory")}
+          还没有生成记录，
           <Link to="/" className="text-foreground underline-offset-4 hover:underline">
-            {t("tryCanvas")}
+            去画布里试试
           </Link>
         </p>
       )}
@@ -269,18 +256,17 @@ export function ActivityHeatmap(props: Props) {
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
         <span>
           {totalLabel}
-          <b className="text-foreground font-semibold">{model.total.toLocaleString()}</b>
-          {t("generationsUnit")}
-          {!hourly && t("activeDays", { count: model.activeDays })}
+          <b className="text-foreground font-semibold">{model.total.toLocaleString()}</b> 次生成
+          {!hourly && ` · 活跃 ${model.activeDays} 天`}
         </span>
         {!intermediate && (
           <span>
-            {t("longest", { count: model.longestStreak })}
-            {year === null && t("current", { count: model.currentStreak })}
+            最长连续 {model.longestStreak} 天
+            {year === null && ` · 当前连续 ${model.currentStreak} 天`}
           </span>
         )}
         <span className="ml-auto flex items-center gap-1" aria-hidden>
-          {t("less")}
+          少
           {[0, 1, 2, 3, 4].map((level) => (
             <span
               key={level}
@@ -288,7 +274,7 @@ export function ActivityHeatmap(props: Props) {
               style={{ background: `var(--heat-${level})` }}
             />
           ))}
-          {t("more")}
+          多
         </span>
       </div>
     </div>

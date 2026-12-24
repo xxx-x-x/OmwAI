@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Position, addEdge, useNodeConnections, useNodesData, useReactFlow } from "@xyflow/react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import type { GenerationOp, ModelInfo } from "@/api/model/type";
@@ -11,7 +10,6 @@ import type { ManualRef, RefItem, UploadKind } from "@/components/canvas/ref-str
 import type { AssetChoice } from "@/components/canvas/video-param-panel";
 import { currentAudioId, useCanvasAudioAvailability } from "@/hooks/use-audio-availability";
 import { useCanvasHistoryContext } from "@/hooks/use-canvas-history";
-import { useLocale } from "@/i18n/use-locale";
 import { useNow } from "@/hooks/use-now";
 import { useRemoteModels } from "@/hooks/use-models";
 import type { TaskGeneration, TaskNodeKind } from "@/hooks/use-task-generation";
@@ -95,9 +93,6 @@ export function useTaskNode(
 ) {
   const { updateNodeData, setEdges, getNodes, getEdges } = useReactFlow<CanvasNode, CanvasEdge>();
   const history = useCanvasHistoryContext();
-  const { t } = useTranslation("generation");
-  /** 校验错误、素材口名字在 useMemo 里按当前语言生成，切换语言后要重新算 */
-  const { locale } = useLocale();
   const readOnly = useCanvasReadOnly();
   const unavailableAudio = useCanvasAudioAvailability();
   const remote = useRemoteModels(REMOTE_KIND_OF_NODE[nodeKind]);
@@ -201,10 +196,10 @@ export function useTaskNode(
     () => resolveBindings(caps, op, links, params),
     [caps, op, links, params],
   );
-  const built = useMemo(() => {
-    void locale;
-    return buildTaskInput(caps, params, bindings, op, links);
-  }, [caps, params, bindings, op, links, locale]);
+  const built = useMemo(
+    () => buildTaskInput(caps, params, bindings, op, links),
+    [caps, params, bindings, op, links],
+  );
 
   // ---- 引用条与 @ 素材（设计稿 6.7） ----
   /** 接进来的全部上游，按连线先后；当前生成方式用不上的标出来 */
@@ -249,7 +244,7 @@ export function useTaskNode(
       const nextOp = sourceNode && self && opForLink(sourceNode.data, self.data);
       if (nextOp) {
         updateNodeData(id, (node) => ({ params: { ...node.data.params, op: nextOp } }));
-        if (nodeKind === "video") toast(t("taskNode.switchedOp", { op: OP_LABEL[nextOp] }));
+        if (nodeKind === "video") toast(`已切换为${OP_LABEL[nextOp]}`);
       }
       setEdges((edges) =>
         addEdge(
@@ -264,7 +259,7 @@ export function useTaskNode(
         ),
       );
     },
-    [getEdges, getNodes, history, id, nodeKind, setEdges, t, updateNodeData],
+    [getEdges, getNodes, history, id, nodeKind, setEdges, updateNodeData],
   );
 
   /**
@@ -329,7 +324,7 @@ export function useTaskNode(
   );
   const uploadKinds = useMemo<UploadKind[]>(
     () =>
-      caps && locale
+      caps
         ? REF_KEYS.filter((ref) => refKinds.includes(ref.kind)).map((ref) => ({
             key: ref.key,
             kind: ref.kind,
@@ -337,7 +332,7 @@ export function useTaskNode(
             maxMb: caps.refs[ref.kind].max_mb,
           }))
         : [],
-    [caps, refKinds, locale],
+    [caps, refKinds],
   );
 
   // ---- 本地计价：每个任务的积分 × 生成数量；只用于显示，下单以后端算的为准 ----
@@ -347,33 +342,19 @@ export function useTaskNode(
     const one = quote(model.pricing, caps, spec);
     const count = fanoutCount(caps, spec.params);
     const billing = model.pricing?.billing;
+    const unit =
+      billing === "per_second"
+        ? `${one / Math.max(1, Number(spec.params.duration) || 1)} 积分/秒 × ${spec.params.duration} 秒`
+        : `${one} 积分`;
     return {
       one,
       count,
       total: one * count,
       isMax: billing === "token",
-      billing,
-      duration: spec.params.duration,
+      detail:
+        billing === "token" ? "按 Token 预估上限" : count > 1 ? `${unit} × ${count} 个` : unit,
     };
   }, [built.input, caps, model]);
-  /** 计价明细文案：渲染时按当前语言拼，不放进 useMemo */
-  const priceUnit =
-    price?.billing === "per_second"
-      ? t("taskNode.priceSeconds", {
-          rate: price.one / Math.max(1, Number(price.duration) || 1),
-          duration: price.duration,
-        })
-      : price
-        ? t("taskNode.priceUnit", { amount: price.one })
-        : undefined;
-  const priceView = price && {
-    ...price,
-    detail: price.isMax
-      ? t("taskNode.priceTokens")
-      : price.count > 1
-        ? t("taskNode.priceCount", { unit: priceUnit, count: price.count })
-        : priceUnit,
-  };
 
   // 节点只有一个输入口：旧画布里挂在具名口上的线改回默认口，免得 xyflow 找不到 handle 把线藏掉
   const fixes = useMemo(() => legacyHandleFixes(links), [links]);
@@ -419,19 +400,19 @@ export function useTaskNode(
   const blockedReason: string | null =
     generation.generationBlocked ??
     (generating
-      ? t("taskNode.blocked.generating")
+      ? "生成中"
       : generation.submitting
-        ? t("taskNode.blocked.submitting")
+        ? "正在提交"
         : modelsStatus === "idle" || modelsStatus === "loading"
-          ? t("taskNode.blocked.loadingModels")
+          ? "正在加载模型清单"
           : modelsStatus === "error"
-            ? t("taskNode.blocked.modelsFailed")
+            ? "模型清单加载失败，请稍后重试"
             : offline
-              ? t("taskNode.blocked.offline")
+              ? "该模型已下线，请换一个模型"
               : !model
-                ? t("taskNode.blocked.noModel")
+                ? "暂无可用模型"
                 : invalidManualAudio
-                  ? t("taskNode.blocked.audioInvalid")
+                  ? "参考音频已失效，请移除或重新选择"
                   : (firstError ?? null));
 
   /**
@@ -442,7 +423,7 @@ export function useTaskNode(
   const submit = useCallback(
     async (extraPatch?: (taskIds: string[]) => Partial<CanvasNodeData>): Promise<string | null> => {
       if (blockedReason) return blockedReason;
-      if (!model) return t("taskNode.blocked.noModel");
+      if (!model) return "暂无可用模型";
       setSubmitError(null);
       const input = built.input;
       const expectedCredits = price && !price.isMax ? price.one : undefined;
@@ -471,7 +452,6 @@ export function useTaskNode(
       generation,
       model,
       price,
-      t,
     ],
   );
 
@@ -694,8 +674,7 @@ export function useTaskNode(
     // 连接点
     handles,
     // 提交
-    estimateInput: !model || firstError || generation.generationBlocked ? undefined : built.input,
-    price: priceView,
+    price,
     availableCredits,
     blockedReason,
     submit,

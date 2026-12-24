@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Pencil, Redo2, Square, Type, Undo2, X } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { ChromeButton, ChromePill, ChromeSeparator } from "@/components/canvas/chrome/chrome";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -9,11 +8,11 @@ import { cn } from "@/lib/utils";
 import { DOODLE_COLORS, DOODLE_WIDTH_MAX, DOODLE_WIDTH_MIN } from "@/utils/canvas/doodle";
 import type { DoodleTool } from "@/utils/canvas/doodle-engine";
 
-/** 三个工具的图标，按工具栏上的顺序排；名字在渲染时按 doodleToolbar.tools.<id> 翻译 */
-const TOOLS: Array<{ id: DoodleTool; icon: typeof Pencil }> = [
-  { id: "pen", icon: Pencil },
-  { id: "rect", icon: Square },
-  { id: "text", icon: Type },
+/** 三个工具的图标和名字，按工具栏上的顺序排 */
+const TOOLS: Array<{ id: DoodleTool; label: string; icon: typeof Pencil }> = [
+  { id: "pen", label: "画笔", icon: Pencil },
+  { id: "rect", label: "框选", icon: Square },
+  { id: "text", label: "文字", icon: Type },
 ];
 
 /** 工具按钮：图标加文字，选中时底色加深；窄屏只留图标 */
@@ -69,54 +68,46 @@ export function DoodleToolbar({
   onInteract: () => void;
   saveDisabled?: boolean;
 }) {
-  const { t } = useTranslation("canvas");
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const undoTitle = canUndo ? t("doodleToolbar.undo") : t("doodleToolbar.nothingToUndo");
-  const redoTitle = canRedo ? t("doodleToolbar.redo") : t("doodleToolbar.nothingToRedo");
+  const undoTitle = canUndo ? "撤销" : "没有可撤销的操作";
+  const redoTitle = canRedo ? "重做" : "没有可重做的操作";
 
   return (
     <ChromePill
       role="toolbar"
-      aria-label={t("doodleToolbar.toolbar")}
+      aria-label="图片标注工具栏"
       className="nodrag nopan max-w-[calc(100vw-1.5rem)] gap-0.5"
       onPointerDownCapture={onInteract}
     >
       <ChromeButton
-        aria-label={t("doodleToolbar.close")}
-        title={t("doodleToolbar.closeHint")}
+        aria-label="关闭标注"
+        title="关闭标注（不保存）"
         className="text-foreground px-2.5 max-md:px-2"
         onClick={onClose}
       >
         <X />
-        <span className="max-md:hidden">{t("doodleToolbar.title")}</span>
+        <span className="max-md:hidden">标注</span>
       </ChromeButton>
       <ChromeSeparator />
-      {TOOLS.map((item) => {
-        const label = t(`doodleToolbar.tools.${item.id}`);
-        return (
-          <ChromeButton
-            key={item.id}
-            aria-label={label}
-            aria-pressed={tool === item.id}
-            title={label}
-            active={tool === item.id}
-            className={TOOL_BUTTON_CLASS}
-            onClick={() => onToolChange(item.id)}
-          >
-            <item.icon />
-            <span className="max-md:hidden">{label}</span>
-          </ChromeButton>
-        );
-      })}
+      {TOOLS.map((item) => (
+        <ChromeButton
+          key={item.id}
+          aria-label={item.label}
+          aria-pressed={tool === item.id}
+          title={item.label}
+          active={tool === item.id}
+          className={TOOL_BUTTON_CLASS}
+          onClick={() => onToolChange(item.id)}
+        >
+          <item.icon />
+          <span className="max-md:hidden">{item.label}</span>
+        </ChromeButton>
+      ))}
       <ChromeSeparator />
       <Popover open={paletteOpen} onOpenChange={setPaletteOpen}>
         <PopoverTrigger
           render={
-            <ChromeButton
-              aria-label={t("doodleToolbar.color")}
-              title={t("doodleToolbar.color")}
-              className="text-foreground px-2.5"
-            />
+            <ChromeButton aria-label="颜色" title="颜色" className="text-foreground px-2.5" />
           }
         >
           <span
@@ -134,7 +125,7 @@ export function DoodleToolbar({
             <button
               key={item}
               type="button"
-              aria-label={t("doodleToolbar.colorOption", { color: item })}
+              aria-label={`颜色 ${item}`}
               aria-pressed={color === item}
               onClick={() => {
                 onColorChange(item);
@@ -149,9 +140,9 @@ export function DoodleToolbar({
           ))}
         </PopoverContent>
       </Popover>
-      <div className="flex w-24 items-center px-2 max-md:w-16" title={t("doodleToolbar.width")}>
+      <div className="flex w-24 items-center px-2 max-md:w-16" title="粗细">
         <Slider
-          aria-label={t("doodleToolbar.width")}
+          aria-label="粗细"
           min={DOODLE_WIDTH_MIN}
           max={DOODLE_WIDTH_MAX}
           step={1}
@@ -161,24 +152,24 @@ export function DoodleToolbar({
       </div>
       <ChromeSeparator />
       <span title={undoTitle} className="inline-flex">
-        <ChromeButton aria-label={t("doodleToolbar.undo")} disabled={!canUndo} onClick={onUndo}>
+        <ChromeButton aria-label="撤销" disabled={!canUndo} onClick={onUndo}>
           <Undo2 />
         </ChromeButton>
       </span>
       <span title={redoTitle} className="inline-flex">
-        <ChromeButton aria-label={t("doodleToolbar.redo")} disabled={!canRedo} onClick={onRedo}>
+        <ChromeButton aria-label="重做" disabled={!canRedo} onClick={onRedo}>
           <Redo2 />
         </ChromeButton>
       </span>
       <ChromeSeparator />
       <ChromeButton
-        aria-label={t("doodleToolbar.save")}
-        title={t("doodleToolbar.saveHint")}
+        aria-label="保存"
+        title="保存为新的图片节点"
         disabled={saveDisabled}
         className="bg-foreground text-background hover:bg-foreground/90 hover:text-background px-3.5 font-medium"
         onClick={onSave}
       >
-        {t("doodleToolbar.save")}
+        保存
       </ChromeButton>
     </ChromePill>
   );

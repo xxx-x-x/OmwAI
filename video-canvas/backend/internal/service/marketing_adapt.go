@@ -15,7 +15,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"video-canvas/internal/config"
 	"video-canvas/internal/llmgateway"
 	"video-canvas/internal/marketing"
 	"video-canvas/internal/model"
@@ -159,7 +158,7 @@ func adaptEstimate(snap *provider.Snapshot, in marketing.AdaptInput) int {
 // 没有账户时按新账户初始积分惰性建立。
 func (s *MarketingService) checkAdaptBalance(ctx context.Context, userID uint64, snap *provider.Snapshot, in marketing.AdaptInput, reserve int) error {
 	need := adaptEstimate(snap, in) + reserve
-	if config.GatewayBilling() || need <= 0 {
+	if need <= 0 {
 		return nil
 	}
 	initial, err := s.credits.InitialCredits(ctx)
@@ -208,7 +207,7 @@ func (s *MarketingService) saveAdaptation(ctx context.Context, ledger model.Cred
 // chargeMarketingAdapt 扣转写费：实扣封顶在可用积分，不扣成负数、不动进行中任务冻结的积分；
 // 和短剧转写一样成对写一条冻结流水和一条结算流水，后台对账等式保持成立。应收为 0 或账户不存在时不写。
 func chargeMarketingAdapt(ctx context.Context, tx repository.MarketingTx, ledger model.CreditLedger, credits int) error {
-	if config.GatewayBilling() || credits <= 0 {
+	if credits <= 0 {
 		return nil
 	}
 	credit, err := tx.LockCredit(ctx, ledger.UserID)

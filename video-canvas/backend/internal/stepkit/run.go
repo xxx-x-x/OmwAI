@@ -10,7 +10,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"video-canvas/internal/config"
 	"video-canvas/internal/llmgateway"
 	"video-canvas/internal/provider"
 	"video-canvas/internal/provider/modelcfg"
@@ -201,9 +200,6 @@ func buildMessage(prompt string, media []llmgateway.Part) llmgateway.Message {
 
 // Cost 按模型定价和实际用量算一次运行应收的积分（各次调用累加）；上游没给用量时按预估收。
 func Cost(snap *provider.Snapshot, res *Result) int {
-	if config.GatewayBilling() {
-		return 0
-	}
 	var usage *modelcfg.Usage
 	if !res.UsageMissing {
 		usage = &modelcfg.Usage{InputTokens: max(0, res.Usage.InputTokens), OutputTokens: max(0, res.Usage.OutputTokens)}
@@ -217,10 +213,6 @@ func Estimate(snap *provider.Snapshot, step Step, method Method, in Input) (int,
 	prompt, err := BuildPrompt(step, method, in, nil)
 	if err != nil {
 		return 0, err
-	}
-	// 网关接管计费，但仍需先校验提示词。
-	if config.GatewayBilling() {
-		return 0, nil
 	}
 	chars := utf8.RuneCountInString(prompt)
 	one := modelcfg.Quote(snap.Model.Pricing, snap.Model.Capabilities, modelcfg.Spec{PromptChars: chars, Params: map[string]any{}})

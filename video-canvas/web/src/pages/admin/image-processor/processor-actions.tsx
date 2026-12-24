@@ -1,5 +1,4 @@
 import { toast } from "sonner";
-import i18n from "i18next";
 
 import {
   deleteImageProcessor,
@@ -16,18 +15,17 @@ import { confirm } from "@/components/admin-ui/confirm-dialog";
  */
 export function confirmRollback(target: ProcessorView, onDone: () => void) {
   return confirm({
-    title: i18n.t("admin:imageProcessor.rollbackTitle", { name: target.name }),
-    confirmLabel: i18n.t("admin:imageProcessor.rollback"),
+    title: `回滚「${target.name}」？`,
+    confirmLabel: "回滚",
     description: (
       <>
-        {i18n.t("admin:imageProcessor.rollbackDescription", { version: target.previous_version })}
+        线上将切回
+        <b className="text-foreground tabular-nums"> v{target.previous_version}</b>
       </>
     ),
     onConfirm: async () => {
       await rollbackImageProcessor(target.id);
-      toast.success(
-        i18n.t("admin:imageProcessor.rollbackSuccess", { version: target.previous_version }),
-      );
+      toast.success(`已回滚到 v${target.previous_version}`);
       onDone();
     },
   });
@@ -40,17 +38,13 @@ export function confirmRollback(target: ProcessorView, onDone: () => void) {
  */
 export function confirmDisable(target: ProcessorView, onDone: () => void) {
   return confirm({
-    title: i18n.t("admin:imageProcessor.disableTitle", { name: target.name }),
-    confirmLabel: i18n.t("admin:imageProcessor.disable"),
+    title: `停用「${target.name}」？`,
+    confirmLabel: "停用",
     destructive: true,
-    description: (
-      <>{i18n.t("admin:imageProcessor.disableDescription", { storage: target.storage_name })}</>
-    ),
+    description: <>「{target.storage_name}」的素材将回退原图 / 占位</>,
     onConfirm: async () => {
       await disableImageProcessor(target.id);
-      toast.success(
-        i18n.t("admin:imageProcessor.disableSuccess", { storage: target.storage_name }),
-      );
+      toast.success(`已停用，「${target.storage_name}」回退原图 / 占位`);
       onDone();
     },
   });
@@ -63,13 +57,13 @@ export function confirmDisable(target: ProcessorView, onDone: () => void) {
  */
 export function confirmDelete(target: ProcessorView, onDone: () => void) {
   return confirm({
-    title: i18n.t("admin:imageProcessor.deleteTitle", { name: target.name }),
-    confirmLabel: i18n.t("admin:imageProcessor.delete"),
+    title: `删除「${target.name}」？`,
+    confirmLabel: "删除",
     destructive: true,
-    description: <>{i18n.t("admin:imageProcessor.deleteDescription")}</>,
+    description: <>删除后无法恢复，存储与素材不受影响</>,
     onConfirm: async () => {
       await deleteImageProcessor(target.id);
-      toast.success(i18n.t("admin:imageProcessor.deleteSuccess", { name: target.name }));
+      toast.success(`已删除「${target.name}」`);
       onDone();
     },
   });

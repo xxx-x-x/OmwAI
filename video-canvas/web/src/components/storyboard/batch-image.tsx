@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { ChromeButton } from "@/components/canvas/chrome/chrome";
@@ -29,7 +28,6 @@ export function BatchImageButton({
   plan: () => Plan;
   onConfirm: (shotIds: string[]) => void;
 }) {
-  const { t } = useTranslation("storyboard");
   const [open, setOpen] = useState(false);
   // 关闭动画期间文案还要在，所以计划单独存一份，不随 open 清空
   const [current, setCurrent] = useState<Plan>({ targets: [], missingScene: 0 });
@@ -37,15 +35,15 @@ export function BatchImageButton({
   return (
     <>
       <ChromeButton
-        title={t("batch.button")}
-        aria-label={t("batch.button")}
+        title="批量生成分镜图"
+        aria-label="批量生成分镜图"
         onClick={() => {
           const next = plan();
           if (next.targets.length === 0) {
             toast(
               next.missingScene
-                ? t("batch.missingSceneOnly", { count: next.missingScene })
-                : t("batch.allDone"),
+                ? `还有 ${next.missingScene} 镜没写画面描述，写好再生成`
+                : "每一镜都有分镜图了",
             );
             return;
           }
@@ -53,22 +51,20 @@ export function BatchImageButton({
           setOpen(true);
         }}
       >
-        <span className="text-foreground text-sm">{t("batch.button")}</span>
+        <span className="text-foreground text-sm">批量生成分镜图</span>
       </ChromeButton>
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("batch.confirmTitle", { count: current.targets.length })}
-            </AlertDialogTitle>
+            <AlertDialogTitle>生成 {current.targets.length} 张分镜图？</AlertDialogTitle>
             <AlertDialogDescription>
-              {t("batch.confirmDescription")}
+              给还没有分镜图的镜头生成，已有图和正在生成的不动，会消耗积分。
               {current.missingScene > 0 &&
-                t("batch.skipMissingScene", { count: current.missingScene })}
+                `另有 ${current.missingScene} 镜没写画面描述，这次先跳过。`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("actions.cancel")}</AlertDialogCancel>
+            <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
               autoFocus
               onClick={() => {
@@ -76,7 +72,7 @@ export function BatchImageButton({
                 onConfirm(current.targets);
               }}
             >
-              {t("batch.start")}
+              开始生成
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Box, Plus, RefreshCw } from "lucide-react";
 import { useSearchParams } from "react-router";
 
@@ -95,7 +94,6 @@ function PanelBody({
   onOpenHandled,
   newModelToken = 0,
 }: ChannelModelsPanelProps) {
-  const { t } = useTranslation("admin");
   const aliveRef = useAliveRef();
   const catalog = useMemo<ModelCatalog>(
     () => ({ channels, plugins, pluginsStatus }),
@@ -180,23 +178,20 @@ function PanelBody({
   const empty = list.state === "ready" && !list.filtering && list.total === 0;
 
   return (
-    <section
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-3"
-      aria-label={t("ai.modelManagement")}
-    >
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3" aria-label="模型管理">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-base font-semibold" data-admin-tour="models" tabIndex={-1}>
-          {t("ai.modelManagement")}
+          模型管理
         </h2>
         <Tag className="tabular-nums">{count}</Tag>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={onPull}>
             <RefreshCw />
-            {t("ai.pullModels")}
+            拉取模型
           </Button>
           <Button data-admin-tour="new-model" onClick={ws.startNew}>
             <Plus />
-            {t("ai.addModel")}
+            新增模型
           </Button>
         </div>
       </div>
@@ -206,20 +201,22 @@ function PanelBody({
           <EmptyStateIcon>
             <Box />
           </EmptyStateIcon>
-          <EmptyStateTitle>{t("ai.noModelsInChannel")}</EmptyStateTitle>
+          <EmptyStateTitle>这个渠道下还没有模型</EmptyStateTitle>
           {!channel.secret_set && (
             <EmptyStateDescription>
-              {canWriteChannel ? t("ai.apiKeyMissing") : t("ai.apiKeyMissingAdmin")}
+              {canWriteChannel
+                ? "未设置 API Key，拉取前请先设置"
+                : "未设置 API Key，请联系 super_admin 设置"}
             </EmptyStateDescription>
           )}
           <EmptyStateActions>
             <Button onClick={onPull}>
               <RefreshCw />
-              {t("ai.pullModels")}
+              拉取模型
             </Button>
             <Button variant="outline" onClick={ws.startNew}>
               <Plus />
-              {t("ai.addModel")}
+              新增模型
             </Button>
           </EmptyStateActions>
         </EmptyState>

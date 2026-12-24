@@ -1,6 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import i18n from "i18next";
-
 import type { Capabilities, Pricing, PriceTier } from "@/api/model/type";
 
 /**
@@ -108,26 +105,13 @@ function basePrice(pricing: Pricing) {
   return { base, min: Math.min(base, ...units), varies: units.some((unit) => unit !== base) };
 }
 
-/** 非模型任务沿用各自的服务端报价，未报价不展示为零费用。 */
-export function gatewayQuote(amount: number) {
-  return amount > 0 ? `≈${amount} quota` : i18n.t("common:platform.gateway");
-}
-
 /** 模型选择器上的价格文案：「10 积分」「2 积分/秒」「按 Token」，有更便宜的规格价时显示「起」 */
 export function priceLabel(pricing: Pricing | undefined) {
-  if (platformEnabled) {
-    const notice = i18n.t("common:platform.settlement");
-    if (!pricing || pricing.pending || pricing.billing === "token") return notice;
-    const { min } = basePrice(pricing);
-    if (!(min > 0)) return notice;
-    const label = pricing.billing === "per_second" ? "perSecond" : "estimate";
-    return `${i18n.t(`common:platform.${label}`, { amount: min })} · ${notice}`;
-  }
   if (!pricing) return "";
-  if (pricing.billing === "token") return i18n.t("generation:price.token");
+  if (pricing.billing === "token") return "按 Token";
   const { min, varies } = basePrice(pricing);
-  const unit = pricing.billing === "per_second" ? "perSecond" : "perUnit";
-  return i18n.t(`generation:price.${unit}${varies ? "From" : ""}`, { count: min });
+  const unit = pricing.billing === "per_second" ? "积分/秒" : "积分";
+  return `${min} ${unit}${varies ? "起" : ""}`;
 }
 
 /** 价格的排序值（用于「默认模型」等场景的比较）：最低单价 */

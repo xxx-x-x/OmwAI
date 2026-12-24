@@ -13,8 +13,6 @@ import {
 } from "@/components/canvas-workbench/canvas-session";
 import type { CollaborationWorkbenchConnection } from "@/hooks/use-canvas-collaboration";
 import { installStaticMotionDom } from "@/tests/helpers/dom";
-import { useDirectorStore } from "@/store/director";
-import { createDefaultScene } from "@/utils/director/scene";
 import type { CanvasEdge, CanvasNode, FlowNode } from "@/types";
 import service from "@/utils/requests/service";
 import { CanvasRoomPresence } from "@/utils/ws/canvas-presence";
@@ -47,7 +45,6 @@ const canvas: CanvasDetailDto = {
 };
 
 async function mountEditor(mode: "personal" | "collaboration", withAssetList = false) {
-  useDirectorStore.getState().reset();
   const dom = await installStaticMotionDom();
   const get = spyOn(service, "get").mockImplementation(async (url) => {
     if (url.includes("/mentions") || url === "/virtual-humans") return { items: [] };
@@ -261,7 +258,6 @@ async function mountEditor(mode: "personal" | "collaboration", withAssetList = f
       await dom.flush();
       canvasNodeTypes.canvas = NodeView;
       get.mockRestore();
-      useDirectorStore.getState().reset();
       dom.restore();
     },
   };
@@ -270,9 +266,6 @@ async function mountEditor(mode: "personal" | "collaboration", withAssetList = f
 for (const mode of ["personal", "collaboration"] as const) {
   const name = mode === "personal" ? "个人画布" : "协作画布";
   test(`${name}拖动时只更新视图，松手后提交节点位置`, async () => {
-    if (mode === "personal") {
-      useDirectorStore.getState().open("previous-canvas-director", createDefaultScene());
-    }
     const editor = await mountEditor(mode);
     try {
       const before = editor.snapshot();

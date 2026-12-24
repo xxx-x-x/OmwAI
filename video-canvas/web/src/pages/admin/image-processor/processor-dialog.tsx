@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useState } from "react";
 
 import type { ProcessorPreset, ProcessorView } from "@/api/admin/image-processor/type.d";
@@ -46,7 +45,6 @@ export function ProcessorDialog({
   onPublished: () => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation("admin");
   const [dirty, setDirty] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const shown = useRetained(target);
@@ -81,9 +79,9 @@ export function ProcessorDialog({
       </Dialog>
       <ConfirmDialog
         open={confirmClose}
-        title={t("imageProcessor.discardTitle")}
-        description={t("imageProcessor.discardDescription")}
-        confirmLabel={t("imageProcessor.discard")}
+        title="放弃未保存的修改？"
+        description="已保存的草稿不受影响"
+        confirmLabel="放弃修改"
         destructive
         onConfirm={() => {
           setConfirmClose(false);

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"video-canvas/internal/config"
 	"video-canvas/internal/drama"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
@@ -160,7 +159,7 @@ func adaptKey(sid uint64, format string) string {
 // 和 Agent 对话一样成对写一条冻结流水和一条结算流水（金额相同、冻结额不变），后台对账等式保持成立。
 // 应收为 0（免费模型）或账户不存在时不写流水。
 func chargeAdapt(ctx context.Context, tx repository.DramaTx, entry model.CreditLedger, credits int) error {
-	if config.GatewayBilling() || credits <= 0 {
+	if credits <= 0 {
 		return nil
 	}
 	credit, err := tx.LockCredit(ctx, entry.UserID)

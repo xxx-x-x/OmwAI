@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import {
   Archive,
   ArrowLeft,
@@ -25,7 +24,6 @@ import type { ChromeSegmentItem } from "@/components/canvas/chrome/chrome";
 import { MOD } from "@/components/canvas-editor/keys";
 import type { CanvasCapability, CanvasSession, CanvasSessionState } from "./canvas-session";
 
-/** 这些 create* 函数在渲染时调用，文案按当时的界面语言取，不要缓存结果 */
 type ActionMetadata = {
   id: string;
   label: string;
@@ -77,7 +75,7 @@ export function createCanvasNavigationActions(
   const actions: CanvasButtonAction[] = [
     {
       id: "back",
-      label: back?.label ?? i18n.t("editor:actions.backToProjects"),
+      label: back?.label ?? "返回项目列表",
       icon: createElement(ArrowLeft),
       placement: "menu",
       section: "navigation",
@@ -88,7 +86,7 @@ export function createCanvasNavigationActions(
   if (session.commands.createCanvas)
     actions.push({
       id: "new-canvas",
-      label: i18n.t("editor:actions.newCanvas"),
+      label: "新建画布",
       icon: createElement(Plus),
       placement: "menu",
       section: "navigation",
@@ -105,7 +103,7 @@ export function createCanvasExportAction(
 ): CanvasButtonAction {
   return {
     id: "export",
-    label: i18n.t("editor:actions.export"),
+    label: "导出画布",
     icon: createElement(FileDown),
     placement: "menu",
     capability: "export",
@@ -118,7 +116,7 @@ export function createCanvasExportAction(
 export function createCanvasArchiveAction(open: () => void): CanvasButtonAction {
   return {
     id: "archive",
-    label: i18n.t("editor:actions.archive"),
+    label: "归档画布",
     icon: createElement(Archive),
     placement: "danger",
     capability: "archive",
@@ -147,21 +145,13 @@ export function createCanvasViewActions({
   const segments: CanvasAction[] = [
     {
       id: "canvas-background",
-      label: i18n.t("editor:actions.background"),
+      label: "画布背景",
       placement,
       control: "background",
       value: background,
       items: [
-        {
-          value: "dots",
-          label: i18n.t("editor:actions.backgroundDots"),
-          icon: createElement(Grip),
-        },
-        {
-          value: "none",
-          label: i18n.t("editor:actions.backgroundNone"),
-          icon: createElement(CircleDashed),
-        },
+        { value: "dots", label: "点阵背景", icon: createElement(Grip) },
+        { value: "none", label: "无背景", icon: createElement(CircleDashed) },
       ],
       onChange: changeBackground,
     },
@@ -169,7 +159,7 @@ export function createCanvasViewActions({
   const menus: CanvasButtonAction[] = [
     {
       id: "zoom",
-      label: i18n.t("editor:actions.zoom"),
+      label: "缩放",
       icon: createElement(Search, { className: "size-3.5!" }),
       placement,
       onInvoke: () => {},
@@ -178,28 +168,28 @@ export function createCanvasViewActions({
   const zoomActions: CanvasButtonAction[] = [
     {
       id: "zoom-in",
-      label: i18n.t("editor:actions.zoomIn"),
+      label: "放大",
       placement,
       shortcut: openShortcuts && `${MOD}+`,
       onInvoke: zoom.increase,
     },
     {
       id: "zoom-out",
-      label: i18n.t("editor:actions.zoomOut"),
+      label: "缩小",
       placement,
       shortcut: openShortcuts && `${MOD}−`,
       onInvoke: zoom.decrease,
     },
     {
       id: "zoom-fit",
-      label: i18n.t("editor:actions.zoomFit"),
+      label: "适应画布",
       placement,
       shortcut: openShortcuts && "⇧1",
       onInvoke: zoom.fit,
     },
     {
       id: "zoom-reset",
-      label: i18n.t("editor:actions.zoomReset"),
+      label: "缩放到 100%",
       placement,
       shortcut: openShortcuts && "⇧0",
       onInvoke: zoom.reset,
@@ -208,10 +198,8 @@ export function createCanvasViewActions({
   const buttons: CanvasButtonAction[] = [
     {
       id: "minimap",
-      label: i18n.t("editor:actions.minimap"),
-      tooltipLabel: minimap
-        ? i18n.t("editor:actions.hideMinimap")
-        : i18n.t("editor:actions.showMinimap"),
+      label: "小地图",
+      tooltipLabel: minimap ? "收起小地图" : "显示小地图",
       icon: createElement(MapIcon),
       placement,
       active: minimap,
@@ -222,7 +210,7 @@ export function createCanvasViewActions({
   if (openShortcuts)
     buttons.push({
       id: "shortcuts",
-      label: i18n.t("editor:actions.shortcuts"),
+      label: "快捷键",
       icon: createElement(CircleHelp),
       placement,
       shortcut: "?",
@@ -250,7 +238,7 @@ export function createCanvasEditingActions(
   const actions: CanvasAction[] = [
     {
       id: "add-node",
-      label: i18n.t("editor:actions.addNode"),
+      label: "添加节点",
       placement,
       capability: "edit-graph",
       control: "add-node",
@@ -260,30 +248,20 @@ export function createCanvasEditingActions(
     },
     {
       id: "canvas-tools",
-      label: i18n.t("editor:actions.tools"),
+      label: "画布工具",
       placement,
       capability: "edit-graph",
       control: "tools",
       toolValue: editor.tool,
       toolItems: [
-        {
-          value: "select",
-          label: i18n.t("editor:actions.select"),
-          shortcut: "V",
-          icon: createElement(MousePointer2),
-        },
-        {
-          value: "pan",
-          label: i18n.t("editor:actions.pan"),
-          shortcut: "H",
-          icon: createElement(Hand),
-        },
+        { value: "select", label: "选择", shortcut: "V", icon: createElement(MousePointer2) },
+        { value: "pan", label: "抓手", shortcut: "H", icon: createElement(Hand) },
       ],
       onToolChange: editor.setTool,
     },
     {
       id: "undo",
-      label: i18n.t("editor:actions.undo"),
+      label: "撤销",
       icon: createElement(Undo2),
       placement,
       capability: "undo",
@@ -293,7 +271,7 @@ export function createCanvasEditingActions(
     },
     {
       id: "redo",
-      label: i18n.t("editor:actions.redo"),
+      label: "重做",
       icon: createElement(Redo2),
       placement,
       capability: "redo",
@@ -303,7 +281,7 @@ export function createCanvasEditingActions(
     },
     {
       id: "assets",
-      label: i18n.t("editor:actions.assets"),
+      label: "资产库",
       icon: createElement(FolderOpen),
       placement,
       capability: "edit-graph",
@@ -315,7 +293,7 @@ export function createCanvasEditingActions(
   if (tasks) {
     actions.push({
       id: "task-history",
-      label: i18n.t("editor:actions.taskHistory"),
+      label: "任务历史",
       icon: createElement(History),
       placement,
       capability: "task-history",

@@ -12,7 +12,6 @@ import (
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
 	"video-canvas/internal/pkg/idcodec"
-	"video-canvas/internal/pkg/logger"
 	"video-canvas/internal/provider"
 	"video-canvas/internal/provider/modelcfg"
 )
@@ -232,7 +231,6 @@ type failedItem struct {
 // 带了幂等键（平台 API 的执行接口以审批 id 为键）时，同一个批准重复到达会原样返回第一次的结果：绑定之后节点已经在生成，
 // 再走一遍提交只会得到「节点正在生成」而误报失败。
 func (g *AgentGenerator) Execute(ctx context.Context, run *model.AgentRun, approvalID uint64, items []GenerateItem) (json.RawMessage, error) {
-	ctx = logger.WithUser(ctx, run.UserID)
 	if key := IdempotencyKeyFrom(ctx); key != "" {
 		if prior, ok, err := g.canvas.priorBindResult(ctx, run, key); err != nil {
 			return nil, err

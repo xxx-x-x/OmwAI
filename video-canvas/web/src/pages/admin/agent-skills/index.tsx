@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { Upload } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -35,6 +34,14 @@ import { SkillTable } from "./skill-table";
 import { useAgentSkills } from "./use-agent-skills";
 import { useSkillImport, type ImportedResult } from "./use-skill-import";
 
+const FILTERS: { id: SkillListFilter; label: string }[] = [
+  { id: "all", label: "全部" },
+  { id: "agent", label: "画布 Agent" },
+  { id: "drama", label: "短剧" },
+  { id: "unused", label: "未使用" },
+  { id: "builtin", label: "内置" },
+];
+
 /**
  * Agent 技能管理页：列表 + 工具栏 + 详情弹窗 + 居中导入对话框。点行在当前页弹出详情，
  * 打开的技能记在地址的 ?skill=（刷新、分享链接都能直接打开），⌘ / Ctrl 点击在新标签页打开。
@@ -42,14 +49,6 @@ import { useSkillImport, type ImportedResult } from "./use-skill-import";
  * 对话框开着时由第 1 步的拖放区高亮。按 / 聚焦搜索。
  */
 export default function AgentSkillsPage() {
-  const { t } = useTranslation("admin");
-  const FILTERS: { id: SkillListFilter; label: string }[] = [
-    { id: "all", label: t("screens.all") },
-    { id: "agent", label: t("screens.agent") },
-    { id: "drama", label: t("screens.drama") },
-    { id: "unused", label: t("screens.unused") },
-    { id: "builtin", label: t("screens.builtin") },
-  ];
   const api = useAgentSkills();
   const [params, setParams] = useSearchParams();
   const openSkill = params.get("skill");
@@ -131,12 +130,12 @@ export default function AgentSkillsPage() {
         <DataPage>
           <PageHeader>
             <PageHeaderHeading>
-              <PageHeaderTitle>{t("screens.skills")}</PageHeaderTitle>
+              <PageHeaderTitle>技能</PageHeaderTitle>
             </PageHeaderHeading>
             <PageHeaderActions>
               <Button onClick={openImport}>
                 <Upload />
-                {t("screens.importSkill")}
+                导入技能
               </Button>
             </PageHeaderActions>
           </PageHeader>
@@ -146,11 +145,11 @@ export default function AgentSkillsPage() {
               <ListSearch
                 ref={searchRef}
                 className="w-60 max-md:w-full"
-                placeholder={t("screens.skillSearch")}
+                placeholder="搜索名称或说明（/）"
                 value={api.q}
                 onCommit={api.setQ}
               />
-              <Segmented aria-label={t("screens.statusFilter")}>
+              <Segmented aria-label="状态筛选">
                 {FILTERS.map((f) => (
                   <SegmentedItem
                     key={f.id}
@@ -163,7 +162,7 @@ export default function AgentSkillsPage() {
                 ))}
               </Segmented>
               <span className="text-muted-foreground ml-auto text-xs tabular-nums">
-                {t("screens.skillsCount", { count: api.total })}
+                共 {api.total} 个
               </span>
             </TableToolbar>
 
@@ -171,11 +170,11 @@ export default function AgentSkillsPage() {
               {api.status === "error" ? (
                 <Notice
                   tone="danger"
-                  title={t("screens.skillsFailed")}
+                  title="技能列表加载失败"
                   className="m-4"
                   action={
                     <Button variant="outline" size="sm" onClick={() => void api.reload()}>
-                      {t("screens.retry")}
+                      重试
                     </Button>
                   }
                 />

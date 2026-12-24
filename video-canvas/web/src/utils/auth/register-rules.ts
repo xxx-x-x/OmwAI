@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 /** 验证码重发冷却（秒）：与后端同邮箱 60 秒限频一致 */
 export const CODE_COOLDOWN_SECONDS = 60;
 
@@ -29,8 +27,8 @@ export type RegisterErrors = Partial<Record<keyof RegisterValues, string>>;
  */
 export function validateEmail(value: string): string | null {
   const email = value.trim();
-  if (!email) return i18n.t("auth:rules.emailRequired");
-  return EMAIL_PATTERN.test(email) ? null : i18n.t("auth:rules.emailInvalid");
+  if (!email) return "请输入邮箱";
+  return EMAIL_PATTERN.test(email) ? null : "邮箱格式不正确";
 }
 
 /**
@@ -40,9 +38,9 @@ export function validateEmail(value: string): string | null {
  */
 export function validateUsername(value: string): string | null {
   const length = [...value.trim()].length;
-  if (length === 0) return i18n.t("auth:rules.usernameRequired");
-  if (length < 3) return i18n.t("auth:rules.usernameTooShort");
-  if (length > 64) return i18n.t("auth:rules.usernameTooLong");
+  if (length === 0) return "请输入用户名";
+  if (length < 3) return "用户名至少 3 个字符";
+  if (length > 64) return "用户名最多 64 个字符";
   return null;
 }
 
@@ -68,12 +66,12 @@ export function passwordBytes(value: string): number {
  * @returns 错误文案；通过返回 null
  */
 export function validatePassword(value: string, username: string): string | null {
-  if (!value) return i18n.t("auth:rules.passwordRequired");
+  if (!value) return "请输入密码";
   const bytes = passwordBytes(value);
-  if (bytes < PASSWORD_MIN_BYTES) return i18n.t("auth:rules.passwordTooShort");
-  if (bytes > PASSWORD_MAX_BYTES) return i18n.t("auth:rules.passwordTooLong");
+  if (bytes < PASSWORD_MIN_BYTES) return "密码至少 8 位";
+  if (bytes > PASSWORD_MAX_BYTES) return "密码最多 72 字节（约 24 个汉字或 72 个英文字符）";
   const name = username.trim();
-  if (name && value === name) return i18n.t("auth:rules.passwordSameAsUsername");
+  if (name && value === name) return "密码不能与用户名相同";
   return null;
 }
 
@@ -84,48 +82,24 @@ export function validatePassword(value: string, username: string): string | null
  * @returns 错误文案；通过返回 null
  */
 export function validateConfirm(password: string, confirm: string): string | null {
-  if (!confirm) return i18n.t("auth:rules.confirmRequired");
-  return password === confirm ? null : i18n.t("auth:rules.confirmMismatch");
-}
-
-/** 网关允许短用户名，最多 20 个字符。 */
-function validateGatewayUsername(value: string) {
-  if (!value.trim()) return i18n.t("auth:rules.usernameRequired");
-  return [...value.trim()].length > 20 ? i18n.t("auth:gateway.username") : null;
-}
-
-/** 网关不使用独立模式的 72 字节上限。 */
-function validateGatewayPassword(value: string) {
-  if (!value) return i18n.t("auth:rules.passwordRequired");
-  const length = [...value].length;
-  return length < 8 || length > 128 ? i18n.t("auth:gateway.password") : null;
+  if (!confirm) return "请再次输入密码";
+  return password === confirm ? null : "两次输入的密码不一致";
 }
 
 /**
  * 校验整张注册表单
  * @param values 表单取值
  * @param needCode 是否需要验证码（auth/config 的 email_verify_required）
- * @param gateway 网关按字符数校验，免验证时不收集邮箱
  * @returns 字段级错误；全部通过时为空对象
  */
-export function validateRegisterForm(
-  values: RegisterValues,
-  needCode: boolean,
-  gateway = false,
-): RegisterErrors {
+export function validateRegisterForm(values: RegisterValues, needCode: boolean): RegisterErrors {
   const errors: RegisterErrors = {};
-  const username = gateway
-    ? validateGatewayUsername(values.username)
-    : validateUsername(values.username);
+  const username = validateUsername(values.username);
   if (username) errors.username = username;
-  const email = needCode || !gateway ? validateEmail(values.email) : null;
+  const email = validateEmail(values.email);
   if (email) errors.email = email;
-  const codePattern = gateway ? /^[a-z0-9]{6}$/i : /^\d{6}$/;
-  if (needCode && !codePattern.test(values.code.trim()))
-    errors.code = gateway ? i18n.t("auth:gateway.codeInvalid") : i18n.t("auth:rules.codeInvalid");
-  const password = gateway
-    ? validateGatewayPassword(values.password)
-    : validatePassword(values.password, values.username);
+  if (needCode && !/^\d{6}$/.test(values.code.trim())) errors.code = "请输入 6 位数字验证码";
+  const password = validatePassword(values.password, values.username);
   if (password) errors.password = password;
   const confirm = validateConfirm(values.password, values.confirm);
   if (confirm) errors.confirm = confirm;
@@ -159,10 +133,9 @@ export function codeButtonState(input: {
   sending: boolean;
   emailValid: boolean;
 }): { disabled: boolean; label: string } {
-  if (input.sending) return { disabled: true, label: i18n.t("auth:code.sending") };
-  if (input.remaining > 0)
-    return { disabled: true, label: i18n.t("auth:code.resendIn", { seconds: input.remaining }) };
-  return { disabled: !input.emailValid, label: i18n.t("auth:code.send") };
+  if (input.sending) return { disabled: true, label: "发送中..." };
+  if (input.remaining > 0) return { disabled: true, label: `${input.remaining} 秒后重发` };
+  return { disabled: !input.emailValid, label: "发送验证码" };
 }
 
 /** 登录 / 注册业务错误的就地提示：field 为 form 表示表单级 */
@@ -186,17 +159,17 @@ export const WEAK_PASSWORD_CODE = 55003;
 export function mapAuthError(code: unknown, message?: string): AuthErrorHint | null {
   switch (code) {
     case 20002:
-      return { field: "username", message: i18n.t("auth:errors.usernameTaken") };
+      return { field: "username", message: "用户名已被占用" };
     case 53001:
-      return { field: "form", message: i18n.t("auth:errors.registerClosed") };
+      return { field: "form", message: "暂未开放注册" };
     case 53002:
-      return { field: "email", message: i18n.t("auth:errors.emailTaken") };
+      return { field: "email", message: "该邮箱已注册" };
     case 53003:
-      return { field: "code", message: i18n.t("auth:errors.codeInvalid") };
+      return { field: "code", message: "验证码错误或已过期" };
     case 53004:
-      return { field: "form", message: i18n.t("auth:errors.accountDisabled") };
+      return { field: "form", message: "账号已被停用，请联系管理员" };
     case WEAK_PASSWORD_CODE:
-      return { field: "password", message: message || i18n.t("auth:errors.weakPassword") };
+      return { field: "password", message: message || "这个密码过于常见，请换一个" };
     default:
       return null;
   }

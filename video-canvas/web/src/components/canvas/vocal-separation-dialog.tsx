@@ -1,6 +1,3 @@
-import { useModelEstimate } from "@/hooks/use-model-estimate";
-import { platformEnabled } from "@/utils/auth/platform";
-import { useTranslation } from "react-i18next";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -35,13 +32,9 @@ export function VocalSeparationDialog({
   const [error, setError] = useState("");
   const model = remote.models.find((entry) => entry.key === modelKey) ?? remote.models[0];
   const input = { audio_operation: "vocal_separation", audios: [source] };
-  const { t } = useTranslation();
-  const estimate = useModelEstimate(model?.key, input);
-  const credits = platformEnabled
-    ? estimate
-    : model
-      ? quote(model.pricing, model.capabilities, priceSpecOf(model.capabilities, input))
-      : undefined;
+  const credits = model
+    ? quote(model.pricing, model.capabilities, priceSpecOf(model.capabilities, input))
+    : undefined;
   const blocked =
     generation.generationBlocked ??
     (data.assetId !== source
@@ -112,18 +105,12 @@ export function VocalSeparationDialog({
           <Button variant="outline" disabled={generation.submitting} onClick={onClose}>
             取消
           </Button>
-          <Button
-            title={platformEnabled ? t("platform.settlement") : undefined}
-            disabled={!!blocked || generation.submitting}
-            onClick={() => void submit()}
-          >
+          <Button disabled={!!blocked || generation.submitting} onClick={() => void submit()}>
             {generation.submitting
               ? "提交中"
               : credits === undefined
                 ? "确认分离"
-                : platformEnabled
-                  ? `确认分离 · ≈${credits} quota`
-                  : `确认分离 · 预计 ${credits} 积分`}
+                : `确认分离 · 预计 ${credits} 积分`}
           </Button>
         </DialogFooter>
       </DialogContent>

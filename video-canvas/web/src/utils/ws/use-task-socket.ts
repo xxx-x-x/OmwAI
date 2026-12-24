@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 
-import { getCurrentLocale, onLocaleChange } from "@/i18n/current";
 import { getWsTicket } from "@/api/ws";
 import { useAgentStore } from "@/store/agent";
 import { useCreditsStore } from "@/store/credits";
@@ -45,8 +44,7 @@ export function useTaskSocket() {
     const setConnection = useWsStore.getState().setConnection;
     const client = new TaskSocketClient({
       fetchTicket: async () => (await getWsTicket()).ticket,
-      buildUrl: (ticket) =>
-        buildWsUrl(import.meta.env.VITE_API_BASE_URL, ticket, window.location, getCurrentLocale()),
+      buildUrl: (ticket) => buildWsUrl(import.meta.env.VITE_API_BASE_URL, ticket),
       createSocket: (url) => new WebSocket(url),
       onTask: (view) => handleTaskView(view, "live"),
       onCanvasPatch: publishCanvasPatch,
@@ -78,7 +76,6 @@ export function useTaskSocket() {
     });
     const detachCanvasRooms = attachCanvasRoomSocket(client);
     client.start();
-    const unsubscribeLocale = onLocaleChange(() => client.reconnectForLocale());
 
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
@@ -96,7 +93,6 @@ export function useTaskSocket() {
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onOnline);
-      unsubscribeLocale();
       detachCanvasRooms();
       client.stop();
       setConnection("idle");

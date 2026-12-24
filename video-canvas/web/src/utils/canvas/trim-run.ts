@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import { UPLOAD_SIZE_LIMIT } from "@/constants/canvas";
 import { useTrimStore } from "@/store/trim";
 
@@ -59,14 +57,19 @@ export type TrimEngine = {
 /** 失败的几种原因，界面按它给话 */
 export type TrimErrorCode = "unsupported" | "no-video" | "undecodable" | "cors" | "too-large";
 
-/** 每种原因写给用户的话，调用时按当前界面语言翻译 */
-const trimErrorMessage = (code: TrimErrorCode): string => i18n.t(`canvas:trimRun.errors.${code}`);
+const MESSAGES: Record<TrimErrorCode, string> = {
+  unsupported: "当前浏览器不支持视频修剪，请换用最新版 Chrome、Edge 或 Safari",
+  "no-video": "这个文件没有画面，没法修剪",
+  undecodable: "读不出视频：视频格式不支持修剪",
+  cors: "读不出视频：存储没有开启跨域读取，或网络中断，请联系管理员在存储桶配置 CORS",
+  "too-large": "剪出来的视频超过 200MB，缩短选区试试",
+};
 
 /** 修剪失败：code 是原因，message 已经是写给用户的话 */
 export class TrimError extends Error {
   readonly code: TrimErrorCode;
 
-  constructor(code: TrimErrorCode, message: string = trimErrorMessage(code)) {
+  constructor(code: TrimErrorCode, message: string = MESSAGES[code]) {
     super(message);
     this.name = "TrimError";
     this.code = code;
@@ -77,8 +80,8 @@ export class TrimError extends Error {
 export function describeTrimError(error: unknown): string {
   if (error instanceof TrimError) return error.message;
   // fetch 被跨域或断网拦下时浏览器只抛 TypeError，分不出是哪一种，两种都提示
-  if (error instanceof TypeError) return trimErrorMessage("cors");
-  return i18n.t("canvas:trimRun.failed");
+  if (error instanceof TypeError) return MESSAGES.cors;
+  return "修剪失败，请稍后重试";
 }
 
 /** 是不是用户或程序主动中止 */
@@ -113,9 +116,9 @@ export function createTrimRunner(engine: TrimEngine, options: { maxBytes?: numbe
      * @returns 收场方式；中止时不写错误
      */
     async start(job: TrimJob): Promise<TrimResult> {
-      if (running.size > 0) return fail(i18n.t("canvas:trimRun.busy"));
+      if (running.size > 0) return fail("正在修剪另一个视频，请稍后再试");
       if (estimatedTrimBytes(job.sourceBytes, job.start, job.end, job.duration) > maxBytes) {
-        return fail(trimErrorMessage("too-large"));
+        return fail(MESSAGES["too-large"]);
       }
 
       const controller = new AbortController();
@@ -132,7 +135,7 @@ export function createTrimRunner(engine: TrimEngine, options: { maxBytes?: numbe
           signal: controller.signal,
         });
         if (controller.signal.aborted) return { outcome: "aborted" };
-        if (blob.size > maxBytes) return fail(trimErrorMessage("too-large"));
+        if (blob.size > maxBytes) return fail(MESSAGES["too-large"]);
         return {
           outcome: "done",
           file: new File([blob], job.fileName, { type: blob.type || "video/mp4" }),

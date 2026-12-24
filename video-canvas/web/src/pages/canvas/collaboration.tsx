@@ -1,6 +1,5 @@
 import { ReactFlowProvider } from "@xyflow/react";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Link, Navigate, useParams } from "react-router";
 
 import { CanvasEditor } from "@/components/canvas-editor/canvas-editor";
@@ -28,7 +27,6 @@ export default function CollaborationPage() {
 }
 
 function OpenCollaboration({ id }: { id: string }) {
-  const { t } = useTranslation("collab");
   const { snapshot, error, retry } = useCanvasCollaborationSnapshot(id);
   const [entranceCancelled, setEntranceCancelled] = useState(false);
   if (snapshot?.role === "viewer")
@@ -51,11 +49,13 @@ function OpenCollaboration({ id }: { id: string }) {
     );
   return (
     <main className="grid h-svh place-content-center justify-items-center gap-3 px-4 text-center">
-      <p role="status">{error === "access" ? t("page.inaccessible") : t("page.openFailed")}</p>
-      {error === "network" && <Button onClick={retry}>{t("page.reconnect")}</Button>}
+      <p role="status">
+        {error === "access" ? "协作画布不可访问或已关闭。" : "暂时无法打开画布。"}
+      </p>
+      {error === "network" && <Button onClick={retry}>重新连接</Button>}
       {error && (
         <Link className="text-sm underline underline-offset-4" to={sharedPath}>
-          {t("page.backToList")}
+          返回画布列表
         </Link>
       )}
     </main>
@@ -69,7 +69,6 @@ function CollaborativeWorkspace({
   snapshot: CanvasCollaborationSnapshot;
   setEntranceCancelled: (cancelled: boolean) => void;
 }) {
-  const { t } = useTranslation("collab");
   const shortcuts = useEditableCanvasShortcuts();
   const collaboration = useCanvasCollaboration(snapshot);
   const { role, terminalSession, graph, workbench } = collaboration;
@@ -88,8 +87,8 @@ function CollaborativeWorkspace({
   );
   useEffect(() => {
     if (termination || !workbench)
-      document.title = canvasPageTitle(role ? graph.title : t("page.inaccessibleTitle"));
-  }, [graph.title, role, termination, workbench, t]);
+      document.title = canvasPageTitle(role ? graph.title : "画布不可访问");
+  }, [graph.title, role, termination, workbench]);
   if (role === "viewer") return <Navigate replace to={`/canvas/${snapshot.canvas.id}/reader`} />;
   if (termination) {
     const owner = snapshot.role === "owner";
@@ -97,10 +96,10 @@ function CollaborativeWorkspace({
     return (
       <CanvasSessionEnded
         termination={termination}
-        back={{ to: owner ? personalPath : sharedPath, label: t("page.backToList") }}
+        back={{ to: owner ? personalPath : sharedPath, label: "返回画布列表" }}
         reopen={{
           to: owner ? canvasPath : `${canvasPath}/reader`,
-          label: owner ? t("page.reopen") : t("page.continueViewing"),
+          label: owner ? "重新打开画布" : "继续查看画布",
         }}
       />
     );

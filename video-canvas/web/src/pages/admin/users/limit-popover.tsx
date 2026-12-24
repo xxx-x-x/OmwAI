@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import {
   useEffect,
@@ -67,7 +66,6 @@ function LimitForm({
   actions: UserActions;
   onDone: () => void;
 }) {
-  const { t } = useTranslation("admin");
   const [useDefault, setUseDefault] = useState(user.max_active_tasks === null);
   const [text, setText] = useState(
     user.max_active_tasks === null ? "" : String(user.max_active_tasks),
@@ -88,15 +86,13 @@ function LimitForm({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="text-sm font-medium">
-        {t("userManagement.limitForUser", { name: user.username })}
-      </div>
+      <div className="text-sm font-medium">并发上限 · {user.username}</div>
       <p className="text-muted-foreground text-xs">
-        {t("userManagement.limitHint", { count: user.active_tasks })}
+        进行中 <span className="tabular-nums">{user.active_tasks}</span> 个，调低只影响新任务
       </p>
       <label className="flex cursor-pointer items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
         <span>
-          {t("userManagement.useGlobalDefault")}
+          使用全局默认
           {user.max_active_tasks === null && (
             <span className="tabular-nums">（{user.effective_max_active_tasks}）</span>
           )}
@@ -108,7 +104,7 @@ function LimitForm({
         inputMode="numeric"
         autoComplete="off"
         maxLength={2}
-        aria-label={t("userManagement.concurrencyLimit")}
+        aria-label="并发上限"
         aria-invalid={showError}
         placeholder={`${LIMIT_RANGE.min}–${LIMIT_RANGE.max}`}
         value={text}
@@ -123,11 +119,11 @@ function LimitForm({
       />
       <div className="mt-1 flex justify-end gap-2">
         <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={onDone}>
-          {t("userManagement.cancel")}
+          取消
         </Button>
         <MotionButton size="xs" disabled={!check.valid || busy} onClick={() => void submit()}>
           {busy && <Loader2 className="animate-spin" />}
-          {t("userManagement.save")}
+          保存
         </MotionButton>
       </div>
     </div>

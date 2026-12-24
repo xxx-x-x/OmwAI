@@ -1,16 +1,8 @@
-import i18n from "i18next";
 import type { ActivityBucket, ActivityPeriod, ActivityPeriodDto } from "@/api/me/type";
 
-import {
-  buildHeatmap,
-  heatLevels,
-  formatHeatDate,
-  weekdayLabel,
-  fullWeekdayLabel,
-  type HeatCell,
-  type HeatmapModel,
-} from "./heatmap";
+import { buildHeatmap, heatLevels, type HeatCell, type HeatmapModel } from "./heatmap";
 
+const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
 const datePart = (stamp: string) => stamp.slice(0, 10);
 const clockPart = (stamp: string) => stamp.slice(11, 16);
 const midnight = (stamp: string) => /T00:00:00(?:\.0+)?(?:Z|[+-])/.test(stamp);
@@ -19,18 +11,19 @@ const detailClock = (stamp: string) => {
   if (clock.slice(6, 8) !== "00") return clock.slice(0, 8);
   return /[1-9]/.test(clock.slice(9)) ? clock.replace(/0+$/, "") : clockPart(stamp);
 };
-const weekday = (stamp: string) => new Date(`${datePart(stamp)}T00:00:00Z`).getUTCDay();
+const chineseDay = (stamp: string) => {
+  const [year, month, day] = datePart(stamp).split("-").map(Number);
+  return `${year}年${month}月${day}日`;
+};
+const weekday = (stamp: string) => weekdays[new Date(`${datePart(stamp)}T00:00:00Z`).getUTCDay()];
 const offset = (stamp: string) => (stamp.endsWith("Z") ? "+00:00" : stamp.slice(-6));
 
 export function formatActivityRange(start: string, end: string) {
   const stamp = (value: string) => `${datePart(value)} ${detailClock(value)}`;
   const differentOffsets = offset(start) !== offset(end);
   return differentOffsets
-    ? i18n.t("profile:range", {
-        start: `${stamp(start)} (${offset(start)})`,
-        end: `${stamp(end)} (${offset(end)})`,
-      })
-    : i18n.t("profile:range", { start: stamp(start), end: stamp(end) });
+    ? `${stamp(start)} (${offset(start)}) 至 ${stamp(end)} (${offset(end)})`
+    : `${stamp(start)} 至 ${stamp(end)}`;
 }
 
 export function nextActivityBucket(selected: number | null, clicked: number) {
@@ -40,26 +33,22 @@ export function nextActivityBucket(selected: number | null, clicked: number) {
 export const isActivityStrip = (period: ActivityPeriod) =>
   period === "today" || period === "24h" || period === "week";
 
-function bucketLabel(bucket: ActivityBucket, hourly: boolean, repeated: boolean, lng?: string) {
-  const date = formatHeatDate(datePart(bucket.start), lng);
+function bucketLabel(bucket: ActivityBucket, hourly: boolean, repeated: boolean) {
+  const date = chineseDay(bucket.start);
   const differentOffsets = offset(bucket.start) !== offset(bucket.end);
   const sameDate = datePart(bucket.start) === datePart(bucket.end);
   if (!hourly && midnight(bucket.start) && midnight(bucket.end) && !sameDate) {
-    return `${date} ${fullWeekdayLabel(weekday(bucket.start), lng)}`;
+    return `${date} 星期${weekday(bucket.start)}`;
   }
   const withOffset = repeated || differentOffsets;
   const from = `${detailClock(bucket.start)}${withOffset ? ` (${offset(bucket.start)})` : ""}`;
   const endAtMidnight = !hourly && midnight(bucket.end) && !sameDate;
-  const endDate = sameDate || endAtMidnight ? "" : `${formatHeatDate(datePart(bucket.end), lng)} `;
+  const endDate = sameDate || endAtMidnight ? "" : `${chineseDay(bucket.end)} `;
   const to = `${endDate}${endAtMidnight ? "24:00" : detailClock(bucket.end)}${withOffset ? ` (${offset(bucket.end)})` : ""}`;
-  return `${date} ${i18n.t("profile:range", { start: from, end: to, lng })}`;
+  return `${date} ${from} 至 ${to}`;
 }
 
-export function buildPeriodHeatmap(
-  data: ActivityPeriodDto,
-  period: ActivityPeriod,
-  locale?: string,
-): HeatmapModel {
+export function buildPeriodHeatmap(data: ActivityPeriodDto, period: ActivityPeriod): HeatmapModel {
   const hourly = period === "today" || period === "24h";
   const seenTimes = new Set<string>();
   const repeatedTimes = new Set<string>();
@@ -78,19 +67,14 @@ export function buildPeriodHeatmap(
     day: { ...bucket, date: datePart(bucket.start) },
     bucket: {
       index,
-      label: bucketLabel(bucket, hourly, repeatedTimes.has(bucket.start.slice(0, 16)), locale),
+      label: bucketLabel(bucket, hourly, repeatedTimes.has(bucket.start.slice(0, 16))),
       credits: bucket.credits,
     },
   }));
   if (isActivityStrip(period)) {
     const months = data.buckets.flatMap((bucket, col) =>
       !hourly || col % 6 === 0
-        ? [
-            {
-              col,
-              label: hourly ? clockPart(bucket.start) : weekdayLabel(weekday(bucket.start), locale),
-            },
-          ]
+        ? [{ col, label: hourly ? clockPart(bucket.start) : weekday(bucket.start) }]
         : [],
     );
     return {
@@ -107,7 +91,6 @@ export function buildPeriodHeatmap(
   const calendar = buildHeatmap({
     start: cells[0]?.date ?? datePart(data.start),
     end: cells.at(-1)?.date ?? "0001-01-01",
-    locale,
     days: cells.flatMap((cell) => (cell.day ? [cell.day] : [])),
   });
   for (const column of calendar.columns) {

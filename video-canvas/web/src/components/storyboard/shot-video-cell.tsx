@@ -1,5 +1,4 @@
 import { Crosshair, Video } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { useLinkedNodeView } from "@/hooks/use-linked-node-view";
@@ -30,7 +29,6 @@ export function ShotVideoCell({
   onGenerate: () => void;
   onLocate: (nodeId: string) => void;
 }) {
-  const { t } = useTranslation("storyboard");
   const state = shotVideoState(shot.videoNodeId, useLinkedNodeView(shot.videoNodeId));
   const nodeId = shot.videoNodeId;
   const locate = nodeId ? () => onLocate(nodeId) : undefined;
@@ -45,19 +43,19 @@ export function ShotVideoCell({
           onClick={onGenerate}
         >
           <Video />
-          {t("video.generate")}
+          生成视频
         </Button>
       )}
       {state.kind === "idle" && (
         <>
           <StatusDot className="bg-muted-foreground" />
-          <span className="text-muted-foreground">{t("video.idle")}</span>
+          <span className="text-muted-foreground">未生成 ·</span>
           <button
             type="button"
             onClick={locate}
             className="nodrag text-foreground cursor-pointer underline-offset-2 hover:underline"
           >
-            {t("video.goGenerate")}
+            去生成
           </button>
         </>
       )}
@@ -65,9 +63,7 @@ export function ShotVideoCell({
         <>
           <StatusDot className="bg-status-running animate-pulse" />
           <span className="text-status-running tabular-nums">
-            {state.progress !== null
-              ? t("status.generatingProgress", { progress: state.progress })
-              : t("status.generating")}
+            生成中{state.progress !== null ? ` ${state.progress}%` : ""}
           </span>
         </>
       )}
@@ -79,28 +75,28 @@ export function ShotVideoCell({
             onClick={locate}
             className="nodrag text-status-success cursor-pointer underline-offset-2 hover:underline"
           >
-            {t("video.done")}
+            已完成
           </button>
         </>
       )}
       {state.kind === "failed" && (
         <span title={state.message} className="flex items-center gap-1.5">
           <StatusDot className="bg-destructive" />
-          <span className="text-destructive">{t("video.failed")}</span>
+          <span className="text-destructive">失败 ·</span>
           <button
             type="button"
             onClick={locate}
             className="nodrag text-foreground cursor-pointer underline-offset-2 hover:underline"
           >
-            {t("video.goFix")}
+            去处理
           </button>
         </span>
       )}
       {locate && (state.kind === "running" || state.kind === "done") && (
         <button
           type="button"
-          title={t("actions.locateTitle")}
-          aria-label={t("actions.locateTitle")}
+          title="在画布中定位"
+          aria-label="在画布中定位"
           onClick={locate}
           className="nodrag text-muted-foreground hover:text-foreground ml-auto opacity-0 group-focus-within/video:opacity-100 group-hover/video:opacity-100"
         >

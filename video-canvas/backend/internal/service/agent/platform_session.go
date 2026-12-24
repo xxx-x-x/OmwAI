@@ -5,7 +5,6 @@ import (
 
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
-	"video-canvas/internal/pkg/logger"
 )
 
 // 方案二里会话、运行、事件、审批归 Agent 服务，它自己实现前端用的 REST 接口；但这几件事只有 Go 能做：
@@ -31,7 +30,7 @@ func (b *AgentBridge) CheckMessage(ctx context.Context, userID, canvasID uint64,
 	if userID == 0 || canvasID == 0 {
 		return nil, errcode.ErrInvalidParams.WithMsg("缺少 user_id 或 canvas_id")
 	}
-	return b.d.Agent.checkRefs(logger.WithUser(ctx, userID), userID, canvasID, message, selection)
+	return b.d.Agent.checkRefs(ctx, userID, canvasID, message, selection)
 }
 
 // UndoPlatformRun 撤销某运行对画布的全部改动。运行是不是这个用户的、是不是已经结束，由持有运行记录的 Agent 服务校验。

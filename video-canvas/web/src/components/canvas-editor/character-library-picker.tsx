@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import type { AssetDto } from "@/api/asset/type";
 import { AssetPickerDialog } from "@/components/assets/asset-picker-dialog";
 import type { LibraryRequest } from "@/hooks/use-character-media";
@@ -6,7 +5,7 @@ import type { CanvasNodeData } from "@/types";
 import { MAX_EXTRAS } from "@/utils/characters/node-character";
 
 /** 素材库选择框的标题 */
-const TITLE = { main: "pickMain", extra: "pickExtra", voice: "pickVoice" } as const;
+const TITLE = { main: "选择形象主图", extra: "选择补充图", voice: "选择音色音频" } as const;
 
 /**
  * 角色卡用的素材库选择框：按用途锁定种类（主图、补充图只列图片，音色只列音频），
@@ -28,7 +27,6 @@ export function LibraryPickerForCharacter({
   onClose: () => void;
   onConfirm: (assets: AssetDto[], purpose: "main" | "extra" | "voice") => void;
 }) {
-  const { t } = useTranslation("canvas");
   const extras = data.character?.extras ?? [];
   const purpose = request?.purpose;
   return (
@@ -39,16 +37,15 @@ export function LibraryPickerForCharacter({
       limit={purpose === "extra" ? Math.max(1, MAX_EXTRAS - extras.length) : 1}
       reasonOf={(asset) => {
         if (purpose === "extra") {
-          if (asset.id === data.assetId) return t("characterUi.alreadyMain");
-          if (extras.some((extra) => extra.assetId === asset.id))
-            return t("characterUi.alreadyAdded");
+          if (asset.id === data.assetId) return "已是主图";
+          if (extras.some((extra) => extra.assetId === asset.id)) return "已添加";
         }
         return null;
       }}
-      title={purpose ? t(`characterUi.${TITLE[purpose]}`) : undefined}
+      title={purpose ? TITLE[purpose] : undefined}
       withHumans={purpose === "main" || purpose === "extra"}
       withOfficialVoices={purpose === "voice"}
-      confirmLabel={t("characterUi.confirm")}
+      confirmLabel="确定"
       onConfirm={(assets) => purpose && onConfirm(assets, purpose)}
     />
   );

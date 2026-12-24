@@ -7,7 +7,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"video-canvas/internal/config"
 	"video-canvas/internal/drama"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
@@ -68,7 +67,7 @@ func (s *DramaService) CreateJob(ctx context.Context, userID, id uint64, req *mo
 // createDramaJob 统一普通提交和审批提交，审批ID与任务在同一事务登记。
 func (s *DramaService) createDramaJob(ctx context.Context, userID, id uint64, approvalID *uint64, req *model.DramaJobReq) (*model.DramaJobView, error) {
 	if req.Step == "analyze" || req.Step == "outline" || req.Step == "plan" {
-		return nil, errcode.ErrInvalidParams.WithText("errors.drama.automaticPlanning", "研读与规划由系统自动发起", nil)
+		return nil, errcode.ErrInvalidParams.WithMsg("研读与规划由系统自动发起")
 	}
 	if err := checkStoryboardRequest(req); err != nil {
 		return nil, err
@@ -181,7 +180,7 @@ func (s *DramaService) prepareDramaJob(ctx context.Context, tx repository.DramaT
 		}
 	}
 	if req.Step == "breakdown" && p.Ratio == "" {
-		return nil, errcode.ErrDramaStepNotReady.WithText("errors.drama.aspectRatioMissing", "项目缺少画面比例", nil)
+		return nil, errcode.ErrDramaStepNotReady.WithMsg("项目缺少画面比例")
 	}
 	return selected, nil
 }
@@ -221,7 +220,7 @@ func (s *DramaService) CancelJob(ctx context.Context, userID, dramaID, jobID uin
 			return nil
 		}
 		if pipelineJob(*job) {
-			return errcode.ErrDramaPhase.WithText("errors.drama.pausePlanning", "自动规划请使用暂停接口", nil)
+			return errcode.ErrDramaPhase.WithMsg("自动规划请使用暂停接口")
 		}
 		// 已写入画布的批次保留，按检查点费用结算，其余退回
 		if e := s.finishTx(ctx, tx, job, "canceled", 0, "", committedCost(job), nil); e != nil {
@@ -344,11 +343,8 @@ func dramaEpisodeNumbers(eps []model.DramaEpisode) []int {
 	return scope
 }
 
-// freezeDrama 创建剧本任务；仅本地计费时锁账户、检查余额并写冻结流水。
+// freezeDrama 在账户锁内检查余额并创建冻结流水。
 func (s *DramaService) freezeDrama(ctx context.Context, tx repository.DramaTx, j *model.DramaJob, initial int) error {
-	if config.GatewayBilling() {
-		return tx.InsertJob(ctx, j)
-	}
 	if e := tx.EnsureCredit(ctx, j.UserID, initial); e != nil {
 		return e
 	}
@@ -375,28 +371,28 @@ func selectDramaEpisodes(p *model.DramaProject, eps []model.DramaEpisode, req *m
 		return nil, err
 	}
 	if req.Step == "compose" && len(req.Episodes) != 1 {
-		return nil, errcode.ErrInvalidParams.WithText("errors.drama.singleComposeEpisode", "合成须且只能选择一集", nil)
+		return nil, errcode.ErrInvalidParams.WithMsg("合成须且只能选择一集")
 	}
 	switch req.Step {
 	case "analyze":
 		return nil, nil
 	case "outline":
 		if p.SourceSummary == "" {
-			return nil, errcode.ErrDramaStepNotReady.WithText("errors.drama.sourceAnalysisRequired", "请先完成原文研读", nil)
+			return nil, errcode.ErrDramaStepNotReady.WithMsg("请先完成原文研读")
 		}
 		return nil, nil
 	case "scripts", "breakdown", "asset_prompts", "storyboard", "compose":
 	default:
-		return nil, errcode.ErrInvalidParams.WithText("errors.drama.unsupportedStep", "不支持的流水线步骤", nil)
+		return nil, errcode.ErrInvalidParams.WithMsg("不支持的流水线步骤")
 	}
 	if req.Step == "scripts" && p.SourceKind == "script" {
-		return nil, errcode.ErrDramaStepNotReady.WithText("errors.drama.existingScriptInput", "剧本型输入不能生成分集剧本", nil)
+		return nil, errcode.ErrDramaStepNotReady.WithMsg("剧本型输入不能生成分集剧本")
 	}
 	if len(req.Episodes) > 200 {
-		return nil, errcode.ErrInvalidParams.WithText("errors.drama.episodeSelectionLimit", "单次最多选择200集", nil)
+		return nil, errcode.ErrInvalidParams.WithMsg("单次最多选择200集")
 	}
 	if len(eps) == 0 {
-		return nil, errcode.ErrDramaStepNotReady.WithText("errors.drama.outlineRequired", "请先生成分集大纲", nil)
+		return nil, errcode.ErrDramaStepNotReady.WithMsg("请先生成分集大纲")
 	}
 	return filterDramaEpisodes(eps, req)
 }
@@ -407,7 +403,7 @@ func filterDramaEpisodes(eps []model.DramaEpisode, req *model.DramaJobReq) ([]mo
 	selected := []model.DramaEpisode{}
 	for _, no := range req.Episodes {
 		if no < 1 || no > 100000 || seen[no] {
-			return nil, errcode.ErrInvalidParams.WithText("errors.drama.episodeSelectionNumbers", "集号须为1至100000且不能重复", nil)
+			return nil, errcode.ErrInvalidParams.WithMsg("集号须为1至100000且不能重复")
 		}
 		seen[no] = true
 	}
@@ -421,10 +417,10 @@ func filterDramaEpisodes(eps []model.DramaEpisode, req *model.DramaJobReq) ([]mo
 		selected = append(selected, ep)
 	}
 	if len(selected) > 200 {
-		return nil, errcode.ErrInvalidParams.WithText("errors.drama.episodeSelectionLimit", "单次最多选择200集", nil)
+		return nil, errcode.ErrInvalidParams.WithMsg("单次最多选择200集")
 	}
 	if len(selected) == 0 || len(seen) > 0 && len(selected) != len(seen) {
-		return nil, errcode.ErrDramaStepNotReady.WithText("errors.drama.episodeSelectionMissing", "所选集不存在", nil)
+		return nil, errcode.ErrDramaStepNotReady.WithMsg("所选集不存在")
 	}
 	return selected, nil
 }
@@ -432,28 +428,25 @@ func filterDramaEpisodes(eps []model.DramaEpisode, req *model.DramaJobReq) ([]mo
 // checkDramaEpisodeStep 锁定集不能重新生成正文或重新拆解。
 func checkDramaEpisodeStep(ep model.DramaEpisode, step string) error {
 	if step == "scripts" && strings.TrimSpace(ep.Title) == "" {
-		return errcode.ErrDramaStepNotReady.WithText("errors.drama.plannedEpisodeRequired", "只能选择已规划的集", nil)
+		return errcode.ErrDramaStepNotReady.WithMsg("只能选择已规划的集")
 	}
 	if step == "compose" && ep.LockedAt == nil {
-		return errcode.ErrDramaStepNotReady.WithText("errors.drama.breakdownLockRequired", "所选集须已拆解锁定", nil)
+		return errcode.ErrDramaStepNotReady.WithMsg("所选集须已拆解锁定")
 	}
 	if step == "scripts" && ep.LockedAt != nil {
 		return errcode.ErrDramaEpisodeLocked
 	}
 	if step == "breakdown" && (ep.ScriptStatus != "ready" || ep.LockedAt != nil) {
-		return errcode.ErrDramaStepNotReady.WithText("errors.drama.scriptBeforeBreakdown", "所选集须已有剧本且尚未拆解", nil)
+		return errcode.ErrDramaStepNotReady.WithMsg("所选集须已有剧本且尚未拆解")
 	}
 	if step == "storyboard" && (ep.ScriptStatus != "ready" || strings.TrimSpace(ep.ScriptMD) == "" || ep.LockedAt == nil) {
-		return errcode.ErrDramaStepNotReady.WithText("errors.drama.breakdownAndScriptRequired", "所选集须已拆解资产且剧本已就绪", nil)
+		return errcode.ErrDramaStepNotReady.WithMsg("所选集须已拆解资产且剧本已就绪")
 	}
 	return nil
 }
 
 // dramaQuote 复用现有定价，脚本逐集计费、研读按上下文分块计费。
 func dramaQuote(p *model.DramaProject, step string, eps []model.DramaEpisode, snap *provider.Snapshot) int {
-	if config.GatewayBilling() {
-		return 0
-	}
 	requests := 1
 	chars := utf8.RuneCountInString(p.SourceSummary) + utf8.RuneCountInString(p.OutlineMD) + 4096
 	switch step {

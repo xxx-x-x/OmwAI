@@ -42,8 +42,7 @@ func (r *AIStatsRepository) DailyBuckets(ctx context.Context, tz string, from, t
 func (r *AIStatsRepository) ModelKindCounts(ctx context.Context, from, to time.Time) ([]model.AIStatsModelKind, error) {
 	var rows []model.AIStatsModelKind
 	err := r.db.WithContext(ctx).Raw(`
-		SELECT model_id AS model, kind, COUNT(*) AS count,
-          MAX(config_snapshot #>> '{model,label}') FILTER (WHERE provider = 'omwai_gateway') AS snapshot_label
+		SELECT model_id AS model, kind, COUNT(*) AS count
 		FROM generation_tasks
 		WHERE is_test = FALSE AND created_at >= ? AND created_at < ?
 		GROUP BY model_id, kind`, from, to).Scan(&rows).Error

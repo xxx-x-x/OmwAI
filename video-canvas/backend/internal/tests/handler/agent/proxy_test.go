@@ -100,11 +100,8 @@ func TestAgentProxy_ForwardsRequestWithServiceIdentity(t *testing.T) {
 
 	req := httptest.NewRequest("POST", "/api/v1/agent/sessions/s1/runs?x=1", strings.NewReader(`{"message":"你好"}`))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept-Language", "en-GB,en;q=0.9")
 	req.Header.Set("Authorization", "Bearer user-jwt")
 	req.Header.Set("Cookie", "session=secret")
-	req.Header.Set("X-Omwai-User", "999")
-	req.Header.Set("X-Agent-Context", "forged")
 	req.Header.Set("X-Agent-User", "999")                   // 前端伪造的用户头必须被覆盖
 	req.Header.Set("X-Agent-Service-Token", "forged-token") // 前端伪造的服务令牌必须被覆盖
 	w := httptest.NewRecorder()
@@ -117,17 +114,11 @@ func TestAgentProxy_ForwardsRequestWithServiceIdentity(t *testing.T) {
 	if got.method != "POST" || got.path != "/agent/sessions/s1/runs" || got.query != "x=1" || got.body != `{"message":"你好"}` {
 		t.Errorf("方法、路径、查询串、请求体要原样转发：%+v", got)
 	}
-	if got.header.Get("Accept-Language") != "en-US" {
-		t.Errorf("forwarded locale: %q", got.header.Get("Accept-Language"))
-	}
 	if got.header.Get("X-Agent-User") != "42" {
 		t.Errorf("用户头必须是登录态里的用户：%q", got.header.Get("X-Agent-User"))
 	}
 	if got.header.Get("X-Agent-Service-Token") != proxyToken {
 		t.Errorf("服务令牌必须是配置里的：%q", got.header.Get("X-Agent-Service-Token"))
-	}
-	if got.header.Get("X-Omwai-User") != "" || got.header.Get("X-Agent-Context") != "" {
-		t.Error("不能转发浏览器提供的内部身份")
 	}
 	if got.header.Get("Authorization") != "" || got.header.Get("Cookie") != "" {
 		t.Errorf("用户的登录凭据不能转给 Agent 服务：%v", got.header)

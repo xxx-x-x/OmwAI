@@ -1,8 +1,5 @@
-import { useModelEstimate } from "@/hooks/use-model-estimate";
-import { platformEnabled } from "@/utils/auth/platform";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { useTranslation } from "react-i18next";
 import { ArrowUp, Loader2, Maximize2, Sparkle } from "lucide-react";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -96,10 +93,6 @@ type NodePromptInputProps = {
   modelLabel?: string;
   /** 当前模型有问题（已下线等），触发器用警示色 */
   modelInvalid?: boolean;
-  /** 当前生成面板对应的完整任务输入，不对未展开的节点估价。 */
-  estimateInput?: Record<string, unknown>;
-  /** 拆分的任务数 */
-  estimateCount?: number;
   /** 覆盖发送键上显示的积分：本次提交合计要冻结的积分（所有任务之和） */
   credits?: number;
   /** credits 是预估上限（按 Token 计费，完成后按实际用量多退少补） */
@@ -186,7 +179,6 @@ function PromptFooter({
   onSubmit,
   secondarySubmit,
 }: PromptFooterProps) {
-  const { t } = useTranslation(["canvas", "generation"]);
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {notice && (
@@ -222,19 +214,13 @@ function PromptFooter({
           {secondarySubmit && (
             <SubmitPill
               label={secondarySubmit.label}
-              credits={
-                platformEnabled || credits === undefined
-                  ? undefined
-                  : credits + secondarySubmit.extraCredits
-              }
+              credits={credits === undefined ? undefined : credits + secondarySubmit.extraCredits}
               creditsIsMax={creditsIsMax}
               title={
                 busy
                   ? "生成中"
                   : (secondarySubmit.blockedReason ??
-                    (platformEnabled
-                      ? t("common:platform.settlement")
-                      : `形象 ${credits ?? "—"} 积分，音色约 ${secondarySubmit.extraCredits} 积分`))
+                    `形象 ${credits ?? "—"} 积分，音色约 ${secondarySubmit.extraCredits} 积分`)
               }
               blocked={busy || !!secondarySubmit.blockedReason}
               busy={busy}
@@ -246,19 +232,13 @@ function PromptFooter({
               className={cn("size-3.5", blocked ? "fill-muted-foreground" : "fill-credit")}
               strokeWidth={0}
             />
-            {platformEnabled
-              ? credits === undefined
-                ? t("common:platform.gateway")
-                : `≈${credits} quota`
-              : credits === undefined
-                ? "—"
-                : `${creditsIsMax ? "≤" : ""}${credits}`}
+            {credits === undefined ? "—" : `${creditsIsMax ? "≤" : ""}${credits}`}
           </span>
           <motion.button
             type="button"
             whileTap={blocked ? undefined : { scale: 0.92 }}
             whileHover={blocked ? undefined : { scale: 1.05 }}
-            aria-label={busy ? t("generation:pending.running") : t("mediaNode.generate")}
+            aria-label={busy ? "生成中" : "开始生成"}
             disabled={blocked}
             onClick={onSubmit}
             className={cn(
@@ -353,8 +333,6 @@ export function NodePromptInput({
   submitting,
   modelLabel,
   modelInvalid,
-  estimateInput,
-  estimateCount,
   credits: creditsOverride,
   creditsIsMax,
   creditsDetail,
@@ -372,7 +350,6 @@ export function NodePromptInput({
   width = 480,
   className,
 }: NodePromptInputProps) {
-  const { t } = useTranslation("canvas");
   const [expanded, setExpanded] = useState(false);
   const editorRef = useRef<PromptEditorHandle>(null);
   /** 放大编辑弹窗里的编辑器；弹窗关了就是 null */
@@ -407,8 +384,7 @@ export function NodePromptInput({
   const model = models.find((item) => item.id === modelId) ?? models[0];
   const canSubmit = canSubmitOverride ?? (!!onSubmit && !running && value.trim().length > 0);
   const busy = running || submitting;
-  const estimate = useModelEstimate(modelId, busy ? undefined : estimateInput, estimateCount);
-  const credits = platformEnabled ? estimate : (creditsOverride ?? model?.credits);
+  const credits = creditsOverride ?? model?.credits;
   const blocked = !canSubmit || busy;
 
   const submit = () => {
@@ -420,13 +396,12 @@ export function NodePromptInput({
   const hint =
     hintOverride ??
     (running ? "生成中" : !onSubmit ? submitHint : value.trim() ? "开始生成" : "先写点提示词");
-  const creditsTitle = platformEnabled
-    ? `${hint} · ${t("common:platform.settlement")}`
-    : credits === undefined
+  const creditsTitle =
+    credits === undefined
       ? hint
       : `${hint} · ${creditsIsMax ? "最多冻结" : "本次消耗"} ${credits} 积分${creditsDetail ? `（${creditsDetail}）` : ""}${
           creditsIsMax ? "，完成后按实际用量结算" : ""
-        }${availableCredits === null || availableCredits === undefined ? "" : `，当前可用 ${availableCredits}`}`;
+        }${availableCredits == null ? "" : `，当前可用 ${availableCredits}`}`;
   const promptPlaceholder = promptDisabled && promptNote ? promptNote : placeholder;
   const length = promptTextLength(value);
   const nearLimit = length > PROMPT_MAX_LENGTH * PROMPT_WARN_RATIO;
@@ -469,8 +444,8 @@ export function NodePromptInput({
               <motion.button
                 type="button"
                 whileTap={TAP}
-                aria-label={t("mediaNode.expandPrompt")}
-                title={t("mediaNode.expandPrompt")}
+                aria-label="放大编辑提示词"
+                title="放大编辑"
                 disabled={promptDisabled}
                 onClick={() => setExpanded(true)}
                 className="text-muted-foreground hover:bg-chrome-hover hover:text-foreground focus-visible:ring-node-ring/60 grid size-7 shrink-0 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 disabled:opacity-40"
@@ -514,7 +489,7 @@ export function NodePromptInput({
         <Dialog open={expanded} onOpenChange={setExpanded}>
           <DialogContent className="sm:max-w-4xl" {...canvasDialogGuards}>
             {/* 不显示标题，但 Radix 要求弹窗有标题，留给读屏软件 */}
-            <DialogTitle className="sr-only">{t("mediaNode.editPrompt")}</DialogTitle>
+            <DialogTitle className="sr-only">编辑提示词</DialogTitle>
             {/* 引用条和面板里是同一份：同一个元素、同一个上下文，点击插入落到下面这个编辑器 */}
             {children}
             {/* 编辑区和弹窗同一个底色，不再单独垫一块 */}

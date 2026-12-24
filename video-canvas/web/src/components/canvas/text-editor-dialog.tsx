@@ -15,7 +15,6 @@ import {
   Strikethrough,
   Undo2,
 } from "lucide-react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -40,26 +39,10 @@ const EDITOR_CLASS = cn(
   "[&_pre]:bg-foreground/6 [&_pre]:my-2 [&_pre]:rounded-lg [&_pre]:px-3 [&_pre]:py-2 [&_pre_code]:bg-transparent [&_pre_code]:p-0",
 );
 
-/** 工具栏按钮 ID，对应 canvas:textEditorDialog.toolbar 下的文案 */
-type ToolbarId =
-  | "heading1"
-  | "heading2"
-  | "heading3"
-  | "bold"
-  | "italic"
-  | "strike"
-  | "code"
-  | "bulletList"
-  | "orderedList"
-  | "blockquote"
-  | "divider"
-  | "undo"
-  | "redo";
-
 /** 工具栏上的一个按钮 */
 type ToolbarItem = {
-  /** 按钮 ID，渲染时翻译成无障碍名称（同时是悬停提示） */
-  id: ToolbarId;
+  /** 无障碍名称，同时是悬停提示 */
+  label: string;
   /** 按钮图标 */
   icon: ReactNode;
   /** 点击后对编辑器做的事 */
@@ -74,19 +57,19 @@ type ToolbarItem = {
 const TOOLBAR_GROUPS: ToolbarItem[][] = [
   [
     {
-      id: "heading1",
+      label: "一级标题",
       icon: <Heading1 />,
       run: (e) => e.chain().focus().toggleHeading({ level: 1 }).run(),
       active: (e) => e.isActive("heading", { level: 1 }),
     },
     {
-      id: "heading2",
+      label: "二级标题",
       icon: <Heading2 />,
       run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run(),
       active: (e) => e.isActive("heading", { level: 2 }),
     },
     {
-      id: "heading3",
+      label: "三级标题",
       icon: <Heading3 />,
       run: (e) => e.chain().focus().toggleHeading({ level: 3 }).run(),
       active: (e) => e.isActive("heading", { level: 3 }),
@@ -94,25 +77,25 @@ const TOOLBAR_GROUPS: ToolbarItem[][] = [
   ],
   [
     {
-      id: "bold",
+      label: "加粗",
       icon: <Bold />,
       run: (e) => e.chain().focus().toggleBold().run(),
       active: (e) => e.isActive("bold"),
     },
     {
-      id: "italic",
+      label: "斜体",
       icon: <Italic />,
       run: (e) => e.chain().focus().toggleItalic().run(),
       active: (e) => e.isActive("italic"),
     },
     {
-      id: "strike",
+      label: "删除线",
       icon: <Strikethrough />,
       run: (e) => e.chain().focus().toggleStrike().run(),
       active: (e) => e.isActive("strike"),
     },
     {
-      id: "code",
+      label: "行内代码",
       icon: <Code />,
       run: (e) => e.chain().focus().toggleCode().run(),
       active: (e) => e.isActive("code"),
@@ -120,38 +103,38 @@ const TOOLBAR_GROUPS: ToolbarItem[][] = [
   ],
   [
     {
-      id: "bulletList",
+      label: "无序列表",
       icon: <List />,
       run: (e) => e.chain().focus().toggleBulletList().run(),
       active: (e) => e.isActive("bulletList"),
     },
     {
-      id: "orderedList",
+      label: "有序列表",
       icon: <ListOrdered />,
       run: (e) => e.chain().focus().toggleOrderedList().run(),
       active: (e) => e.isActive("orderedList"),
     },
     {
-      id: "blockquote",
+      label: "引用",
       icon: <Quote />,
       run: (e) => e.chain().focus().toggleBlockquote().run(),
       active: (e) => e.isActive("blockquote"),
     },
     {
-      id: "divider",
+      label: "分隔线",
       icon: <Minus />,
       run: (e) => e.chain().focus().setHorizontalRule().run(),
     },
   ],
   [
     {
-      id: "undo",
+      label: "撤销",
       icon: <Undo2 />,
       run: (e) => e.chain().focus().undo().run(),
       enabled: (e) => e.can().undo(),
     },
     {
-      id: "redo",
+      label: "重做",
       icon: <Redo2 />,
       run: (e) => e.chain().focus().redo().run(),
       enabled: (e) => e.can().redo(),
@@ -161,24 +144,22 @@ const TOOLBAR_GROUPS: ToolbarItem[][] = [
 
 /** 工具栏：按钮按下时不能抢走编辑器的焦点，否则选区丢了格式就套不上 */
 function Toolbar({ editor }: { editor: Editor }) {
-  const { t } = useTranslation("canvas");
   const keepFocus = (event: MouseEvent) => event.preventDefault();
   return (
     <div className="border-chrome-border flex flex-wrap items-center gap-x-1 gap-y-1 border-b pb-2">
       {TOOLBAR_GROUPS.map((group, index) => (
-        <div key={group[0].id} className="flex items-center gap-0.5">
+        <div key={group[0].label} className="flex items-center gap-0.5">
           {index > 0 && <span className="bg-chrome-border mr-1.5 ml-0.5 h-4 w-px" aria-hidden />}
           {group.map((item) => {
             const pressed = item.active?.(editor) ?? false;
-            const label = t(`textEditorDialog.toolbar.${item.id}`);
             return (
               <Button
-                key={item.id}
+                key={item.label}
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                title={label}
-                aria-label={label}
+                title={item.label}
+                aria-label={item.label}
                 aria-pressed={item.active ? pressed : undefined}
                 disabled={item.enabled ? !item.enabled(editor) : false}
                 className={cn(pressed && "bg-foreground/10")}
@@ -220,7 +201,6 @@ export function TextEditorPane({
   autofocus?: boolean;
   className?: string;
 }) {
-  const { t } = useTranslation("canvas");
   const editor = useEditor({
     extensions: TEXT_EDITOR_EXTENSIONS,
     content: text,
@@ -232,7 +212,7 @@ export function TextEditorPane({
     shouldRerenderOnTransaction: true,
     editorProps: {
       attributes: {
-        "aria-label": t("textEditorDialog.contentLabel"),
+        "aria-label": "文本内容",
         "aria-multiline": "true",
         role: "textbox",
         class: className ? cn(EDITOR_CLASS, className) : EDITOR_CLASS,
@@ -284,7 +264,6 @@ export function TextEditorDialog({
   editable?: boolean;
   onSave?: (text: string) => void;
 }) {
-  const { t } = useTranslation("canvas");
   const readMarkdown = useRef<(() => string) | null>(null);
   const initialMarkdown = useRef<string | null>(null);
   const setReader = useCallback((read: (() => string) | null) => {
@@ -295,7 +274,7 @@ export function TextEditorDialog({
   const handleOpenChange = (next: boolean) => {
     if (!next && editable && onSave && readMarkdown.current) {
       const { text: draft, clipped } = clipText(readMarkdown.current());
-      if (clipped) toast.info(t("textEditorDialog.clipped", { count: TEXT_BODY_MAX }));
+      if (clipped) toast.info(`文字太长，只保存了前 ${TEXT_BODY_MAX} 个字`);
       if (draft !== initialMarkdown.current && draft !== text) onSave(draft);
     }
     if (!next) initialMarkdown.current = null;

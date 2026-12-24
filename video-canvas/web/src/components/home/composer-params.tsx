@@ -1,6 +1,5 @@
 import { motion } from "motion/react";
 import { SlidersHorizontal } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import type { GenerationOp, ModelInfo } from "@/api/model/type";
 import { OpTabs } from "@/components/canvas/op-tabs";
@@ -51,7 +50,6 @@ export function ParamsPopover({
   onChange: (name: string, value: unknown) => void;
   side?: "top" | "bottom";
 }) {
-  const { t } = useTranslation("home");
   const caps = model.capabilities;
   const ops = caps.ops ?? [];
   const hasRefs = refs.length > 0;
@@ -66,7 +64,7 @@ export function ParamsPopover({
     <Popover>
       <PopoverTrigger
         render={<motion.button type="button" whileTap={TAP} />}
-        aria-label={t("params.trigger")}
+        aria-label="生成参数"
         className="text-foreground hover:bg-muted focus-visible:ring-ring/50 inline-flex h-8 max-w-56 items-center gap-1.5 rounded-[10px] px-2.5 text-[13px] outline-none focus-visible:ring-3"
       >
         <SlidersHorizontal className="size-4 shrink-0" />

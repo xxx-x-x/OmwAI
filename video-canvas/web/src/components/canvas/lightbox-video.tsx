@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Repeat, Volume2, VolumeX } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import {
   DropdownMenu,
@@ -42,7 +41,6 @@ function clock(seconds: number): string {
  * 空格切换播放、M 切换静音，由这里自己监听，弹层不用知道视频的存在。
  */
 export function LightboxVideo({ src, onSize, onError, className }: LightboxVideoProps) {
-  const { t } = useTranslation("canvas");
   const videoRef = useRef<HTMLVideoElement>(null);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -159,7 +157,7 @@ export function LightboxVideo({ src, onSize, onError, className }: LightboxVideo
       >
         <button
           type="button"
-          aria-label={paused ? t("lightboxVideo.play") : t("lightboxVideo.pause")}
+          aria-label={paused ? "播放（空格）" : "暂停（空格）"}
           onClick={togglePlay}
           className={controlClass}
         >
@@ -171,7 +169,7 @@ export function LightboxVideo({ src, onSize, onError, className }: LightboxVideo
         </button>
         <input
           type="range"
-          aria-label={t("lightboxVideo.progress")}
+          aria-label="播放进度"
           min={0}
           max={total || 1}
           step="any"
@@ -190,7 +188,7 @@ export function LightboxVideo({ src, onSize, onError, className }: LightboxVideo
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label={t("lightboxVideo.speed")}
+            aria-label="倍速"
             className={cn(controlClass, "px-2 text-[13px] tabular-nums")}
           >
             {speed}x
@@ -214,7 +212,7 @@ export function LightboxVideo({ src, onSize, onError, className }: LightboxVideo
         </DropdownMenu>
         <button
           type="button"
-          aria-label={t("lightboxVideo.loop")}
+          aria-label="循环播放"
           aria-pressed={loop}
           onClick={() => setLoop((value) => !value)}
           className={cn(controlClass, loop && "bg-white/25")}
@@ -223,7 +221,7 @@ export function LightboxVideo({ src, onSize, onError, className }: LightboxVideo
         </button>
         <button
           type="button"
-          aria-label={muted ? t("lightboxVideo.unmute") : t("lightboxVideo.mute")}
+          aria-label={muted ? "取消静音（M）" : "静音（M）"}
           onClick={toggleMuted}
           className={controlClass}
         >

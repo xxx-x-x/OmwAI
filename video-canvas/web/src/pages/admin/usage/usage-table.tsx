@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { Clapperboard, Eye, FlaskConical, Image as ImageIcon, Music, Type } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 
@@ -74,7 +73,6 @@ function UsageTable({
   onOpen: (ref: string) => void;
   onFilterUser: (user: UsageItem["user"]) => void;
 }) {
-  const { t } = useTranslation("admin");
   const now = useNow(items.some((item) => isActiveStatus(item.status)));
   const onKey = (event: KeyboardEvent, ref: string) => {
     if (event.target !== event.currentTarget) return;
@@ -87,14 +85,14 @@ function UsageTable({
     <Table data-slot="usage-table">
       <TableHeader>
         <TableRow className="bg-muted/50 hover:bg-muted/50">
-          <TableHead className="pl-4">{t("screens.user")}</TableHead>
-          <TableHead>{t("screens.kind")}</TableHead>
-          <TableHead>{t("screens.model")}</TableHead>
-          <TableHead>{t("screens.status")}</TableHead>
-          <TableHead className="text-right">{t("screens.credits")}</TableHead>
-          <TableHead className="text-right">{t("screens.duration")}</TableHead>
-          <TableHead>{t("screens.time")}</TableHead>
-          <TableHead className="pr-4 text-right">{t("screens.actions")}</TableHead>
+          <TableHead className="pl-4">用户</TableHead>
+          <TableHead>类型</TableHead>
+          <TableHead>模型</TableHead>
+          <TableHead>状态</TableHead>
+          <TableHead className="text-right">积分</TableHead>
+          <TableHead className="text-right">耗时</TableHead>
+          <TableHead>时间</TableHead>
+          <TableHead className="pr-4 text-right">操作</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -126,7 +124,7 @@ function UsageTable({
                     main={
                       <button
                         type="button"
-                        title={t("screens.onlyUser")}
+                        title="只看这个用户"
                         className="hover:text-primary focus-visible:ring-ring/50 rounded-sm font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2"
                         onClick={(event) => {
                           event.stopPropagation();
@@ -141,7 +139,7 @@ function UsageTable({
                       item.is_test ? (
                         <Tag tone="violet">
                           <FlaskConical className="size-3" />
-                          {t("screens.testRun")}
+                          试跑
                         </Tag>
                       ) : null
                     }
@@ -220,7 +218,7 @@ function UsageTable({
                     onKeyDown={(event) => event.stopPropagation()}
                   >
                     <Eye />
-                    {t("screens.details")}
+                    详情
                   </Button>
                 </TableCell>
               </TableRow>

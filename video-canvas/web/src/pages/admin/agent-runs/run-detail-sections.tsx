@@ -1,5 +1,3 @@
-import { useTranslation } from "react-i18next";
-import i18n from "i18next";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -90,57 +88,56 @@ const count = (n: number) => n.toLocaleString("en-US");
  * 状态、创建与结束时间、耗时、步数、积分、Token（输入 / 输出）
  */
 export function RunHead({ detail }: { detail: AgentRunDetail }) {
-  const { t } = useTranslation("admin");
   const request = requestText(detail);
   const head = runHeadInfo(detail);
   const status = head ? runStatusView(head.status) : null;
   return (
     <div data-slot="run-head" className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <span className="text-muted-foreground text-xs">{t("agentRuns.request")}</span>
+        <span className="text-muted-foreground text-xs">用户请求</span>
         <p
           data-slot="run-request"
           className="bg-muted max-h-40 overflow-auto rounded-lg p-3 text-sm break-words whitespace-pre-wrap"
         >
-          {request || t("agentRuns.missingRequest")}
+          {request || "（没有记录请求原文）"}
         </p>
       </div>
       {head && status && (
         <DescriptionList className="md:grid-cols-3 2xl:grid-cols-3">
           <DescriptionItem>
-            <DescriptionTerm>{t("agentRuns.status")}</DescriptionTerm>
+            <DescriptionTerm>状态</DescriptionTerm>
             <DescriptionDetails>
               <Tag tone={status.tone}>{status.label}</Tag>
             </DescriptionDetails>
           </DescriptionItem>
           <DescriptionItem>
-            <DescriptionTerm>{t("agentRuns.createdAt")}</DescriptionTerm>
+            <DescriptionTerm>创建时间</DescriptionTerm>
             <DescriptionDetails className="font-mono text-xs tabular-nums">
               {formatFullTime(head.createdAt)}
             </DescriptionDetails>
           </DescriptionItem>
           <DescriptionItem>
-            <DescriptionTerm>{t("agentRuns.endedAt")}</DescriptionTerm>
+            <DescriptionTerm>结束时间</DescriptionTerm>
             <DescriptionDetails className="font-mono text-xs tabular-nums">
               {formatFullTime(head.endedAt)}
             </DescriptionDetails>
           </DescriptionItem>
           <DescriptionItem>
-            <DescriptionTerm>{t("agentRuns.duration")}</DescriptionTerm>
+            <DescriptionTerm>耗时</DescriptionTerm>
             <DescriptionDetails className="tabular-nums">
               {formatDurationMs(head.durationMs)}
             </DescriptionDetails>
           </DescriptionItem>
           <DescriptionItem>
-            <DescriptionTerm>{t("agentRuns.steps")}</DescriptionTerm>
+            <DescriptionTerm>步数</DescriptionTerm>
             <DescriptionDetails className="tabular-nums">{head.steps}</DescriptionDetails>
           </DescriptionItem>
           <DescriptionItem>
-            <DescriptionTerm>{t("agentRuns.credits")}</DescriptionTerm>
+            <DescriptionTerm>积分</DescriptionTerm>
             <DescriptionDetails className="tabular-nums">{head.credits}</DescriptionDetails>
           </DescriptionItem>
           <DescriptionItem className="col-span-2 md:col-span-3">
-            <DescriptionTerm>{t("agentRuns.tokens")}</DescriptionTerm>
+            <DescriptionTerm>Token（输入 / 输出）</DescriptionTerm>
             <DescriptionDetails className="tabular-nums">
               {count(head.inputTokens)} / {count(head.outputTokens)}
             </DescriptionDetails>
@@ -153,11 +150,10 @@ export function RunHead({ detail }: { detail: AgentRunDetail }) {
 
 /** 「Harness」：这次运行用的提示词、构建、技能和模型，对比版本时靠它确认是哪一版 */
 export function HarnessSection({ digest }: { digest: AgentRunDigest | null }) {
-  const { t } = useTranslation("admin");
   if (!digest)
     return (
       <DrawerSection title="Harness">
-        <p className="text-muted-foreground text-sm">{t("agentRuns.noHarness")}</p>
+        <p className="text-muted-foreground text-sm">暂无 Harness 信息</p>
       </DrawerSection>
     );
   const skills = Object.entries(digest.skills ?? {});
@@ -165,7 +161,7 @@ export function HarnessSection({ digest }: { digest: AgentRunDigest | null }) {
     <DrawerSection title="Harness">
       <DescriptionList className="md:grid-cols-2 2xl:grid-cols-2">
         <DescriptionItem>
-          <DescriptionTerm>{t("agentRuns.promptVersion")}</DescriptionTerm>
+          <DescriptionTerm>提示词版本</DescriptionTerm>
           <DescriptionDetails className="font-mono tabular-nums">
             v{digest.prompt_version}
           </DescriptionDetails>
@@ -177,22 +173,20 @@ export function HarnessSection({ digest }: { digest: AgentRunDigest | null }) {
           </DescriptionDetails>
         </DescriptionItem>
         <DescriptionItem>
-          <DescriptionTerm>{t("agentRuns.build")}</DescriptionTerm>
+          <DescriptionTerm>构建（build_sha）</DescriptionTerm>
           <DescriptionDetails className="font-mono text-xs break-all">
             {digest.build_sha || "—"}
           </DescriptionDetails>
         </DescriptionItem>
         <DescriptionItem>
-          <DescriptionTerm>{t("agentRuns.model")}</DescriptionTerm>
+          <DescriptionTerm>模型</DescriptionTerm>
           <DescriptionDetails className="break-all">{digest.model_key || "—"}</DescriptionDetails>
         </DescriptionItem>
         <DescriptionItem className="col-span-2">
-          <DescriptionTerm>{t("agentRuns.skillVersion")}</DescriptionTerm>
+          <DescriptionTerm>技能版本</DescriptionTerm>
           <DescriptionDetails>
             {skills.length === 0 ? (
-              <span className="text-muted-foreground font-normal">
-                {t("agentRuns.noSkillsRead")}
-              </span>
+              <span className="text-muted-foreground font-normal">没有读取技能</span>
             ) : (
               skills.map(([name, version]) => (
                 <Tag key={name} mono>
@@ -230,15 +224,14 @@ function SignalRow({
  * 一个信号都没有时只写「没有用户反馈或撤销」
  */
 export function SignalsSection({ detail }: { detail: AgentRunDetail }) {
-  const { t } = useTranslation("admin");
   const signals = userSignals(detail);
   return (
-    <DrawerSection title={t("agentRuns.userSignals")}>
+    <DrawerSection title="用户信号">
       {!signals.hasAny ? (
-        <p className="text-muted-foreground text-sm">{t("agentRuns.noSignals")}</p>
+        <p className="text-muted-foreground text-sm">没有用户反馈或撤销</p>
       ) : (
         <div data-slot="run-signals" className="flex flex-col gap-2">
-          <SignalRow label={t("agentRuns.feedback")} active={!!signals.feedback}>
+          <SignalRow label="反馈" active={!!signals.feedback}>
             {signals.feedback ? (
               <div className="flex flex-col gap-1.5">
                 <span
@@ -252,9 +245,7 @@ export function SignalsSection({ detail }: { detail: AgentRunDetail }) {
                   ) : (
                     <ThumbsDown className="size-4" aria-hidden="true" />
                   )}
-                  {signals.feedback.rating === 1
-                    ? t("agentRuns.helpful")
-                    : t("agentRuns.unhelpful")}
+                  {signals.feedback.rating === 1 ? "有帮助" : "没帮上忙"}
                 </span>
                 {signals.feedback.reasons.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
@@ -272,23 +263,20 @@ export function SignalsSection({ detail }: { detail: AgentRunDetail }) {
                 )}
               </div>
             ) : (
-              t("agentRuns.unrated")
+              "没评价"
             )}
           </SignalRow>
-          <SignalRow label={t("agentRuns.undo")} active={signals.undone}>
-            {signals.undone ? t("agentRuns.yes") : t("agentRuns.no")}
+          <SignalRow label="撤销" active={signals.undone}>
+            {signals.undone ? "是" : "否"}
           </SignalRow>
-          <SignalRow label={t("agentRuns.steer")} active={signals.steerCount > 0}>
-            {t("agentRuns.times", { count: signals.steerCount })}
+          <SignalRow label="插话" active={signals.steerCount > 0}>
+            {signals.steerCount} 次
           </SignalRow>
-          <SignalRow
-            label={t("agentRuns.rejectedApprovals")}
-            active={signals.approvalsRejected > 0}
-          >
-            {t("agentRuns.times", { count: signals.approvalsRejected })}
+          <SignalRow label="被拒审批" active={signals.approvalsRejected > 0}>
+            {signals.approvalsRejected} 次
           </SignalRow>
-          <SignalRow label={t("agentRuns.toolErrors")} active={signals.toolErrors > 0}>
-            {t("agentRuns.times", { count: signals.toolErrors })}
+          <SignalRow label="工具报错" active={signals.toolErrors > 0}>
+            {signals.toolErrors} 次
           </SignalRow>
         </div>
       )}
@@ -304,18 +292,17 @@ export function MutationsSection({
   mutations: AgentRunMutation[];
   toolCalls: AgentRunToolCall[];
 }) {
-  const { t } = useTranslation("admin");
   const rows = mutationRows(mutations, toolCalls);
   return (
-    <DrawerSection title={t("agentRuns.canvasChanges")}>
+    <DrawerSection title="画布改动">
       <Table data-slot="mutation-table">
         <TableHeader>
           <TableRow>
-            <TableHead className="w-12">{t("agentRuns.sequence")}</TableHead>
-            <TableHead>{t("agentRuns.kind")}</TableHead>
-            <TableHead className="text-right">{t("agentRuns.changeCount")}</TableHead>
-            <TableHead>{t("agentRuns.sourceTool")}</TableHead>
-            <TableHead>{t("agentRuns.undone")}</TableHead>
+            <TableHead className="w-12">序号</TableHead>
+            <TableHead>种类</TableHead>
+            <TableHead className="text-right">改动条数</TableHead>
+            <TableHead>来自工具调用</TableHead>
+            <TableHead>已撤销</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -328,7 +315,7 @@ export function MutationsSection({
                 {row.toolName ? <span className="font-mono">{row.toolName}</span> : "—"}
               </TableCell>
               <TableCell>
-                {row.undone ? <Tag tone="warning">{t("agentRuns.undone")}</Tag> : <span>—</span>}
+                {row.undone ? <Tag tone="warning">已撤销</Tag> : <span>—</span>}
               </TableCell>
             </TableRow>
           ))}
@@ -340,18 +327,10 @@ export function MutationsSection({
 
 /** 模型调用用途的中文 */
 const PURPOSE_LABEL: Record<string, string> = {
-  get main() {
-    return i18n.t("admin:agentRuns.conversation");
-  },
-  get summary() {
-    return i18n.t("admin:agentRuns.summary");
-  },
-  get title() {
-    return i18n.t("admin:agentRuns.naming");
-  },
-  get activity() {
-    return i18n.t("admin:agentRuns.activityDescription");
-  },
+  main: "对话",
+  summary: "摘要",
+  title: "命名",
+  activity: "活动说明",
 };
 
 /** 「模型调用」折叠区：用途、模型、渠道、上游模型、输入 / 输出 Token、耗时、首字、结束原因、错误 */
@@ -362,25 +341,20 @@ export function ModelCallsSection({
   calls: AgentRunModelCall[];
   defaultOpen: boolean;
 }) {
-  const { t } = useTranslation("admin");
   return (
-    <FoldSection
-      title={t("agentRuns.modelCalls")}
-      hint={t("agentRuns.times", { count: calls.length })}
-      defaultOpen={defaultOpen}
-    >
+    <FoldSection title="模型调用" hint={`${calls.length} 次`} defaultOpen={defaultOpen}>
       <Table data-slot="model-call-table">
         <TableHeader>
           <TableRow>
-            <TableHead>{t("agentRuns.purpose")}</TableHead>
-            <TableHead>{t("agentRuns.model")}</TableHead>
-            <TableHead>{t("agentRuns.channel")}</TableHead>
-            <TableHead>{t("agentRuns.upstreamModel")}</TableHead>
-            <TableHead className="text-right">{t("agentRuns.inputOutputTokens")}</TableHead>
-            <TableHead className="text-right">{t("agentRuns.duration")}</TableHead>
-            <TableHead className="text-right">{t("agentRuns.firstToken")}</TableHead>
-            <TableHead>{t("agentRuns.endReason")}</TableHead>
-            <TableHead>{t("agentRuns.error")}</TableHead>
+            <TableHead>用途</TableHead>
+            <TableHead>模型</TableHead>
+            <TableHead>渠道</TableHead>
+            <TableHead>上游模型</TableHead>
+            <TableHead className="text-right">输入 / 输出 Token</TableHead>
+            <TableHead className="text-right">耗时</TableHead>
+            <TableHead className="text-right">首字</TableHead>
+            <TableHead>结束原因</TableHead>
+            <TableHead>错误</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -393,7 +367,7 @@ export function ModelCallsSection({
               <TableCell className="text-right tabular-nums">
                 {count(call.input_tokens)} / {count(call.output_tokens)}
                 {call.usage_estimated && (
-                  <span title={t("agentRuns.tokensEstimated")} className="text-muted-foreground">
+                  <span title="Token 数是估算的" className="text-muted-foreground">
                     {" "}
                     ≈
                   </span>
@@ -422,13 +396,8 @@ export function ModelCallsSection({
 
 /** 「Node 进程输出」折叠区：Agent 运行时的 stderr 末尾，等宽预格式化，过 30 天保留期后为空不显示 */
 export function RuntimeTailSection({ text, defaultOpen }: { text: string; defaultOpen: boolean }) {
-  const { t } = useTranslation("admin");
   return (
-    <FoldSection
-      title={t("agentRuns.nodeOutput")}
-      hint={t("agentRuns.stderrTail")}
-      defaultOpen={defaultOpen}
-    >
+    <FoldSection title="Node 进程输出" hint="stderr 末尾" defaultOpen={defaultOpen}>
       <pre
         data-slot="runtime-tail"
         className="bg-muted max-h-64 overflow-auto rounded-md p-2 font-mono text-xs leading-5 break-all whitespace-pre-wrap"
@@ -447,16 +416,11 @@ export function ContextSection({
   detail: AgentRunDetail;
   defaultOpen: boolean;
 }) {
-  const { t } = useTranslation("admin");
   const lines = contextLines(detail.context);
   return (
-    <FoldSection
-      title={t("agentRuns.context")}
-      hint={t("agentRuns.earlierTurns")}
-      defaultOpen={defaultOpen}
-    >
+    <FoldSection title="上下文" hint="更早两轮" defaultOpen={defaultOpen}>
       {lines.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("agentRuns.noContext")}</p>
+        <p className="text-muted-foreground text-sm">暂无上下文</p>
       ) : (
         <ul data-slot="run-context" className="flex flex-col gap-1.5">
           {lines.map((line, i) => (

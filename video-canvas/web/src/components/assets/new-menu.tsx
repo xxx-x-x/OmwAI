@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { FolderPlus, Plus, Upload } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -25,23 +24,22 @@ export function NewMenu({
   onCreateFolder: () => void;
   onUpload: () => void;
 }) {
-  const { t } = useTranslation("editor");
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size="sm" aria-label={t("assetsUi.new")} />}>
+      <DropdownMenuTrigger render={<Button size="sm" aria-label="新建" />}>
         <Plus />
-        {t("assetsUi.new")}
+        新建
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={6} className="w-40">
         {canCreateFolder && (
           <DropdownMenuItem onClick={onCreateFolder}>
             <FolderPlus />
-            {t("assetsUi.newFolder")}
+            新建文件夹
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={onUpload}>
           <Upload />
-          {t("assetsUi.uploadAsset")}
+          上传资产
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

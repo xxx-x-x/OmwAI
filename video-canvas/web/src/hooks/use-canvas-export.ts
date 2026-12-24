@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -37,7 +36,7 @@ export function useCanvasExport({
         download: downloadJson,
         notify: toast,
       });
-      if (outcome === "cancelled") toast.info(i18n.t("canvas:useCanvasExport.cancelled"));
+      if (outcome === "cancelled") toast.info("已取消导出");
     } finally {
       transfer.current = null;
       setCancelling(false);

@@ -8,7 +8,6 @@ import (
 
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
-	"video-canvas/internal/pkg/logger"
 	"video-canvas/internal/provider"
 )
 
@@ -113,7 +112,6 @@ func (b *AgentBridge) ExecutePlatformTool(ctx context.Context, rc RunContext, to
 	if err := rc.validate(); err != nil {
 		return nil, err
 	}
-	ctx = logger.WithUser(ctx, rc.UserID)
 	if err := b.authorizePlatformRun(ctx, rc); err != nil {
 		return nil, err
 	}

@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import type { DirectorAspect, DirectorScene } from "@/types";
 
 import { DIRECTOR_FPS, frameCount } from "./scene";
@@ -70,7 +68,7 @@ export type CameraExportResult =
     }
   | { cameraId: string; ok: false; error: string };
 
-const abortError = () => new DOMException(i18n.t("director:export.canceled"), "AbortError");
+const abortError = () => new DOMException("已取消导出", "AbortError");
 
 /**
  * 逐个机位离线导出：按 1/24 秒步进渲染每一帧再编码，不依赖实时播放，时间精确。
@@ -96,7 +94,7 @@ export async function exportCameras(
     if (signal?.aborted) throw abortError();
     const camera = scene.cameras.find((c) => c.id === cameraId);
     if (!camera) {
-      results.push({ cameraId, ok: false, error: i18n.t("director:export.cameraMissing") });
+      results.push({ cameraId, ok: false, error: "机位不存在" });
       continue;
     }
     const size = exportSize(camera.aspect, resolution);
@@ -121,7 +119,7 @@ export async function exportCameras(
       results.push({
         cameraId,
         ok: false,
-        error: error instanceof Error ? error.message : i18n.t("director:export.failed"),
+        error: error instanceof Error ? error.message : "导出失败",
       });
     }
   }

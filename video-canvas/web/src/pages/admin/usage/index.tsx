@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { SearchX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -30,7 +29,7 @@ import {
   usageFiltersOf,
   usageRequest,
   usageSummaryRequest,
-  rangeLabel,
+  USAGE_RANGES,
   type UsageFilters,
 } from "@/utils/admin/log-rules";
 
@@ -49,7 +48,6 @@ import { UsageTable } from "./usage-table";
  * 请求失败的全局 toast 由拦截器弹，这里只给「加载失败 · 重试」。
  */
 export default function UsagePage() {
-  const { t } = useTranslation("admin");
   const location = useLocation();
   const navigate = useNavigate();
   const list = useAdminList<UsageItem>(USAGE_FILTER_KEYS, (query) =>
@@ -145,7 +143,7 @@ export default function UsagePage() {
     <DataPage>
       <PageHeader>
         <PageHeaderHeading>
-          <PageHeaderTitle>{t("screens.usageTitle")}</PageHeaderTitle>
+          <PageHeaderTitle>使用记录</PageHeaderTitle>
         </PageHeaderHeading>
       </PageHeader>
 
@@ -156,7 +154,7 @@ export default function UsagePage() {
               summary={summary}
               loading={summaryLoading}
               status={filters.status}
-              rangeLabel={rangeLabel(filters.range, t)}
+              rangeLabel={USAGE_RANGES.find(([value]) => value === filters.range)?.[1] ?? ""}
               onStatus={(status) => patchFilters({ status })}
             />
           )}
@@ -173,20 +171,20 @@ export default function UsagePage() {
               </EmptyStateIcon>
               <EmptyStateTitle>
                 {lookingForRef
-                  ? t("screens.missingTask")
+                  ? "找不到这个任务编号"
                   : filtered
-                    ? t("screens.noMatchingUsage")
-                    : t("screens.noUsage")}
+                    ? "没有符合条件的记录"
+                    : "暂无使用记录"}
               </EmptyStateTitle>
               <EmptyStateActions>
                 {filtered ? (
                   <Button variant="outline" size="sm" onClick={clearFilters}>
-                    {t("screens.clearFilters")}
+                    清除筛选
                   </Button>
                 ) : (
                   filters.range !== "30d" && (
                     <Button variant="outline" size="sm" onClick={widenRange}>
-                      {t("screens.extendRange")}
+                      放宽到近 30 天
                     </Button>
                   )
                 )}

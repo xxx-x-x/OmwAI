@@ -25,7 +25,6 @@ import (
 
 // fakePlatform 记录平台 handler 传给业务层的参数。
 type fakePlatform struct {
-	modelsUser uint64
 	// 附件校验
 	attUser     uint64
 	attIDs      []string
@@ -80,8 +79,7 @@ type fakePlatform struct {
 	taskState []agentsvc.PlatformTaskState
 }
 
-func (f *fakePlatform) AgentModels(ctx context.Context) ([]model.AgentModelView, error) {
-	f.modelsUser = logger.UserID(ctx)
+func (f *fakePlatform) AgentModels(context.Context) ([]model.AgentModelView, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -688,15 +686,7 @@ func TestPlatformHandler_ChatCompletions_BusinessErrorsCarryTheirCodeInAHeader(t
 
 func TestPlatformHandler_AgentModels(t *testing.T) {
 	api := &fakePlatform{models: []model.AgentModelView{{Key: "claude", Name: "Claude", Vision: true, ContextWindow: 200000}}}
-	const path = "/internal/platform/v1/agent/models"
-	w := platformCall(newPlatformRouter(api), http.MethodGet, path, "", map[string]string{"X-Agent-User": "0"})
-	if respCode(t, w) != errcode.ErrInvalidParams.Code {
-		t.Fatal("无效用户应被拒绝")
-	}
-	w = platformCall(newPlatformRouter(api), http.MethodGet, path, "", map[string]string{"X-Agent-User": "1152921504606846977"})
-	if api.modelsUser != 1152921504606846977 {
-		t.Fatal("模型目录缺少用户上下文")
-	}
+	w := platformCall(newPlatformRouter(api), http.MethodGet, "/internal/platform/v1/agent/models", "", nil)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"key":"claude"`) || !strings.Contains(w.Body.String(), `"context_window":200000`) {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}

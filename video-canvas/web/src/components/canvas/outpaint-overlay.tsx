@@ -1,4 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { NodeToolbar, Position, useReactFlow, useStore, type ReactFlowState } from "@xyflow/react";
@@ -117,7 +116,6 @@ export function OutpaintOverlay({ id, data }: { id: string; data: CanvasNodeData
     const one = quote(model.pricing, caps, spec);
     const count = fanoutCount(caps, spec.params);
     return {
-      count,
       total: one * count,
       isMax: model.pricing?.billing === "token",
       detail: model.pricing?.billing === "token" ? "按 Token 预估上限" : `${one} 积分`,
@@ -125,8 +123,7 @@ export function OutpaintOverlay({ id, data }: { id: string; data: CanvasNodeData
   }, [caps, model, preview]);
 
   const firstError = preview ? Object.values(preview.built.errors)[0] : undefined;
-  const lowCredits =
-    !platformEnabled && !!price && availableCredits !== null && price.total > availableCredits;
+  const lowCredits = !!price && availableCredits !== null && price.total > availableCredits;
   const blockedReason = !generation.canGenerate
     ? "请联系画布所有者授权生成"
     : remote.status === "loading" || remote.status === "idle"
@@ -210,8 +207,6 @@ export function OutpaintOverlay({ id, data }: { id: string; data: CanvasNodeData
             modelId={model?.key ?? ""}
             onModelChange={setModelKey}
             modelLabel={remote.status === "ready" && !model ? "暂无支持图生图的模型" : undefined}
-            estimateInput={firstError ? undefined : preview?.built.input}
-            estimateCount={price?.count}
             credits={price?.total}
             creditsIsMax={price?.isMax}
             creditsDetail={price?.detail}

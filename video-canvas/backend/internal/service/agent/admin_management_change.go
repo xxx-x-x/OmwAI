@@ -264,9 +264,6 @@ func (s *AdminAssistantService) applyManagementItem(ctx context.Context, rc RunC
 func (s *AdminAssistantService) executeManagement(ctx context.Context, actorID uint64, item AdminChangeItem) error {
 	// 1. 生命周期动作与更新分开分派；版本来自签名快照，不能通过补丁改写。
 	d := s.d.Management
-	if (item.Target == "user" && d.Users == nil) || (item.Target == "register_settings" && d.Register == nil) {
-		return errcode.ErrForbidden
-	}
 	id, _ := strconv.ParseUint(item.Key, 10, 64)
 	raw := item.After
 	switch item.Target {

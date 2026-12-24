@@ -207,9 +207,8 @@ test("prepare：POST /runs/prepare，请求体 message 和 max_steps；不传请
     const r = await p.prepare(rc, { message: "拆分镜", max_steps: 30 });
     assert.equal(r.system_prompt, "你是小镜");
     assert.deepEqual(f.seen[0].body, { message: "拆分镜", max_steps: 30 });
-    await p.prepare({ ...rc, locale: "en-US" });
+    await p.prepare(rc);
     assert.deepEqual(f.seen[1].body, {});
-    assert.equal(f.seen[1].headers["accept-language"], "en-US");
   }));
 
 test("审批三接口：propose / resolve / execute 的路径和请求体；审批 id 是字符串", () =>
@@ -320,10 +319,9 @@ test("会话侧四个接口：模型清单、画布归属、消息引用、撤�
         data: [{ key: "claude", name: "Claude", vision: true, context_window: 200000 }],
       },
     });
-    assert.deepEqual(await p.models("1152921504606846977"), [
+    assert.deepEqual(await p.models(), [
       { key: "claude", name: "Claude", vision: true, context_window: 200000 },
     ]);
-    assert.equal(f.seen[0].headers["x-agent-user"], "1152921504606846977");
     assert.equal(f.seen[0].headers["x-agent-context"], undefined, "不需要运行上下文");
     assert.equal(f.seen[0].headers["x-agent-service-token"], TOKEN);
 

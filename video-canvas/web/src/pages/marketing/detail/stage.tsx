@@ -1,6 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { gatewayQuote } from "@/utils/pricing/quote";
-import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleX, Download, Film, Loader2, Play, RotateCcw } from "lucide-react";
 
@@ -45,7 +42,6 @@ function ScriptState({
   available: number | null;
   actions: MarketingActions;
 }) {
-  const { t } = useTranslation("home");
   const progress = useRenderProgress(script);
   const render = scriptRenderState(script, available);
   const rendering = actions.busy[`render:${script.id}`];
@@ -59,9 +55,7 @@ function ScriptState({
     >
       {rendering ? <Loader2 className="size-4 animate-spin" /> : icon}
       {label}
-      <span className="tabular-nums opacity-65">
-        {platformEnabled ? gatewayQuote(script.renderCredits) : `✦${script.renderCredits}`}
-      </span>
+      <span className="tabular-nums opacity-65">✦{script.renderCredits}</span>
     </button>
   );
 
@@ -108,9 +102,7 @@ function ScriptState({
               className="transition-[stroke-dashoffset] duration-500 ease-out"
             />
           </svg>
-          <b className="font-mono text-[13.5px] tabular-nums">
-            {t("marketingPage.renderProgress", { pct })}
-          </b>
+          <b className="font-mono text-[13.5px] tabular-nums">出片中 {pct}%</b>
         </div>
       </div>
     );
@@ -119,7 +111,7 @@ function ScriptState({
     return (
       <StateCard>
         <Loader2 className="size-7 animate-spin" />
-        <b>{t("marketingPage.rewriting")}</b>
+        <b>重写中</b>
       </StateCard>
     );
   }
@@ -127,12 +119,10 @@ function ScriptState({
     return (
       <StateCard>
         <CircleX className="text-destructive size-7" />
-        <b>{t("marketingPage.renderFailed")}</b>
-        <span className="text-muted-foreground">
-          {script.error || t("marketingPage.unknownReason")}
-        </span>
+        <b>出片失败</b>
+        <span className="text-muted-foreground">{script.error || "原因未知"}</span>
         <TaskIdTag id={failedTaskRef(script)} />
-        {renderButton(t("marketingPage.retry"), <RotateCcw className="size-4" />)}
+        {renderButton("重试", <RotateCcw className="size-4" />)}
       </StateCard>
     );
   }
@@ -140,7 +130,7 @@ function ScriptState({
     <StateCard>
       <Film className="text-muted-foreground size-7" />
       <b className="text-[15px]">{script.title}</b>
-      {renderButton(t("marketingPage.render"), <Play className="size-4" />)}
+      {renderButton("出片", <Play className="size-4" />)}
       {render.disabled && render.reason && (
         <span className="text-destructive text-[12.5px]">{render.reason}</span>
       )}
@@ -163,7 +153,6 @@ export function Stage({
   available: number | null;
   actions: MarketingActions;
 }) {
-  const { t } = useTranslation("home");
   const { round, selection, script } = useWorkbenchTarget(project.id);
   const takeIndex = useWorkbenchStore((state) => state.take);
   const { angles } = useMarketingOptions();
@@ -307,12 +296,8 @@ export function Stage({
             round.status === "failed" ? "text-destructive" : "text-muted-foreground",
           )}
         />
-        <b>
-          {round.status === "failed"
-            ? round.error || t("marketingPage.scriptFailed")
-            : t("marketingPage.canceled")}
-        </b>
-        <span className="text-muted-foreground">{t("marketingPage.refunded")}</span>
+        <b>{round.status === "failed" ? round.error || "写脚本失败" : "已取消"}</b>
+        <span className="text-muted-foreground">积分已退回</span>
         {round.status === "failed" && failedStep && (
           <button
             type="button"
@@ -321,7 +306,7 @@ export function Stage({
             className="bg-foreground text-background inline-flex h-10 items-center gap-2 rounded-full px-5 text-sm font-medium disabled:opacity-40"
           >
             <RotateCcw className="size-4" />
-            {t("marketingPage.retry")}
+            重试
           </button>
         )}
       </StateCard>
@@ -335,7 +320,7 @@ export function Stage({
       view = (
         <StateCard>
           <Loader2 className="text-status-running size-7 animate-spin" />
-          <b>{round.stage || t("marketingPage.scripting")}</b>
+          <b>{round.stage || "写脚本中"}</b>
         </StateCard>
       );
     }
@@ -344,13 +329,13 @@ export function Stage({
   const playable = !!mainSrc && !view;
   const fileName = script
     ? takeFileName(project, script, takes.indexOf(take!), angles)
-    : `${project.title}-${t("marketingPage.referenceFileSuffix")}.mp4`;
+    : `${project.title}-参考原片.mp4`;
   return (
     <section data-slot="marketing-stage" className={STAGE_CLASS}>
       {playable && (
         <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
           {!isRef && takes.length > 1 && (
-            <ChromePill className="h-9 shadow-none" aria-label={t("marketingPage.outputSelection")}>
+            <ChromePill className="h-9 shadow-none" aria-label="第几条成片">
               {takes.map((item, index) => (
                 <ChromeButton
                   key={item.id}
@@ -358,7 +343,7 @@ export function Stage({
                   onClick={() => useWorkbenchStore.getState().setTake(index)}
                   className={cn(item === take && "bg-chrome-hover ring-chrome-border ring-1")}
                 >
-                  {t("marketingPage.outputNumber", { number: index + 1 })}
+                  第 {index + 1} 条
                 </ChromeButton>
               ))}
             </ChromePill>
@@ -366,8 +351,8 @@ export function Stage({
           <div className="flex-1" />
           <ChromePill className="h-9 shadow-none">
             <ChromeButton
-              aria-label={t("marketingPage.download")}
-              title={t("marketingPage.download")}
+              aria-label="下载"
+              title="下载"
               onClick={() => downloadUrl(mainSrc, fileName)}
             >
               <Download />

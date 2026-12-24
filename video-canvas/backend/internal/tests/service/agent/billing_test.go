@@ -60,33 +60,6 @@ func billingRun(spent int) *model.AgentRun {
 	return &model.AgentRun{ID: 5, UserID: 1, BudgetCredits: 50, SpentCredits: spent}
 }
 
-func TestGatewayBillingAgent(t *testing.T) {
-	repo := &fakeBillingRepo{noAccount: true}
-	b := NewAgentBilling(repo)
-	run := billingRun(0)
-	t.Setenv("OMWAI_GATEWAY_URL", "https://gateway.example")
-	t.Setenv("OMWAI_SERVICE_SECRET", strings.Repeat("x", 31))
-	wantAgentCode(t, b.Preflight(t.Context(), run, billingPricing, billingCaps, 10), errcode.ErrInsufficientCredits)
-	t.Setenv("OMWAI_SERVICE_SECRET", strings.Repeat("x", 32))
-	t.Setenv("OMWAI_GATEWAY_URL", "  ")
-	wantAgentCode(t, b.Preflight(t.Context(), run, billingPricing, billingCaps, 10), errcode.ErrInsufficientCredits)
-	t.Setenv("OMWAI_GATEWAY_URL", "https://gateway.example")
-	wantAgentCode(t, b.Preflight(t.Context(), run, modelcfg.Pricing{}, billingCaps, 10), errcode.ErrAgentOverBudget)
-	run.BudgetCredits = 0
-	if err := b.Preflight(t.Context(), run, modelcfg.Pricing{}, billingCaps, 10); err != nil {
-		t.Fatal(err)
-	}
-	call, err := b.Begin(t.Context(), run, "agent")
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := CallOutcome{Result: &llmgateway.Result{Usage: llmgateway.Usage{InputTokens: 100}}}
-	res, err := b.Settle(t.Context(), run, call, billingPricing, out)
-	if err != nil || res.Charged != 0 || res.Credits != 0 || repo.settled[0].InputTokens != 100 || repo.usageCredit != 0 {
-		t.Fatalf("应只记录用量：%+v %v", res, err)
-	}
-}
-
 func TestAgentBilling_Preflight(t *testing.T) {
 	ctx := context.Background()
 

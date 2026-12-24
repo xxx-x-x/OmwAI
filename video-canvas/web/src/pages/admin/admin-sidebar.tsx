@@ -1,10 +1,5 @@
-import { gatewayUrl } from "@/utils/auth/gateway";
-import { useAdminStore } from "@/store/admin";
-import { canManageInfra } from "@/utils/admin/role";
-import { platformEnabled, platformLink } from "@/utils/auth/platform";
 import { useEffect } from "react";
-import { useTranslation } from "react-i18next";
-import { ArrowLeft, RadioTower, Boxes, Users, Coins, Activity } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Link, useLocation } from "react-router";
 
@@ -38,8 +33,6 @@ import { ADMIN_NAV } from "./admin-nav";
 const VERSION_PATH = "settings/version";
 
 export function AdminSidebar() {
-  const { t } = useTranslation("admin");
-  const root = useAdminStore((state) => canManageInfra(state.role));
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
   const check = useSystemUpdateStore((state) => state.check);
@@ -54,46 +47,10 @@ export function AdminSidebar() {
         </div>
       </SidebarHeader>
       <SidebarContent>
-        {gatewayUrl && (
-          <SidebarGroup>
-            <SidebarGroupLabel>{t("common:platform.gateway")}</SidebarGroupLabel>
-            <SidebarMenu>
-              {(
-                [
-                  ["/users", Users, "nav.userManagement"],
-                  ["/channels", RadioTower, "common:platform.channels"],
-                  ["/models", Boxes, "common:platform.models"],
-                  ["/system-settings/billing/model-pricing", Coins, "nav.pricing"],
-                  ["/usage-logs", Activity, "nav.usage"],
-                ] as const
-              )
-                .filter(
-                  ([path]) =>
-                    path === "/users" ||
-                    (platformEnabled &&
-                      (path !== "/system-settings/billing/model-pricing" || root)),
-                )
-                .map(([path, Icon, label]) => (
-                  <SidebarMenuItem key={path}>
-                    <SidebarMenuButton
-                      className={NAV_LINK_CLASS}
-                      tooltip={t(label)}
-                      render={
-                        <a href={platformLink(path)} target="_blank" rel="noopener noreferrer" />
-                      }
-                    >
-                      <Icon />
-                      <span>{t(label)}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-            </SidebarMenu>
-          </SidebarGroup>
-        )}
         {ADMIN_NAV.map((section) => (
           <SidebarGroup key={section.label} className="px-2 group-data-[collapsible=icon]:px-1">
             <SidebarGroupLabel className="text-sidebar-foreground/55 px-2.5">
-              {t(`nav.${section.label}`)}
+              {section.label}
             </SidebarGroupLabel>
             <SidebarMenu className="gap-0.5">
               {section.items.map((item) => {
@@ -104,15 +61,13 @@ export function AdminSidebar() {
                   <SidebarMenuItem key={url}>
                     <SidebarMenuButton
                       isActive={active}
-                      tooltip={t(`nav.${item.label}`)}
+                      tooltip={item.label}
                       className={NAV_LINK_CLASS}
                       render={<Link to={url} onClick={() => setOpenMobile(false)} />}
                     >
                       {active && <NavActiveHighlight layoutId="admin-nav-active" />}
                       <item.icon />
-                      <span className="group-data-[collapsible=icon]:hidden">
-                        {t(`nav.${item.label}`)}
-                      </span>
+                      <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
                       {badge !== undefined && (
                         <span className="text-sidebar-foreground/55 ml-auto font-mono text-xs group-data-[collapsible=icon]:hidden">
                           {badge}
@@ -131,12 +86,12 @@ export function AdminSidebar() {
         <SidebarMenu className="gap-0.5">
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip={t("shell.backToCanvas")}
+              tooltip="返回画布"
               className={NAV_ITEM_CLASS}
               render={<Link to="/" onClick={() => setOpenMobile(false)} />}
             >
               <ArrowLeft />
-              <span>{t("shell.backToCanvas")}</span>
+              <span>返回画布</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

@@ -1,6 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { gatewayQuote } from "@/utils/pricing/quote";
-import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -207,13 +204,7 @@ export function StoryboardBatchBody({
         <div className="shrink-0 text-xs tabular-nums">
           {estimate.status === "ready" ? (
             <>
-              {platformEnabled ? (
-                gatewayQuote(estimate.credits)
-              ) : (
-                <>
-                  约 <b className="text-credit text-sm">{estimate.credits}</b> 积分
-                </>
-              )}
+              约 <b className="text-credit text-sm">{estimate.credits}</b> 积分
             </>
           ) : estimate.status === "loading" ? (
             <span className="text-muted-foreground">估算中…</span>
@@ -287,7 +278,6 @@ export function StoryboardBatchButton({
 }) {
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState(0);
-  const { t } = useTranslation("home");
   const openDialog = () => {
     setSession((n) => n + 1);
     setOpen(true);
@@ -295,7 +285,7 @@ export function StoryboardBatchButton({
   return (
     <>
       <Button variant="outline" size="sm" onClick={openDialog}>
-        {t("dramaWorkspace.batch")}
+        批量生成脚本
       </Button>
       <StoryboardBatchDialog
         open={open}

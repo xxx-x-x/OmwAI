@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useState } from "react";
 
 import type { StoragePreset, StorageView } from "@/api/admin/storage/type.d";
@@ -38,7 +37,6 @@ export function StorageDialog({
   onChanged: (view: StorageView) => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation("admin");
   const [dirty, setDirty] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   /** 冲突后重新拉取：换 key 让表单按最新内容重新初始化 */
@@ -75,8 +73,8 @@ export function StorageDialog({
       </Dialog>
       <ConfirmDialog
         open={confirmClose}
-        title={t("storage.discardConfirm")}
-        confirmLabel={t("storage.discard")}
+        title="放弃未保存的修改？"
+        confirmLabel="放弃修改"
         destructive
         onConfirm={() => {
           setConfirmClose(false);

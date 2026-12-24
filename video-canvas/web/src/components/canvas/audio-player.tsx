@@ -8,7 +8,6 @@ import {
 } from "react";
 import { Loader2, Pause, Play } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { useTranslation } from "react-i18next";
 
 import { buttonVariants } from "@/components/ui/button";
 import { DURATION, EASE_OUT, TAP } from "@/lib/motion";
@@ -45,7 +44,6 @@ type AudioPlayerProps = {
  * 播放由隐藏的 audio 管；播放头只改 transform，竖条只在播放头跨过它时才重渲染。
  */
 export function AudioPlayer({ src, active = true, autoPlay, onPlayingChange }: AudioPlayerProps) {
-  const { t } = useTranslation("canvas");
   const reduce = useReducedMotion();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const headRef = useRef<HTMLDivElement | null>(null);
@@ -218,7 +216,7 @@ export function AudioPlayer({ src, active = true, autoPlay, onPlayingChange }: A
           ref={headRef}
           role="slider"
           tabIndex={0}
-          aria-label={t("audioPlayer.progress")}
+          aria-label="播放进度"
           aria-valuemin={0}
           aria-valuemax={Math.round(duration)}
           aria-valuenow={second}
@@ -242,13 +240,7 @@ export function AudioPlayer({ src, active = true, autoPlay, onPlayingChange }: A
         </span>
         <motion.button
           type="button"
-          aria-label={
-            buffering
-              ? t("audioPlayer.loading")
-              : playing
-                ? t("audioPlayer.pause")
-                : t("audioPlayer.play")
-          }
+          aria-label={buffering ? "加载中" : playing ? "暂停" : "播放"}
           disabled={failed}
           whileTap={TAP}
           onClick={toggle}

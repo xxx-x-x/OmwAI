@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import {
   createContext,
   useCallback,
@@ -175,7 +174,7 @@ export function usePlayback(segments: readonly Segment[]): Playback {
       setPlay(false);
       setIdx(-1);
       setElapsed(0);
-      if (finished) toast.info(i18n.t("presets:studio.playbackEnded"));
+      if (finished) toast.info("连播结束（没出视频的片段已跳过）");
     },
     [load, setIdx, setPlay],
   );
@@ -293,6 +292,6 @@ export const PlaybackContext = createContext<Playback | null>(null);
 
 export function usePlaybackContext(): Playback {
   const value = useContext(PlaybackContext);
-  if (!value) throw new Error("usePlaybackContext must be used in the studio workspace");
+  if (!value) throw new Error("usePlaybackContext 必须在片段工作区内部使用");
   return value;
 }

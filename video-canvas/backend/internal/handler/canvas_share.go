@@ -49,7 +49,7 @@ func (h *CanvasShareHandler) Share(c *gin.Context) {
 	}
 	if err := h.service.Share(ctx, currentUserID(c), id, req); err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			err = errcode.ErrInternal.WithText("errors.canvas.deliveryTimeout", "画布交付超时，请重试", nil)
+			err = errcode.ErrInternal.WithMsg("画布交付超时，请重试")
 		}
 		response.Fail(c, err)
 		return

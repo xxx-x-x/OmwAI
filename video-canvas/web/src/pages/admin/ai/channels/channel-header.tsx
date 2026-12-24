@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { KeyRound, Loader2, Pencil, Power, Trash2 } from "lucide-react";
 
 import type { ChannelLoad, ChannelOption } from "@/api/admin/ai/type.d";
@@ -40,7 +39,6 @@ export function ChannelHeader({
   onToggle: () => void;
   onDelete: () => void;
 }) {
-  const { t } = useTranslation("admin");
   const reason = canWrite ? null : SUPER_ONLY;
   const headerCount = Object.keys(channel.headers ?? {}).length;
 
@@ -49,13 +47,13 @@ export function ChannelHeader({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="min-w-0 text-xl font-semibold break-words">{channel.name}</h2>
         <Tag tone={channel.enabled ? "success" : "danger"}>
-          {channel.enabled ? t("screens.enabled") : t("screens.disabled")}
+          {channel.enabled ? "已启用" : "已停用"}
         </Tag>
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <ReasonTooltip reason={reason}>
             <Button size="sm" variant="outline" disabled={!canWrite} onClick={onEdit}>
               <Pencil />
-              {t("screens.editChannel")}
+              编辑渠道
             </Button>
           </ReasonTooltip>
           <ReasonTooltip reason={reason}>
@@ -67,7 +65,7 @@ export function ChannelHeader({
               data-admin-tour="key"
             >
               <KeyRound />
-              {t("screens.setKey")}
+              设置 Key
             </Button>
           </ReasonTooltip>
           <ReasonTooltip reason={reason}>
@@ -79,13 +77,13 @@ export function ChannelHeader({
               data-admin-tour={channel.enabled ? undefined : "enable-channel"}
             >
               {toggling ? <Loader2 className="animate-spin" /> : <Power />}
-              {channel.enabled ? t("screens.disable") : t("screens.enable")}
+              {channel.enabled ? "停用" : "启用"}
             </Button>
           </ReasonTooltip>
           <ReasonTooltip reason={reason}>
             <Button size="sm" variant="destructive" disabled={!canWrite} onClick={onDelete}>
               <Trash2 />
-              {t("screens.delete")}
+              删除
             </Button>
           </ReasonTooltip>
         </div>
@@ -95,36 +93,26 @@ export function ChannelHeader({
 
       <div className="flex flex-wrap items-center gap-1.5">
         <Tag tone={channel.secret_set ? "success" : "warning"}>
-          {t("screens.apiKeyStatus", {
-            status: channel.secret_set ? t("screens.configured") : t("screens.unset"),
-          })}
+          API Key {channel.secret_set ? "已配置" : "未设置"}
         </Tag>
         <Tag tone={channel.secret_key_set ? "success" : "neutral"}>
-          {t("screens.secretKeyStatus", {
-            status: channel.secret_key_set ? t("screens.keySet") : t("screens.optionalUnset"),
-          })}
+          Secret Key {channel.secret_key_set ? "已设置" : "未设置（可选）"}
         </Tag>
-        <Tag>{t("screens.headerCount", { count: headerCount })}</Tag>
-        <Tag>
-          {t("screens.rateLimit", {
-            value: channel.rate_limit
-              ? formatRateLimit(channel.rate_limit)
-              : t("screens.unlimited"),
-          })}
-        </Tag>
+        <Tag>请求头 {headerCount} 条</Tag>
+        <Tag>限流 {formatRateLimit(channel.rate_limit)}</Tag>
         <Tag
           tone={loadStale ? "warning" : "neutral"}
           className="tabular-nums"
-          title={loadStale ? t("screens.staleLoad") : t("screens.refreshInterval")}
+          title={loadStale ? "负载刷新失败，显示的是旧数据" : "每 15 秒刷新"}
         >
           {formatLoad(load, channel.rate_limit?.max_running)}
-          {loadStale && t("screens.stale")}
+          {loadStale && "（旧数据）"}
         </Tag>
       </div>
 
       {!channel.enabled && (
         <Notice tone="warning" className="mt-1">
-          {t("screens.disabledChannelHint")}
+          渠道已停用，模型在画布中不可见
         </Notice>
       )}
     </section>

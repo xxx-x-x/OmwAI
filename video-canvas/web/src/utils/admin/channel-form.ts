@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import type {
   ChannelCreateRequest,
   ChannelRateLimit,
@@ -276,13 +275,8 @@ export function formatRateLimit(limit: ChannelRateLimit | null | undefined): str
   const rps = limit?.rps ?? 0;
   const concurrency = limit?.max_concurrency ?? 0;
   const running = limit?.max_running ?? 0;
-  const unlimited = i18n.t("admin:screens.unlimited");
-  if (!rps && !concurrency && !running) return unlimited;
-  return i18n.t("admin:screens.channelRate", {
-    rps: rps || unlimited,
-    concurrency: concurrency || unlimited,
-    running: running || unlimited,
-  });
+  if (!rps && !concurrency && !running) return "不限";
+  return `rps ${rps || "不限"} · 并发 ${concurrency || "不限"} · 同时生成 ${running || "不限"}`;
 }
 
 /**
@@ -294,11 +288,7 @@ export function formatLoad(
   load: { running: number; waiting: number } | undefined,
   maxRunning: number | undefined,
 ): string {
-  return i18n.t("admin:screens.channelLoadInline", {
-    running: load?.running ?? 0,
-    max: maxRunning || i18n.t("admin:screens.unlimited"),
-    waiting: load?.waiting ?? 0,
-  });
+  return `生成中 ${load?.running ?? 0}/${maxRunning || "不限"} · 排队 ${load?.waiting ?? 0}`;
 }
 
 /**

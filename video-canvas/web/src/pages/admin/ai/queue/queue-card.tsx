@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { Loader2, Pause, Play, RotateCcw } from "lucide-react";
 
 import type { QueueInfo } from "@/api/admin/queue/type";
@@ -54,28 +53,22 @@ export function QueueCard({
   onReset: () => void;
   onTogglePause: () => void;
 }) {
-  const { t } = useTranslation("admin");
   const shown = shownConcurrency(draft, queue.concurrency);
   const dirty = isDraftDirty(draft, queue.concurrency);
   const locked = denyReason !== null;
 
   return (
-    <Card
-      className={GLASS_PANEL}
-      data-slot="queue-card"
-      size="sm"
-      aria-label={t("queue.generation")}
-    >
+    <Card className={GLASS_PANEL} data-slot="queue-card" size="sm" aria-label="生成任务">
       <CardContent className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">{t("queue.generation")}</h2>
+          <h2 className="text-sm font-semibold">生成任务</h2>
           <Tag tone={queue.paused ? "warning" : "success"}>
-            {queue.paused ? t("queue.paused") : t("queue.running")}
+            {queue.paused ? "已暂停" : "运行中"}
           </Tag>
         </div>
 
         <dl className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-          {countCells(queue.counts, t).map(({ key, label, value, warn }) => (
+          {countCells(queue.counts).map(({ key, label, value, warn }) => (
             <div key={key} className="bg-muted flex flex-col-reverse rounded-lg px-2 py-1.5">
               <dt className="text-muted-foreground text-[11px] leading-tight">{label}</dt>
               <dd
@@ -92,15 +85,15 @@ export function QueueCard({
 
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs">
-            <span>{t("queue.concurrency")}</span>
+            <span>并发</span>
             <b className="text-sm font-semibold tabular-nums">{shown}</b>
             <span className="text-muted-foreground tabular-nums">
-              {t("queue.hardCap", { limit: queue.hard_cap })}
+              / 硬上限 {queue.hard_cap}（每实例）
             </span>
           </div>
           <ReasonTooltip reason={denyReason} className="flex w-full px-1 py-1">
             <Slider
-              aria-label={t("queue.concurrencyLabel")}
+              aria-label="生成任务并发"
               min={1}
               max={queue.hard_cap}
               step={1}
@@ -115,13 +108,13 @@ export function QueueCard({
           <ReasonTooltip reason={denyReason}>
             <Button size="sm" disabled={locked || !dirty || saving} onClick={onSave}>
               {saving && <Loader2 className="animate-spin" />}
-              {saving ? t("queue.saving") : t("screens.save")}
+              {saving ? "保存中…" : "保存"}
             </Button>
           </ReasonTooltip>
           {dirty && !locked && (
             <Button size="sm" variant="ghost" disabled={saving} onClick={onReset}>
               <RotateCcw />
-              {t("queue.reset")}
+              还原
             </Button>
           )}
           <ReasonTooltip reason={denyReason} className="ml-auto">
@@ -138,7 +131,7 @@ export function QueueCard({
               ) : (
                 <Pause />
               )}
-              {queue.paused ? t("queue.resume") : t("queue.pause")}
+              {queue.paused ? "恢复" : "暂停"}
             </Button>
           </ReasonTooltip>
         </div>

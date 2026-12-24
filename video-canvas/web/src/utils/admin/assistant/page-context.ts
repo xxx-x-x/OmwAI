@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import type { AdminPageContext } from "@/api/agent/type";
 import { findNav } from "@/pages/admin/admin-nav";
 
@@ -32,10 +30,7 @@ export type ContextChip = {
  * 当前页面的名字：取自后台导航，认不出来的路径叫「后台」
  * @param pathname 当前路由
  */
-function pageName(pathname: string): string {
-  const item = findNav(pathname)?.item;
-  return item ? i18n.t(`admin:nav.${item.label}`) : i18n.t("admin:shell.admin");
-}
+const pageName = (pathname: string) => findNav(pathname)?.item.label ?? "后台";
 
 /**
  * 输入框里的引用标签：页面名在前，然后是选中的渠道、模型、插件
@@ -46,19 +41,12 @@ export function pageContextChips(pathname: string, hints: PageHints): ContextChi
   const chips: ContextChip[] = [
     { id: "page", label: pageName(pathname), title: pathname, value: pathname },
   ];
-  const add = (id: Exclude<ContextChipId, "page">, value: string | undefined) => {
-    if (value) {
-      chips.push({
-        id,
-        label: i18n.t(`admin:pageContext.${id}`, { value }),
-        title: value,
-        value,
-      });
-    }
+  const add = (id: ContextChipId, name: string, key: string | undefined) => {
+    if (key) chips.push({ id, label: `${name}：${key}`, title: key, value: key });
   };
-  add("channel", hints.channelKey);
-  add("model", hints.modelKey);
-  add("plugin", hints.pluginKey);
+  add("channel", "渠道", hints.channelKey);
+  add("model", "模型", hints.modelKey);
+  add("plugin", "插件", hints.pluginKey);
   return chips;
 }
 

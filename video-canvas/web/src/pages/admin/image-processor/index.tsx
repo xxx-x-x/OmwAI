@@ -1,5 +1,4 @@
 import { useAdminConfigChanged } from "@/hooks/use-admin-config-changed";
-import { useTranslation } from "react-i18next";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -32,19 +31,19 @@ import { ProcessorDialog, type ProcessorDialogTarget } from "./processor-dialog"
 import { ProcessorTable } from "./processor-table";
 import { useImageProcessors } from "./use-image-processors";
 
+const STATUS_OPTIONS = [
+  { value: "all", label: "全部状态" },
+  { value: "published", label: "已发布" },
+  { value: "draft", label: "草稿" },
+  { value: "disabled", label: "已停用" },
+];
+
 /**
  * 图片服务管理页：处理服务列表 + 弹窗（四步向导）。存储视角（哪个存储启用了图片处理）在存储配置页的「图片处理」列，那里的「启用」跳到本页并带 ?new=<存储 ID>。
  * 写操作（新建、编辑、校验、发布、回滚、停用、删除）只对 super_admin 渲染，admin 只读；
  * 请求错误的全局提示由拦截器弹，这里不重复。
  */
 export default function ImageProcessorPage() {
-  const { t } = useTranslation("admin");
-  const statusOptions = [
-    { value: "all", label: t("imageProcessor.allStates") },
-    { value: "published", label: t("imageProcessor.published") },
-    { value: "draft", label: t("imageProcessor.draft") },
-    { value: "disabled", label: t("imageProcessor.disabled") },
-  ];
   const role = useAdminStore((state) => state.role);
   const canWrite = canManageInfra(role);
   const list = useImageProcessors();
@@ -83,28 +82,28 @@ export default function ImageProcessorPage() {
     <DataPage>
       <PageHeader>
         <PageHeaderHeading>
-          <PageHeaderTitle>{t("imageProcessor.title")}</PageHeaderTitle>
+          <PageHeaderTitle>图片服务</PageHeaderTitle>
         </PageHeaderHeading>
         {canWrite && (
           <PageHeaderActions>
             <Button disabled={status !== "ready"} onClick={() => open({ kind: "new" })}>
               <Plus />
-              {t("imageProcessor.create")}
+              新建处理服务
             </Button>
           </PageHeaderActions>
         )}
       </PageHeader>
 
-      {!canWrite && <ReadOnlyNotice className="mb-4" what={t("imageProcessor.permission")} />}
+      {!canWrite && (
+        <ReadOnlyNotice className="mb-4" what="新建、编辑、校验、发布、回滚、停用、删除处理服务" />
+      )}
 
       {status === "error" && (
         <EmptyState>
-          <EmptyStateTitle className="text-destructive">
-            {t("imageProcessor.failed")}
-          </EmptyStateTitle>
+          <EmptyStateTitle className="text-destructive">加载失败</EmptyStateTitle>
           <EmptyStateActions>
             <Button variant="outline" size="sm" onClick={() => void reload()}>
-              {t("imageProcessor.retry")}
+              重试
             </Button>
           </EmptyStateActions>
         </EmptyState>
@@ -112,24 +111,21 @@ export default function ImageProcessorPage() {
 
       {status !== "error" && (
         <div className="flex min-h-0 flex-1 flex-col">
-          <section
-            aria-label={t("imageProcessor.services")}
-            className="flex min-h-0 flex-1 flex-col"
-          >
+          <section aria-label="处理服务" className="flex min-h-0 flex-1 flex-col">
             <DataPanel className={cn(list.refreshing && "opacity-60")}>
               <TableToolbar>
                 <ListSearch
                   value={list.q}
                   onCommit={list.setQ}
-                  placeholder={t("imageProcessor.search")}
+                  placeholder="搜索名称、厂商或绑定的存储"
                 />
                 <OptionSelect
-                  aria-label={t("imageProcessor.statusFilter")}
+                  aria-label="状态筛选"
                   size="sm"
                   className="w-32"
                   value={list.filters.status ?? "all"}
                   onValueChange={(value) => list.setFilter("status", value)}
-                  options={statusOptions}
+                  options={STATUS_OPTIONS}
                 />
                 <TableToolbarCount shown={processors.length} total={list.total} />
               </TableToolbar>
@@ -145,12 +141,12 @@ export default function ImageProcessorPage() {
                 ) : (
                   <EmptyState>
                     <EmptyStateTitle>
-                      {list.filtering ? t("imageProcessor.noMatch") : t("imageProcessor.empty")}
+                      {list.filtering ? "没有符合条件的处理服务" : "还没有处理服务"}
                     </EmptyStateTitle>
                     {list.filtering && (
                       <EmptyStateActions>
                         <Button variant="outline" size="sm" onClick={list.clear}>
-                          {t("imageProcessor.clear")}
+                          清除筛选
                         </Button>
                       </EmptyStateActions>
                     )}

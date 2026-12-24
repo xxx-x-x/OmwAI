@@ -1,8 +1,6 @@
-import { platformEnabled } from "@/utils/auth/platform";
 import {
   Activity,
   ArrowUpCircle,
-  Bot,
   Clapperboard,
   Coins,
   Film,
@@ -23,7 +21,6 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { gatewayUrl } from "@/utils/auth/gateway";
 
 export type AdminNavEntry = {
   /** 相对 /admin 的路径 */
@@ -36,71 +33,52 @@ export type AdminNavEntry = {
 
 export type AdminNavSection = { label: string; items: AdminNavEntry[] };
 
-/** 平台托管页面同时从导航和直达路由移除。 */
-const managedPaths = new Set([
-  "ai/models/new",
-  "ai/plugins",
-  "payment",
-  "usage",
-  "settings/pricing",
-  "settings/email",
-]);
-const identityPaths = new Set(["users", "settings/register", "agent/tokens", "cli", "cli/docs"]);
-export const platformManaged = (path?: string) =>
-  !!path &&
-  ((!!gatewayUrl && identityPaths.has(path)) || (platformEnabled && managedPaths.has(path)));
-
-const sections: AdminNavSection[] = [
+export const ADMIN_NAV: AdminNavSection[] = [
   {
-    label: "ai",
+    label: "AI 配置",
     items: [
-      { to: "ai/overview", label: "overview", icon: LayoutDashboard },
-      { to: "ai/plugins", label: "plugins", icon: Puzzle },
-      ...(platformEnabled ? [{ to: "agent/config", label: "agentConfig", icon: Bot }] : []),
-      { to: "agent/skills", label: "skills", icon: Lightbulb },
-      { to: "ai/queue", label: "queue", icon: ListOrdered },
-      { to: "ai/channels", label: "channels", icon: RadioTower },
-      { to: "agent/runs", label: "runs", icon: History },
-      { to: "agent/tokens", label: "tokens", icon: KeyRound },
+      { to: "ai/overview", label: "总览", icon: LayoutDashboard },
+      { to: "ai/plugins", label: "插件", icon: Puzzle },
+      { to: "agent/skills", label: "技能", icon: Lightbulb },
+      { to: "ai/queue", label: "任务队列", icon: ListOrdered },
+      { to: "ai/channels", label: "模型渠道", icon: RadioTower },
+      { to: "agent/runs", label: "运行记录", icon: History },
+      { to: "agent/tokens", label: "分析令牌", icon: KeyRound },
     ],
   },
   {
-    label: "drama",
+    label: "短剧工作室",
     items: [
-      { to: "drama-presets", label: "dramaPresets", icon: Clapperboard },
-      { to: "drama-prompt-presets", label: "dramaPrompts", icon: ScrollText },
+      { to: "drama-presets", label: "短剧预设", icon: Clapperboard },
+      { to: "drama-prompt-presets", label: "短剧提示词", icon: ScrollText },
     ],
   },
   {
-    label: "users",
+    label: "用户",
     items: [
-      { to: "users", label: "userManagement", icon: Users },
-      { to: "payment", label: "payment", icon: Wallet },
-      { to: "usage", label: "usage", icon: Activity },
+      { to: "users", label: "用户管理", icon: Users },
+      { to: "payment", label: "支付管理", icon: Wallet },
+      { to: "usage", label: "使用记录", icon: Activity },
     ],
   },
   {
-    label: "logs",
-    items: [{ to: "logs/audits", label: "audits", icon: ScrollText }],
+    label: "日志管理",
+    items: [{ to: "logs/audits", label: "操作审计", icon: ScrollText }],
   },
   {
-    label: "settings",
+    label: "系统设置",
     items: [
-      { to: "settings/storage", label: "storage", icon: HardDrive },
-      { to: "settings/image-processor", label: "imageProcessor", icon: ImageDown },
-      { to: "settings/register", label: "register", icon: UserPlus },
-      { to: "settings/pricing", label: "pricing", icon: Coins },
-      { to: "settings/email", label: "email", icon: Mail },
-      { to: "settings/announcements", label: "announcements", icon: Megaphone },
-      { to: "settings/showcase", label: "showcase", icon: Film },
-      { to: "settings/version", label: "version", icon: ArrowUpCircle },
+      { to: "settings/storage", label: "存储配置", icon: HardDrive },
+      { to: "settings/image-processor", label: "图片服务", icon: ImageDown },
+      { to: "settings/register", label: "注册设置", icon: UserPlus },
+      { to: "settings/pricing", label: "定价设置", icon: Coins },
+      { to: "settings/email", label: "邮件服务", icon: Mail },
+      { to: "settings/announcements", label: "公告", icon: Megaphone },
+      { to: "settings/showcase", label: "登录页展示", icon: Film },
+      { to: "settings/version", label: "版本与升级", icon: ArrowUpCircle },
     ],
   },
 ];
-
-export const ADMIN_NAV = sections
-  .map((group) => ({ ...group, items: group.items.filter((item) => !platformManaged(item.to)) }))
-  .filter((group) => group.items.length);
 
 /** 根据当前路径找出所属分组与条目，给面包屑用 */
 export function findNav(pathname: string) {

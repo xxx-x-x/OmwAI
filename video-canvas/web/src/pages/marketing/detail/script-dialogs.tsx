@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Copy, Film, Image as ImageIcon, Loader2, Video } from "lucide-react";
 import { toast } from "sonner";
 
@@ -53,7 +52,6 @@ export function PromptDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { t } = useTranslation("home");
   const [state, setState] = useState<
     | { status: "loading" }
     | { status: "error" }
@@ -77,9 +75,9 @@ export function PromptDialog({
     if (state.status !== "ready") return;
     try {
       await navigator.clipboard.writeText(state.prompt);
-      toast.success(t("marketingPage.promptCopied"));
+      toast.success("已复制");
     } catch {
-      toast.error(t("marketingPage.copyFailed"));
+      toast.error("复制失败，请手动选中复制");
     }
   };
 
@@ -87,30 +85,25 @@ export function PromptDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{t("marketingPage.videoPrompt")}</DialogTitle>
+          <DialogTitle>视频提示词</DialogTitle>
           <DialogDescription>
-            {t("marketingPage.formatter", {
-              angle: angleName(script.angle, angles),
-              model: videoModelLabel,
-              format:
-                state.status === "ready" && state.format === "seedance"
-                  ? t("marketingPage.seedanceFormat")
-                  : state.status === "ready" && state.format === "h3"
-                    ? t("marketingPage.h3Format")
-                    : t("marketingPage.genericFormat"),
-            })}
+            {angleName(script.angle, angles)} · 格式化器「
+            {state.status === "ready" && state.format === "seedance"
+              ? "seedance 分区块"
+              : state.status === "ready" && state.format === "h3"
+                ? "seedance 原稿，出片前转写为 H3"
+                : "通用段落"}
+            」按 {videoModelLabel} 拼装，与技能无关
           </DialogDescription>
         </DialogHeader>
         <div className="bg-muted/60 max-h-[55vh] min-h-32 overflow-auto rounded-xl p-3 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap">
           {state.status === "loading" && (
             <span className="text-muted-foreground inline-flex items-center gap-2">
               <Loader2 className="size-3.5 animate-spin" />
-              {t("marketingPage.promptLoading")}
+              拼装中
             </span>
           )}
-          {state.status === "error" && (
-            <span className="text-destructive">{t("marketingPage.promptLoadFailed")}</span>
-          )}
+          {state.status === "error" && <span className="text-destructive">提示词加载失败</span>}
           {state.status === "ready" && state.prompt}
         </div>
         <DialogFooter>
@@ -121,10 +114,10 @@ export function PromptDialog({
             onClick={() => void copy()}
           >
             <Copy />
-            {t("marketingPage.promptCopy")}
+            复制
           </Button>
           <Button size="sm" onClick={() => onOpenChange(false)}>
-            {t("marketingPage.okay")}
+            好的
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -152,7 +145,6 @@ export function CanvasDialog({
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
 }) {
-  const { t } = useTranslation("home");
   const materials =
     project.productAssets.length + (project.modelAsset ? 1 : 0) + (round.refVideo ? 1 : 0);
   const hasFinal = script.takes.some((take) => take.outputs.length > 0);
@@ -160,37 +152,34 @@ export function CanvasDialog({
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t("marketingPage.sendToCanvas")}</DialogTitle>
+          <DialogTitle>发到画布</DialogTitle>
           <DialogDescription>
-            {t("marketingPage.newCanvas", {
-              title: project.title,
-              angle: angleName(script.angle, angles),
-            })}
+            新建画布「{project.title} · {angleName(script.angle, angles)}」
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap gap-2 text-[13px]">
           <span className="bg-chrome-hover ring-chrome-border inline-flex h-7 items-center gap-1.5 rounded-full px-3 ring-1">
             <ImageIcon className="size-3.5" />
-            {t("marketingPage.materialCount", { count: materials })}
+            素材 {materials}
           </span>
           <span className="bg-chrome-hover ring-chrome-border inline-flex h-7 items-center gap-1.5 rounded-full px-3 ring-1">
             <Video className="size-3.5" />
-            {t("marketingPage.shotNum", { count: script.shots.length })}
+            镜头 {script.shots.length}
           </span>
           {hasFinal && (
             <span className="bg-chrome-hover ring-chrome-border inline-flex h-7 items-center gap-1.5 rounded-full px-3 ring-1">
               <Film className="size-3.5" />
-              {t("marketingPage.oneFinal")}
+              成片 1
             </span>
           )}
         </div>
         <DialogFooter>
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => onOpenChange(false)}>
-            {t("marketingPage.cancel")}
+            取消
           </Button>
           <Button size="sm" disabled={busy} onClick={onConfirm}>
             {busy && <Loader2 className="animate-spin" />}
-            {t("marketingPage.createOpen")}
+            新建并打开
           </Button>
         </DialogFooter>
       </DialogContent>

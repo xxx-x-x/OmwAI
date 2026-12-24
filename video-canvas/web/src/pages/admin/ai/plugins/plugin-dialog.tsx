@@ -12,8 +12,6 @@ import {
   Boxes,
 } from "lucide-react";
 import { Link } from "react-router";
-import { useTranslation } from "react-i18next";
-import i18n from "i18next";
 
 import { deletePluginVersion, listModelOptions } from "@/api/admin/ai";
 import type { ConfigListItem, PluginVersionView, PluginView } from "@/api/admin/ai/type.d";
@@ -77,9 +75,7 @@ const MAX_PINNED_CHIPS = 8;
 
 /** 上传人：内置插件（0）显示“内置”，其余显示用户 ID */
 const uploaderLabel = (version: PluginVersionView) =>
-  version.created_by === 0
-    ? i18n.t("admin:ai.builtin")
-    : i18n.t("admin:ai.userCreated", { id: version.created_by });
+  version.created_by === 0 ? "内置" : `用户 #${version.created_by}`;
 
 /** 版本声明里支持的能力 */
 const kindsOf = (version: PluginVersionView | undefined) =>
@@ -174,7 +170,6 @@ function PluginDialogBody({
   onChanged: () => Promise<void>;
   onClose: () => void;
 }) {
-  const { t } = useTranslation("admin");
   const [current, changeTab] = useState<PluginTab>(tab);
   // 头部和页签角标：详情回来前用列表里的，回来后用最新的
   const head = detail ?? summary;
@@ -182,12 +177,12 @@ function PluginDialogBody({
   return (
     <>
       <DetailDialogHeader
-        fallbackTitle={t("ai.pluginDetails")}
+        fallbackTitle="插件详情"
         title={head?.name ?? null}
         avatar={
           head && <InitialAvatar name={head.name} seed={head.key} className="size-10 text-base" />
         }
-        badges={head && <Tag>{head.source === "builtin" ? t("ai.builtin") : t("ai.uploaded")}</Tag>}
+        badges={head && <Tag>{head.source === "builtin" ? "内置" : "已上传"}</Tag>}
         description={
           head && (
             <>
@@ -202,11 +197,11 @@ function PluginDialogBody({
       <UnderlineTabs>
         <UnderlineTab selected={current === "overview"} onClick={() => changeTab("overview")}>
           <Info />
-          {t("ai.overview")}
+          概览
         </UnderlineTab>
         <UnderlineTab selected={current === "versions"} onClick={() => changeTab("versions")}>
           <History />
-          {t("ai.versionHistory")}
+          版本历史
           {head && (
             <span className="text-muted-foreground text-xs tabular-nums">
               {head.versions.length}
@@ -262,7 +257,6 @@ function PluginDetailContent({
   canWrite: boolean;
   onChanged: () => Promise<void>;
 }) {
-  const { t } = useTranslation("admin");
   const latest = latestVersion(plugin);
   const meta = latest?.meta;
   const outdated = outdatedModelCount(plugin);
@@ -271,12 +265,12 @@ function PluginDetailContent({
   // 409：有模型 / 非终态任务引用或内置。全局 toast 已弹，原因由 confirm 留在对话框里
   const requestDeleteVersion = (version: PluginVersionView) =>
     void confirm({
-      title: t("ai.deletePluginVersionTitle"),
+      title: "删除插件版本？",
       destructive: true,
-      confirmLabel: t("ai.delete"),
+      confirmLabel: "删除",
       description: (
         <>
-          {t("ai.deletePluginVersionDescription")}{" "}
+          将永久删除{" "}
           <b>
             {plugin.name} v{version.version}
           </b>
@@ -296,32 +290,32 @@ function PluginDetailContent({
   const vendor = vendorOf(meta);
   const info: Array<{ term: string; value: ReactNode }> = [
     {
-      term: t("ai.vendor"),
+      term: "厂商",
       value: vendor ? vendor : <span className="text-muted-foreground">—</span>,
     },
     {
-      term: t("ai.pluginKey"),
+      term: "插件标识",
       value: <span className="font-mono">{plugin.key}</span>,
     },
     {
-      term: t("ai.latestVersion"),
+      term: "最新版本",
       value: <span className="font-mono">{latest ? `v${latest.version}` : "—"}</span>,
     },
-    { term: t("ai.contractVersion"), value: meta?.apiVersion ? `v${meta.apiVersion}` : "—" },
+    { term: "契约版本", value: meta?.apiVersion ? `v${meta.apiVersion}` : "—" },
     {
-      term: t("ai.source"),
+      term: "来源",
       value:
         plugin.source === "builtin"
-          ? t("ai.builtinReleased")
+          ? "内置（随系统发布）"
           : `上传${latest ? ` · ${uploaderLabel(latest)}` : ""}`,
     },
-    { term: t("ai.authMethod"), value: describeAuth(meta?.auth) },
+    { term: "鉴权方式", value: describeAuth(meta?.auth) },
     {
-      term: t("ai.asyncPolling"),
+      term: "异步任务查询",
       value: hasAsync ? (
         `提交 ${poll.firstDelay ?? 10} 秒后开始，每 ${poll.interval ?? 5} 秒一次，最长间隔 ${poll.maxInterval ?? 15} 秒`
       ) : (
-        <span className="text-muted-foreground">{t("ai.noPolling")}</span>
+        <span className="text-muted-foreground">无需查询</span>
       ),
     },
   ];
@@ -335,7 +329,7 @@ function PluginDetailContent({
           )}
           <FormSection>
             <FormSectionHeader>
-              <FormSectionTitle>{t("ai.capabilitiesRequests")}</FormSectionTitle>
+              <FormSectionTitle>能力与请求</FormSectionTitle>
             </FormSectionHeader>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {PLUGIN_KIND_ORDER.map((kind) => {
@@ -363,10 +357,10 @@ function PluginDetailContent({
                       </div>
                       <div className={cn("text-xs", mode && "text-muted-foreground")}>
                         {!mode
-                          ? t("ai.unsupported")
+                          ? "不支持"
                           : mode === "async"
-                            ? t("ai.asyncSubmitPoll")
-                            : t("ai.syncReturn")}
+                            ? "异步 · 提交后查询"
+                            : "同步 · 直接返回"}
                       </div>
                       {mode && (
                         <div
@@ -385,7 +379,7 @@ function PluginDetailContent({
 
           <FormSection>
             <FormSectionHeader>
-              <FormSectionTitle>{t("ai.pluginInfo")}</FormSectionTitle>
+              <FormSectionTitle>插件信息</FormSectionTitle>
             </FormSectionHeader>
             <DescriptionList className="grid-cols-1 sm:grid-cols-2 md:grid-cols-2 2xl:grid-cols-2">
               {info.map(({ term, value }) => (
@@ -399,10 +393,10 @@ function PluginDetailContent({
 
           <FormSection>
             <FormSectionHeader>
-              <FormSectionTitle>{t("ai.protocolSettings")}</FormSectionTitle>
+              <FormSectionTitle>协议设置项</FormSectionTitle>
             </FormSectionHeader>
             {settings.length === 0 ? (
-              <p className="text-muted-foreground text-sm">{t("ai.noProtocolSettings")}</p>
+              <p className="text-muted-foreground text-sm">这个协议没有声明设置项</p>
             ) : (
               <ul className="flex flex-col gap-2">
                 {settings.map((row) => (
@@ -411,24 +405,16 @@ function PluginDetailContent({
                       <span className="font-medium">{row.label}</span>
                       <code className="text-muted-foreground font-mono text-xs">{row.name}</code>
                       <Tag>{row.typeLabel}</Tag>
-                      {row.required && <Tag tone="warning">{t("ai.required")}</Tag>}
+                      {row.required && <Tag tone="warning">必填</Tag>}
                     </div>
                     {row.description && (
                       <p className="text-muted-foreground mt-1 text-xs">{row.description}</p>
                     )}
                     {(row.defaultText || row.options.length > 0) && (
                       <p className="text-muted-foreground mt-1 text-xs">
-                        {row.options.length > 0 && (
-                          <>
-                            {t("ai.options")}: {row.options.join(" / ")}
-                          </>
-                        )}
+                        {row.options.length > 0 && <>可选：{row.options.join(" / ")}</>}
                         {row.options.length > 0 && row.defaultText && " · "}
-                        {row.defaultText && (
-                          <>
-                            {t("ai.defaultValue")}: {row.defaultText}
-                          </>
-                        )}
+                        {row.defaultText && <>默认：{row.defaultText}</>}
                       </p>
                     )}
                   </li>
@@ -476,11 +462,11 @@ function PluginDetailContent({
                   <TimelineContent>
                     <TimelineHeader>
                       <span className="font-mono text-base font-semibold">v{version.version}</span>
-                      {isLatest && <Tag>{t("ai.latest")}</Tag>}
+                      {isLatest && <Tag>最新</Tag>}
                       <span className="text-muted-foreground text-xs">
                         {version.model_count > 0
                           ? `${version.model_count} 个模型固定在此版本`
-                          : t("ai.noModelUse")}
+                          : "无模型使用"}
                       </span>
                       <span className="text-muted-foreground ml-auto text-xs tabular-nums">
                         {formatShortTime(version.created_at)} · {uploaderLabel(version)}
@@ -503,12 +489,12 @@ function PluginDetailContent({
                             <Fingerprint className="size-3" />
                             {shortSha(version.sha256)}
                           </span>
-                          <CopyButton iconOnly text={version.sha256} label={t("ai.copySha")} />
+                          <CopyButton iconOnly text={version.sha256} label="复制完整 sha256" />
                         </span>
                       </div>
                       {version.model_count > 0 && (
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t pt-2.5 text-xs">
-                          <span className="text-muted-foreground">{t("ai.pinnedModels")}</span>
+                          <span className="text-muted-foreground">固定的模型</span>
                           {pinned.slice(0, MAX_PINNED_CHIPS).map((model) => (
                             <Link
                               key={model.key}

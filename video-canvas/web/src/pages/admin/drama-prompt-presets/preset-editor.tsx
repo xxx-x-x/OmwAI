@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 
@@ -71,17 +70,12 @@ function PresetEditorForm({
   saving: boolean;
   setSaving: (saving: boolean) => void;
 }) {
-  const { t } = useTranslation("admin");
   const [name, setName] = useState(edit.copy ? "" : (edit.row?.name ?? ""));
   const [description, setDescription] = useState(edit.row?.description ?? "");
   const [body, setBody] = useState(edit.originalBody ?? edit.row?.body ?? "");
   const [error, setError] = useState<string>();
   const updating = edit.row && !edit.copy ? edit.row : null;
-  const title = edit.copy
-    ? t("screens.copyPrompt")
-    : updating
-      ? t("screens.editPrompt")
-      : t("screens.createPrompt");
+  const title = edit.copy ? "复制提示词" : updating ? "编辑提示词" : "新建提示词";
   const submit = async () => {
     if (saving || !name.trim() || !body.trim()) return;
     const problem = step === "board" ? checkBoardTemplate(body) : null;
@@ -99,7 +93,7 @@ function PresetEditorForm({
         revision: updating?.revision,
       });
     } catch (cause) {
-      setError(dramaErrorMessage(cause, t("screens.saveFailed")));
+      setError(dramaErrorMessage(cause, "保存失败，请稍后重试"));
     } finally {
       setSaving(false);
     }
@@ -119,15 +113,15 @@ function PresetEditorForm({
         </DialogTitle>
         <DialogDescription>
           {updating?.status === "enabled"
-            ? t("screens.presetActiveHint")
+            ? "保存后，新选择将使用新版；已建项目仍沿用原正文。"
             : updating
-              ? t("screens.presetEditHint")
-              : t("screens.presetCreateHint")}
+              ? "只编辑可替换的正文，不改变生成协议。"
+              : "新模板保存为停用状态，启用后创作者才可选择。"}
         </DialogDescription>
       </DialogHeader>
       <div className="grid min-h-0 gap-4 overflow-y-auto px-6 pb-4">
         <label className="grid gap-1.5">
-          {t("screens.template")}
+          模板名称
           <Input
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -138,7 +132,7 @@ function PresetEditorForm({
           />
         </label>
         <label className="grid gap-1.5">
-          {t("screens.purposeDescription")}
+          用途说明
           <Input
             value={description}
             onChange={(event) => setDescription(event.target.value)}
@@ -147,7 +141,7 @@ function PresetEditorForm({
           />
         </label>
         <label className="grid gap-1.5">
-          {t("screens.promptBody")}
+          提示词正文
           <Textarea
             value={body}
             onChange={(event) => setBody(event.target.value)}
@@ -160,10 +154,7 @@ function PresetEditorForm({
         </label>
         {step === "board" && (
           <p className="text-muted-foreground text-xs">
-            {t("screens.boardTokens", {
-              required: "{{画面}}",
-              optional: "{{格数}}、{{列数}}、{{行数}}、{{比例}}",
-            })}
+            必须保留 {"{{画面}}"}；可用 {"{{格数}}、{{列数}}、{{行数}}、{{比例}}"}。
           </p>
         )}
         {error && (
@@ -174,11 +165,10 @@ function PresetEditorForm({
       </div>
       <DialogFooter className="m-0 shrink-0">
         <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
-          {t("screens.cancel")}
+          取消
         </Button>
         <Button type="submit" disabled={saving || !name.trim() || !body.trim()}>
-          {saving && <Loader2 className="animate-spin" />}
-          {t("screens.save")}
+          {saving && <Loader2 className="animate-spin" />}保存
         </Button>
       </DialogFooter>
     </form>

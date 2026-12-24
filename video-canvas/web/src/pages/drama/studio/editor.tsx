@@ -1,7 +1,6 @@
 import { useSharedWorkspace } from "@/hooks/use-shared-workspace";
 import { motion } from "motion/react";
 import { CircleX, Loader2, Trash2 } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { StatusPill } from "@/components/drama/status-pill";
 import { Button } from "@/components/ui/button";
@@ -17,17 +16,15 @@ const INSPECTOR = "bg-card h-full w-full min-w-0 overflow-y-auto";
 
 /** 编辑区标题「第 N 集 · 第 M 段」：M 是当前选中的片段序号（和底部片段条格子上的序号一致），随选中片段变 */
 export function EditorHeading({ no, seq }: { no: number; seq: number }) {
-  const { t } = useTranslation("presets");
   return (
     <h2 className="font-display min-w-0 truncate text-[17px] font-bold tracking-wide">
-      {t("studio.heading", { no, segment: seq + 1 })}
+      第 {no} 集 · 第 {seq + 1} 段
     </h2>
   );
 }
 
 /** 右侧编辑区：标题（第几集第几段）、参考素材条、提示词、失败提示（时长、视频模型和生成按钮在顶栏） */
 export function Editor() {
-  const { t } = useTranslation("presets");
   const shared = useSharedWorkspace();
   const { selected, actions, segmentsStatus, no } = useStudio();
 
@@ -36,10 +33,10 @@ export function Editor() {
       <section className={INSPECTOR}>
         <p className="text-muted-foreground mt-20 px-6 text-center text-sm">
           {segmentsStatus === "loading"
-            ? t("studio.loading")
+            ? "加载中…"
             : segmentsStatus === "error"
-              ? t("studio.loadFailed")
-              : t("studio.noSegments")}
+              ? "片段读取失败，请刷新页面重试"
+              : "这一集还没有片段，点下方时间线末尾的「+」新建一个"}
         </p>
       </section>
     );
@@ -49,10 +46,7 @@ export function Editor() {
   const out = hasVideo(selected);
 
   return (
-    <section
-      aria-label={t("studio.segmentLabel", { no, segment: selected.seq + 1 })}
-      className={INSPECTOR}
-    >
+    <section aria-label={`第 ${no} 集 片段 ${selected.seq + 1}`} className={INSPECTOR}>
       <motion.div
         key={selected.id}
         initial={{ opacity: 0, y: 6 }}
@@ -63,25 +57,23 @@ export function Editor() {
         <div className="flex items-baseline gap-2">
           <EditorHeading no={no} seq={selected.seq} />
           <span className="flex-1" />
-          {selected.status === "error" && (
-            <StatusPill tone="destructive">{t("studio.failed")}</StatusPill>
-          )}
+          {selected.status === "error" && <StatusPill tone="destructive">生成失败</StatusPill>}
           {selected.status === "running" && (
             <StatusPill tone="running">
               <Loader2 className="animate-spin" />
-              {t("studio.running")}
+              生成中
             </StatusPill>
           )}
           {selected.status !== "running" && selected.status !== "error" && out && (
-            <StatusPill tone="success">{t("studio.done")}</StatusPill>
+            <StatusPill tone="success">已出视频</StatusPill>
           )}
           <Button
             variant="ghost"
             size="icon-sm"
             hidden={!!shared}
             disabled={!!shared}
-            aria-label={t("studio.deleteSegment")}
-            title={t("studio.deleteSegment")}
+            aria-label="删除这个片段"
+            title="删除这个片段"
             onClick={() => void actions.remove(selected)}
           >
             <Trash2 />

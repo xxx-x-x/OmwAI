@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { DURATION, EASE_OUT, TAP } from "@/lib/motion";
@@ -35,7 +34,6 @@ type VideoControlsProps = {
  * 整条 nodrag nowheel，拖进度条不会带动节点，视频画面区域仍可拖节点。
  */
 function VideoControls({ videoRef }: VideoControlsProps) {
-  const { t } = useTranslation("generation");
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [current, setCurrent] = useState(0);
@@ -77,7 +75,7 @@ function VideoControls({ videoRef }: VideoControlsProps) {
     <div className="nodrag nowheel absolute inset-x-0 bottom-0 flex items-center gap-3.5 bg-gradient-to-t from-black/45 to-transparent px-4 pt-10 pb-3.5 text-white">
       <button
         type="button"
-        aria-label={paused ? t("player.play") : t("player.pause")}
+        aria-label={paused ? "播放" : "暂停"}
         onClick={togglePlay}
         className="grid size-6 shrink-0 place-items-center"
       >
@@ -89,7 +87,7 @@ function VideoControls({ videoRef }: VideoControlsProps) {
       </button>
       <input
         type="range"
-        aria-label={t("player.progress")}
+        aria-label="播放进度"
         min={0}
         max={total || 1}
         step="any"
@@ -108,7 +106,7 @@ function VideoControls({ videoRef }: VideoControlsProps) {
       </span>
       <button
         type="button"
-        aria-label={muted ? t("player.unmute") : t("player.mute")}
+        aria-label={muted ? "取消静音" : "静音"}
         onClick={() => {
           const video = videoRef.current;
           if (video) video.muted = !video.muted;
@@ -254,7 +252,6 @@ export function VideoPlayer({
   onVideo,
   playSignal,
 }: VideoPlayerProps) {
-  const { t } = useTranslation("generation");
   const reduce = useReducedMotion();
   const [phase, setPhase] = useState<FacadePhase>("idle");
   const [frameReady, setFrameReady] = useState(false);
@@ -271,8 +268,8 @@ export function VideoPlayer({
   );
   const fail = useCallback(() => {
     dispatch("error");
-    toast.error(t("player.cannotPlay"));
-  }, [dispatch, t]);
+    toast.error("视频无法播放");
+  }, [dispatch]);
 
   // 节点失去选中：停止播放，退回封面。
   // 只在 active 发生变化时触发：点击未选中节点上的播放按钮时，按钮先于节点选中收到点击，
@@ -345,7 +342,7 @@ export function VideoPlayer({
       />
       <motion.button
         type="button"
-        aria-label={t("player.playVideo")}
+        aria-label="播放视频"
         disabled={phase !== "idle"}
         initial={false}
         animate={{
@@ -409,7 +406,7 @@ export function VideoPlayer({
         </motion.span>
       </motion.button>
       <span role="status" className="sr-only">
-        {loading ? t("player.loading") : ""}
+        {loading ? "视频加载中" : ""}
       </span>
       {duration && (
         <motion.span

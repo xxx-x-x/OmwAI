@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 
 import { getMePeriodUsage } from "@/api/me";
@@ -19,7 +18,6 @@ export function PeriodUsageBreakdown({
   bucket: number | null;
   onSummary: (summary: ActivityPeriodDto) => void;
 }) {
-  const { t } = useTranslation("profile");
   const [filter, setFilter] = useState<"all" | ProjectCreditKind>("all");
   const [usage, setUsage] = useState<ProjectCreditUsage | null>(null);
   const [result, setResult] = useState<{
@@ -58,7 +56,7 @@ export function PeriodUsageBreakdown({
       </div>
       {!current && usage && (
         <p role="status" className="text-muted-foreground border-border border-t px-4 py-2 text-xs">
-          {t("refreshingDetails")}
+          模型明细正在刷新
         </p>
       )}
     </div>

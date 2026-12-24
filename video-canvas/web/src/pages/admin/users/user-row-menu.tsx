@@ -1,5 +1,3 @@
-import { useTranslation } from "react-i18next";
-import i18n from "i18next";
 import { KeyRound, OctagonX, Shield } from "lucide-react";
 import { type ReactNode } from "react";
 
@@ -43,7 +41,6 @@ function TempPasswordDialog({
   onClose,
   onExited,
 }: { username: string; password: string } & DialogControl) {
-  const { t } = useTranslation("admin");
   return (
     <Dialog
       open={open}
@@ -52,15 +49,15 @@ function TempPasswordDialog({
     >
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>{t("userManagement.tempPasswordTitle", { name: username })}</DialogTitle>
-          <DialogDescription>{t("userManagement.tempPasswordHint")}</DialogDescription>
+          <DialogTitle>{username} 的临时密码</DialogTitle>
+          <DialogDescription>只显示这一次，关闭后无法再查看</DialogDescription>
         </DialogHeader>
         <div className="bg-muted flex items-center gap-2 rounded-lg border px-3 py-2.5">
           <code className="flex-1 font-mono text-base tabular-nums select-all">{password}</code>
-          <CopyButton text={password} label={t("userManagement.copyTempPassword")} />
+          <CopyButton text={password} label="复制临时密码" />
         </div>
         <DialogFooter>
-          <Button onClick={onClose}>{t("userManagement.recorded")}</Button>
+          <Button onClick={onClose}>我已记录</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -71,9 +68,9 @@ function TempPasswordDialog({
 async function requestResetPassword(user: ActionUser) {
   let password = "";
   const ok = await confirm({
-    title: i18n.t("admin:userManagement.passwordResetConfirm", { name: user.username }),
-    description: i18n.t("admin:userManagement.resetSessions"),
-    confirmLabel: i18n.t("admin:userManagement.generateTempPassword"),
+    title: `重置 ${user.username} 的密码？`,
+    description: "该用户所有设备将立即退出登录。",
+    confirmLabel: "生成临时密码",
     onConfirm: async () => {
       password = (await resetUserPassword(user.id)).temp_password;
     },
@@ -94,7 +91,6 @@ function UserMenuItems({
   actor: Actor | null;
   actions: UserActions;
 }) {
-  const { t } = useTranslation("admin");
   const banDeny = denyReason(actor, user, "ban");
   const roleDeny = denyReason(actor, user, "role");
   const resetDeny = denyReason(actor, user, "reset");
@@ -120,7 +116,7 @@ function UserMenuItems({
                 onClick={() => void actions.banAndCancel(user)}
               >
                 <OctagonX />
-                {t("userManagement.banAndCancelCount", { count: user.active_tasks })}
+                封禁并取消 {user.active_tasks} 个任务…
               </DropdownMenuItem>,
             )}
           </DropdownMenuGroup>
@@ -133,7 +129,7 @@ function UserMenuItems({
           <DropdownMenuSub>
             <DropdownMenuSubTrigger disabled={!!roleDeny}>
               <Shield />
-              {t("userManagement.changeRole")}
+              修改角色
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="min-w-36">
               <DropdownMenuRadioGroup
@@ -155,7 +151,7 @@ function UserMenuItems({
           resetDeny,
           <DropdownMenuItem disabled={!!resetDeny} onClick={() => void requestResetPassword(user)}>
             <KeyRound />
-            {t("userManagement.resetPasswordButton")}
+            重置密码…
           </DropdownMenuItem>,
         )}
       </DropdownMenuGroup>
@@ -175,12 +171,8 @@ function UserRowMenu({
   actor: Actor | null;
   actions: UserActions;
 }) {
-  const { t } = useTranslation("admin");
   return (
-    <RowMoreMenu
-      label={t("userManagement.moreUserActions", { name: user.username })}
-      className="w-60"
-    >
+    <RowMoreMenu label={`${user.username} 的更多操作`} className="w-60">
       <UserMenuItems user={user} actor={actor} actions={actions} />
     </RowMoreMenu>
   );

@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useSharedWorkspace } from "@/hooks/use-shared-workspace";
 import { CloudAlert, Loader2, MonitorPlay, RotateCw, Timer } from "lucide-react";
 
@@ -19,15 +18,15 @@ import { useStudio } from "./use-studio";
 
 /** 只在保存出了问题时显示；正常的「已保存 / 保存中」不放在顶部条上 */
 const SAVE_LABEL: Partial<
-  Record<SaveSummary, { key: string; icon: React.ReactNode; tone?: string }>
+  Record<SaveSummary, { text: string; icon: React.ReactNode; tone?: string }>
 > = {
   error: {
-    key: "studio.retrySave",
+    text: "保存失败，将重试",
     icon: <CloudAlert className="size-3.5" />,
     tone: "text-destructive",
   },
   conflict: {
-    key: "studio.saveConflict",
+    text: "有冲突，已停止保存",
     icon: <CloudAlert className="size-3.5" />,
     tone: "text-status-warning",
   },
@@ -35,7 +34,6 @@ const SAVE_LABEL: Partial<
 
 /** 分辨率：模型有开放的分辨率参数才显示；选择存在本机，按短剧分开 */
 function ResolutionChip() {
-  const { t } = useTranslation("presets");
   const { video, overrides, setOverride } = useStudio();
   const field = paramEntries(video.model?.capabilities).find(
     (entry) => entry.open && entry.type === "enum" && entry.name === "resolution",
@@ -47,7 +45,7 @@ function ResolutionChip() {
     <ChipPopover
       variant="bar"
       icon={<MonitorPlay />}
-      label={String(hit ?? field.default ?? t("studio.resolution"))}
+      label={String(hit ?? field.default ?? "分辨率")}
     >
       {(close) => (
         <>
@@ -78,7 +76,6 @@ const SECOND_CHOICES = [3, 4, 5, 6, 8, 10, 12, 15, 20, 30];
 
 /** 当前片段的时长：选项不超过所选模型的时长上限，当前值总在里面；没有选中片段时不显示 */
 function SecondsChip() {
-  const { t } = useTranslation("presets");
   const { selected, actions, video } = useStudio();
   if (!selected) return null;
   const max = modelMaxSeconds(video.model?.capabilities) ?? 15;
@@ -90,7 +87,7 @@ function SecondsChip() {
       variant="bar"
       icon={<Timer />}
       label={`${selected.seconds}s`}
-      title={t("studio.segmentLimit", { max })}
+      title={`片段时长 · 模型上限 ${max}s`}
       width="w-40"
     >
       {(close) =>
@@ -108,8 +105,7 @@ function SecondsChip() {
               seconds > max && "text-status-warning",
             )}
           >
-            {seconds}s
-            {seconds > max && <span className="ml-auto text-[11px]">{t("studio.overLimit")}</span>}
+            {seconds}s{seconds > max && <span className="ml-auto text-[11px]">超出模型上限</span>}
           </button>
         ))
       }
@@ -125,7 +121,6 @@ const NO_JOBS: never[] = [];
  * 合成整集挪到了「成片」页；这里只管把片段做出来。
  */
 export function StudioBar() {
-  const { t } = useTranslation("presets");
   const shared = useSharedWorkspace();
   const { drama, episode, no, save, video, canvasEntry } = useStudio();
   const jobs = useDramaJobsStore((state) => state.byDrama[drama.id]) ?? NO_JOBS;
@@ -144,7 +139,7 @@ export function StudioBar() {
           )}
         >
           {status.icon}
-          {t(status.key)}
+          {status.text}
         </span>
       )}
       <span className="flex-1" />
@@ -155,8 +150,8 @@ export function StudioBar() {
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={t("studio.regenerateScript")}
-            title={blocked ?? t("studio.regenerateScriptHint")}
+            aria-label="重新生成分镜脚本"
+            title={blocked ?? "重新生成分镜脚本（已有出视频的片段会先确认）"}
             disabled={!!blocked || starter.pending === no}
             onClick={() => void starter.start(episode)}
           >
@@ -166,7 +161,7 @@ export function StudioBar() {
             <SecondsChip />
             <ResolutionChip />
             <span className="text-muted-foreground px-2 font-mono text-xs">
-              {drama.ratio || t("studio.ratioUnset")}
+              {drama.ratio || "比例未定"}
             </span>
           </div>
           <GenerateControls />

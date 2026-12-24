@@ -1,18 +1,13 @@
-import { useTranslation } from "react-i18next";
-
 import { cn } from "@/lib/utils";
 
 import type { OverlayParams } from "./types";
 
-/** 叠加画面的预设位置；id 也是翻译 key（timeline:overlayPresets.<id>） */
-export const OVERLAY_PRESETS: {
-  id: "fill" | "center" | "topRight" | "bottomLeft";
-  overlay: Omit<OverlayParams, "opacity">;
-}[] = [
-  { id: "fill", overlay: { x: 50, y: 50, scale: 100 } },
-  { id: "center", overlay: { x: 50, y: 50, scale: 62 } },
-  { id: "topRight", overlay: { x: 72, y: 22, scale: 42 } },
-  { id: "bottomLeft", overlay: { x: 28, y: 78, scale: 42 } },
+/** 叠加画面的预设位置 */
+export const OVERLAY_PRESETS: { label: string; overlay: Omit<OverlayParams, "opacity"> }[] = [
+  { label: "铺满", overlay: { x: 50, y: 50, scale: 100 } },
+  { label: "居中", overlay: { x: 50, y: 50, scale: 62 } },
+  { label: "右上小窗", overlay: { x: 72, y: 22, scale: 42 } },
+  { label: "左下小窗", overlay: { x: 28, y: 78, scale: 42 } },
 ];
 
 /**
@@ -32,11 +27,9 @@ export function OverlayPresets({
   disabled: boolean;
   onPick: (overlay: Omit<OverlayParams, "opacity">) => void;
 }) {
-  const { t } = useTranslation("timeline");
   return (
     <div className="grid grid-cols-4 gap-2">
       {OVERLAY_PRESETS.map((preset) => {
-        const label = t(`overlayPresets.${preset.id}`);
         const on =
           overlay.x === preset.overlay.x &&
           overlay.y === preset.overlay.y &&
@@ -44,9 +37,9 @@ export function OverlayPresets({
         const { x, y, scale } = preset.overlay;
         return (
           <button
-            key={preset.id}
+            key={preset.label}
             type="button"
-            aria-label={label}
+            aria-label={preset.label}
             aria-pressed={on}
             disabled={disabled}
             onClick={() => onPick(preset.overlay)}
@@ -78,7 +71,7 @@ export function OverlayPresets({
                 on ? "text-foreground font-semibold" : "text-muted-foreground",
               )}
             >
-              {label}
+              {preset.label}
             </span>
           </button>
         );

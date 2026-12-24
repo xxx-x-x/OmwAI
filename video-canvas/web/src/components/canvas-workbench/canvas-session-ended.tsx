@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { CanvasSessionTermination } from "./canvas-session";
 
@@ -13,14 +12,13 @@ export function CanvasSessionEnded({
   back: Destination;
   reopen?: Destination;
 }) {
-  const { t } = useTranslation("editor");
   const { mode, reason } = termination;
   const message =
     reason === "ended"
-      ? t("sessionEnded.ended")
+      ? "当前协作会话已结束。"
       : mode === "collaboration-editor"
-        ? t("sessionEnded.lostCollaboration")
-        : t("sessionEnded.lostAccess");
+        ? "你已失去这张画布的协作权限。"
+        : "你已失去这张画布的访问权限。";
   const linkClass = "text-sm underline underline-offset-4";
   return (
     <main

@@ -1,6 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import i18n from "i18next";
-
 import type {
   FlagType,
   MethodInfo,
@@ -13,33 +10,17 @@ import type {
 
 /** 旁白问题标签的展示名 */
 export const FLAG_NAME: Record<FlagType, string> = {
-  get forbidden() {
-    return i18n.t("home:marketingPage.flagForbidden");
-  },
-  get claim() {
-    return i18n.t("home:marketingPage.flagClaim");
-  },
-  get brand() {
-    return i18n.t("home:marketingPage.flagBrand");
-  },
+  forbidden: "禁用说法",
+  claim: "背书无依据",
+  brand: "第三方品牌",
 };
 
 const STATUS_LABEL: Record<ScriptStatus, string> = {
-  get draft() {
-    return i18n.t("home:marketingPage.scriptDraft");
-  },
-  get rewriting() {
-    return i18n.t("home:marketingPage.rewriting");
-  },
-  get rendering() {
-    return i18n.t("home:marketingPage.rendering");
-  },
-  get done() {
-    return i18n.t("home:marketingPage.scriptDone");
-  },
-  get failed() {
-    return i18n.t("home:marketingPage.renderFailed");
-  },
+  draft: "待出片",
+  rewriting: "重写中",
+  rendering: "出片中",
+  done: "已出片",
+  failed: "出片失败",
 };
 
 /** 脚本状态的展示名 */
@@ -61,7 +42,7 @@ export function flagSummary(flags: readonly ScriptFlag[]): FlagType[] {
 /** 「旁白有问题：禁用说法「最」、背书无依据「销量第一」」：相同的问题合并 */
 export function flagReason(flags: readonly ScriptFlag[]): string {
   const parts = [...new Set(flags.map((flag) => `${FLAG_NAME[flag.type]}「${flag.text}」`))];
-  return i18n.t("home:marketingPage.narrationIssue", { details: parts.join("、") });
+  return `旁白有问题：${parts.join("、")}`;
 }
 
 /** 出片按钮的状态 */
@@ -85,16 +66,13 @@ export function scriptRenderState(script: Script, available: number | null): Scr
   if (isScriptBusy(script.status)) {
     return {
       disabled: true,
-      reason:
-        script.status === "rendering"
-          ? i18n.t("home:marketingPage.rendering")
-          : i18n.t("home:marketingPage.rewriting"),
+      reason: script.status === "rendering" ? "出片中" : "重写中",
       again,
     };
   }
   if (script.flags.length > 0) return { disabled: true, reason: flagReason(script.flags), again };
-  if (!platformEnabled && available !== null && available < script.renderCredits) {
-    return { disabled: true, reason: i18n.t("home:marketingPage.insufficient"), again };
+  if (available !== null && available < script.renderCredits) {
+    return { disabled: true, reason: "余额不足", again };
   }
   return { disabled: false, reason: "", again };
 }
@@ -130,20 +108,19 @@ export function renderAllState(round: Round, available: number | null): RenderAl
   );
   const credits = renderable.reduce((sum, script) => sum + script.renderCredits, 0);
   const show = round.status === "ready" && renderable.length > 1;
-  const lack = !platformEnabled && available !== null && available < credits;
+  const lack = available !== null && available < credits;
   return {
     show,
     count: renderable.length,
     credits,
     disabled: lack,
-    reason: lack ? i18n.t("home:marketingPage.insufficient") : "",
+    reason: lack ? "余额不足" : "",
   };
 }
 
 /** 方法小字：内置方法 / 技能名 vN；技能停用退回内置的显示内置 */
 export function methodLabel(method: MethodInfo | null | undefined): string {
-  if (!method || method.source === "builtin" || method.fallback)
-    return i18n.t("home:marketingPage.builtinMethod");
+  if (!method || method.source === "builtin" || method.fallback) return "内置方法";
   return `${method.skillName} v${method.version}`;
 }
 

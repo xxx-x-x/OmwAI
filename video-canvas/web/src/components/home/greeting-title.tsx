@@ -1,11 +1,9 @@
 import { motion, useReducedMotion } from "motion/react";
-import { useTranslation } from "react-i18next";
 
-import { useLocale } from "@/i18n/use-locale";
 import { DURATION, EASE_OUT, STAGGER } from "@/lib/motion";
 
 /** 标题里带琥珀流光的词 */
-const HIGHLIGHT = "greeting.highlight";
+const HIGHLIGHT = "创作";
 
 /** 每个字入场时从下方升起的距离（px） */
 const RISE = 8;
@@ -17,15 +15,10 @@ const RISE = 8;
  * 读屏器读整句，不读一个个字；系统开了「减少动态效果」时只淡入，不位移，也不流光。
  */
 export function GreetingTitle({ hello }: { hello: string }) {
-  const { t } = useTranslation("home");
-  const { locale } = useLocale();
   const reduced = useReducedMotion();
-  const highlight = t(HIGHLIGHT);
-  /** 中文按字入场；英文按词入场（逐字母会在词中间断行），词后的空格留在节拍里 */
-  const beats = (text: string) => (locale === "zh-CN" ? [...text] : text.split(/(?<= )/));
-  const lead = beats(t("greeting.lead", { hello }));
-  const tail = locale === "zh-CN" ? [...highlight] : [highlight];
-  const end = beats(t("greeting.end"));
+  const lead = [...`${hello}，今天想要`];
+  const tail = [...HIGHLIGHT];
+  const end = [..."什么？"];
 
   /** 第 index 个节拍的入场参数 */
   const enter = (index: number) => ({
@@ -36,22 +29,22 @@ export function GreetingTitle({ hello }: { hello: string }) {
 
   return (
     <h1
-      aria-label={t("greeting.full", { hello })}
+      aria-label={`${hello}，今天想要${HIGHLIGHT}什么？`}
       className="font-display text-[26px] font-black tracking-wide md:text-[34px]"
     >
       <span aria-hidden>
         {lead.map((char, i) => (
-          <motion.span key={`lead-${i}`} className="inline-block whitespace-pre" {...enter(i)}>
+          <motion.span key={`lead-${i}`} className="inline-block" {...enter(i)}>
             {char}
           </motion.span>
         ))}
         <motion.span className="home-glow-text inline-block" {...enter(lead.length)}>
-          {highlight}
+          {HIGHLIGHT}
         </motion.span>
         {end.map((char, i) => (
           <motion.span
             key={`end-${i}`}
-            className="inline-block whitespace-pre"
+            className="inline-block"
             {...enter(lead.length + tail.length + i)}
           >
             {char}

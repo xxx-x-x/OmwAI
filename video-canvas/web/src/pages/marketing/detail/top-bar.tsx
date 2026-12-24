@@ -1,6 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { gatewayQuote } from "@/utils/pricing/quote";
-import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
   Check,
@@ -53,18 +50,13 @@ const STEP_TONE: Record<StepRunStatus, string> = {
 
 /** 环节进度：第一层事实卡 ∥ 拆解，第二层跟拍 ∥ 创意；悬停写状态与方法 */
 function StepsBar({ steps }: { steps: StepRun[] }) {
-  const { t } = useTranslation("home");
   const [first, second] = splitStepLevels(steps);
   const chip = (item: StepRun) => {
     const Icon = STEP_ICON[item.status];
     return (
       <span
         key={item.step}
-        title={t("marketingPage.methodWithStatus", {
-          step: STEP_NAME[item.step],
-          status: STEP_STATUS_LABEL[item.status],
-          method: methodLabel(item.method),
-        })}
+        title={`${STEP_NAME[item.step]}：${STEP_STATUS_LABEL[item.status]} · 方法：${methodLabel(item.method)}`}
         className="inline-flex items-center gap-1 px-1 text-[12.5px]"
       >
         <Icon
@@ -121,7 +113,6 @@ export function TopBar({
   onEditFacts: () => void;
   onComposer: () => void;
 }) {
-  const { t } = useTranslation("home");
   const { platforms } = useMarketingOptions();
   const all = round ? renderAllState(round, available) : null;
   const settings = round?.settings;
@@ -137,8 +128,8 @@ export function TopBar({
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label={t("marketingPage.backToStudio")}
-        title={t("marketingPage.backToStudio")}
+        aria-label="返回营销工作室"
+        title="返回营销工作室"
         nativeButton={false}
         render={<Link to="/marketing" />}
       >
@@ -148,7 +139,7 @@ export function TopBar({
         type="button"
         onClick={onEditFacts}
         disabled={!project.product}
-        title={t("marketingPage.editFacts")}
+        title="编辑商品事实卡"
         className="hover:bg-chrome-hover focus-visible:ring-ring/50 max-w-48 truncate rounded-lg px-1.5 py-0.5 text-[15px] font-bold outline-none focus-visible:ring-2 disabled:hover:bg-transparent"
       >
         {project.title}
@@ -157,11 +148,7 @@ export function TopBar({
       {project.rounds.length > 0 && (
         <>
           <ChromeSeparator />
-          <ChromePill
-            className="h-9 shadow-none"
-            role="tablist"
-            aria-label={t("marketingPage.rounds")}
-          >
+          <ChromePill className="h-9 shadow-none" role="tablist" aria-label="轮次">
             {project.rounds.map((item) => {
               const active = item.id === round?.id;
               return (
@@ -179,8 +166,10 @@ export function TopBar({
                   )}
                 >
                   {item.status === "scripting" && <Loader2 className="size-3.5 animate-spin" />}
-                  {item.status === "failed" && <CircleX className="text-destructive size-3.5" />}
-                  {t("marketingPage.roundNumber", { number: item.no })}
+                  {item.status === "failed" && (
+                    <CircleX className="text-destructive size-3.5" />
+                  )}第{" "}
+                  {item.no} 轮
                 </button>
               );
             })}
@@ -202,17 +191,11 @@ export function TopBar({
               actions={actions}
               onComposer={onComposer}
             />
-            <Chip>
-              {settings.language === "en"
-                ? t("marketingPage.englishNarration")
-                : t("marketingPage.chineseNarration")}
-            </Chip>
+            <Chip>{settings.language === "en" ? "English 旁白" : "中文旁白"}</Chip>
             {round?.refVideo && (
               <Chip>
                 <Clapperboard />
-                {t("marketingPage.referenceDuration", {
-                  seconds: Math.round(round.refVideo.duration),
-                })}
+                参考 {Math.round(round.refVideo.duration)}s
               </Chip>
             )}
           </span>
@@ -234,7 +217,7 @@ export function TopBar({
                 disabled={actions.busy[`cancel:${round.id}`]}
                 onClick={() => void actions.cancelRound(round)}
               >
-                {t("marketingPage.cancel")}
+                取消
               </Button>
             </>
           )}
@@ -246,14 +229,12 @@ export function TopBar({
         <Button
           size="sm"
           disabled={all.disabled || actions.busy[`render-all:${round.id}`]}
-          title={all.reason || t("marketingPage.renderCount", { count: all.count })}
+          title={all.reason || `一次出 ${all.count} 条`}
           onClick={() => void actions.renderAll(round)}
         >
           {actions.busy[`render-all:${round.id}`] ? <Loader2 className="animate-spin" /> : <Play />}
-          {t("marketingPage.renderAll")}
-          <span className="tabular-nums opacity-70">
-            {platformEnabled ? gatewayQuote(all.credits) : `✦${all.credits}`}
-          </span>
+          全部出片
+          <span className="tabular-nums opacity-70">✦{all.credits}</span>
         </Button>
       )}
       <Button
@@ -264,7 +245,7 @@ export function TopBar({
         className={cn(composerOpen && "bg-chrome-hover")}
       >
         <PenLine />
-        {t("marketingPage.newRound")}
+        再写一轮
       </Button>
       <CreditsPill />
       <ThemeToggle />

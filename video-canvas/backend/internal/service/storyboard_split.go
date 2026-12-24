@@ -10,8 +10,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"video-canvas/internal/config"
-	"video-canvas/internal/llmgateway"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
 	"video-canvas/internal/pkg/idcodec"
@@ -79,9 +77,6 @@ func (s *StoryboardService) Split(ctx context.Context, userID, canvasID uint64, 
 	if prior, err := s.findStoryboardSplit(ctx, userID, canvasID, intent); prior != nil || err != nil {
 		return prior, err
 	}
-	if binding := req.Collaboration; config.GatewayBilling() && binding != nil && (binding.MaxCredits != nil || binding.Budget != nil) {
-		return nil, errcode.ErrGenerationBudget
-	}
 	// 2. 画布必须是自己的：流水关联这张画布
 	if req.Collaboration == nil {
 		if err := s.repo.CanvasOwned(ctx, userID, canvasID); err != nil {
@@ -136,8 +131,6 @@ func (s *StoryboardService) HandleStoryboardSplitAttempt(ctx context.Context, jo
 	if err != nil || start == nil {
 		return err
 	}
-	ctx = llmgateway.WithRelayJob(ctx, "split", jobID)
-	ctx = logger.WithUser(ctx, start.UserID)
 	s.publish(ctx, start)
 	ctx, run := logger.BeginRun(ctx, logger.RunRef{Kind: "storyboard_split", ID: idcodec.Encode(jobID), UserID: start.UserID})
 	run.Start(zap.String("node_id", start.NodeID), zap.String("model_key", start.ModelKey), zap.Int("script_chars", start.PromptChars), zap.Uint64("canvas_id", start.CanvasID))

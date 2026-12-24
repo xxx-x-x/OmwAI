@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import { COMPOSE_MAX_EDGE, type CompositeCanvas } from "./outpaint-compose";
 import { SELECTED_NODE_OVERLAY_Z_INDEX } from "./overlay-layer";
 
@@ -164,7 +162,7 @@ export async function cutTile(
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
-  if (!context) throw new Error(i18n.t("canvas:gridSplit.noCanvas"));
+  if (!context) throw new Error("切图失败：浏览器不支持画布");
   (context.drawImage as (...args: unknown[]) => void)(
     source,
     tile.x,
@@ -178,7 +176,7 @@ export async function cutTile(
   );
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error(i18n.t("canvas:gridSplit.exportFailed")))),
+      (blob) => (blob ? resolve(blob) : reject(new Error("切图失败：图片导出失败"))),
       "image/png",
     );
   });

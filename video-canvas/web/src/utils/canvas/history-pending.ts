@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import type { TaskView } from "@/api/generation-task/type";
 import { derivePendingPhase } from "@/utils/tasks/node-view";
 import { pendingCopy } from "@/utils/tasks/pending-copy";
@@ -20,10 +18,9 @@ export function pendingTileTitles(
   now: number,
   count = 0,
 ): string[] {
-  const generating = i18n.t("canvas:historyDialog.generating");
-  if (ids.length === 0) return Array.from({ length: count }, () => generating);
+  if (ids.length === 0) return Array.from({ length: count }, () => "生成中");
   return ids.map((id) => {
     const task = tasks[taskKey(id)];
-    return task ? pendingCopy(derivePendingPhase(task, now), "image").title : generating;
+    return task ? pendingCopy(derivePendingPhase(task, now), "image").title : "生成中";
   });
 }

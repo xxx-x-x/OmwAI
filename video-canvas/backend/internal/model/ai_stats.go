@@ -11,10 +11,9 @@ type AIStatsDay struct {
 
 // AIStatsModelKind 是按（模型, 类型）分组的任务数，仓储层的一行；服务层再折成按模型、按类型两张表。
 type AIStatsModelKind struct {
-	SnapshotLabel string `json:"-"`
-	Model         string `json:"model"` // 模型 key（generation_tasks.model_id）
-	Kind          string `json:"kind"`  // 任务类型：video / image / audio / text
-	Count         int    `json:"count"` // 任务数
+	Model string `json:"model"` // 模型 key（generation_tasks.model_id）
+	Kind  string `json:"kind"`  // 任务类型：video / image / audio / text
+	Count int    `json:"count"` // 任务数
 }
 
 // AIStatsModelCount 是一个模型的调用数。

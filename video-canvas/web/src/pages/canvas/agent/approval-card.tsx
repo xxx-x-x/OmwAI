@@ -1,5 +1,3 @@
-import { gatewayQuote } from "@/utils/pricing/quote";
-import { platformEnabled } from "@/utils/auth/platform";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { motion } from "motion/react";
 import {
@@ -196,7 +194,7 @@ function DecisionCard({ approval, ctl }: { approval: AgentApprovalDto; ctl: Agen
   const options: Option[] = [];
   if (gen) {
     const quote = gen.items.reduce((sum, it, i) => sum + (picks[i] ? it.price * it.count : 0), 0);
-    const short = !platformEnabled && credits !== null && quote > credits.available;
+    const short = credits !== null && quote > credits.available;
     const approve = (): DecideAgentApprovalReq => ({
       decision: "approve",
       items: picks.map((on, index) => ({ index, approve: on, count: gen.items[index].count })),
@@ -204,7 +202,7 @@ function DecisionCard({ approval, ctl }: { approval: AgentApprovalDto; ctl: Agen
     options.push({
       key: "approve",
       label: "批准生成",
-      meta: platformEnabled ? gatewayQuote(quote) : `✦ ${quote}`,
+      meta: `✦ ${quote}`,
       disabled: chosen === 0 || short,
       note: short ? `余额不足（需要 ${quote}，可用 ${credits?.available}）` : undefined,
       decide: () => approve(),
@@ -274,12 +272,12 @@ function DecisionCard({ approval, ctl }: { approval: AgentApprovalDto; ctl: Agen
   } else if (edit) {
     // 短剧助手的修改：批准后才写入；提交任务带积分估价，余额不足时不能批准
     const quote = approval.quote_credits;
-    const short = !platformEnabled && quote > 0 && credits !== null && quote > credits.available;
+    const short = quote > 0 && credits !== null && quote > credits.available;
     options.push(
       {
         key: "approve",
         label: "批准修改",
-        meta: quote > 0 ? (platformEnabled ? gatewayQuote(quote) : `✦ ${quote}`) : undefined,
+        meta: quote > 0 ? `✦ ${quote}` : undefined,
         disabled: short,
         note: short ? `余额不足（需要 ${quote}，可用 ${credits?.available}）` : undefined,
         decide: () => ({ decision: "approve" }),
@@ -459,9 +457,7 @@ function DecisionCard({ approval, ctl }: { approval: AgentApprovalDto; ctl: Agen
                         {gen.items[i].count > 1 && ` × ${gen.items[i].count}`}
                       </span>
                       <span className="text-credit shrink-0 tabular-nums">
-                        {platformEnabled
-                          ? gatewayQuote(gen.items[i].price * gen.items[i].count)
-                          : `✦ ${gen.items[i].price * gen.items[i].count}`}
+                        ✦ {gen.items[i].price * gen.items[i].count}
                       </span>
                     </>
                   )}

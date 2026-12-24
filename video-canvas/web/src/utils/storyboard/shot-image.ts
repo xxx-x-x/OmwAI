@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import type { StoryboardShot } from "@/types";
 import type { PreviewItem } from "@/utils/canvas/preview-items";
 import type { VideoNodeView } from "@/utils/tasks/node-view";
@@ -83,14 +81,7 @@ export function shotPreviewItems(
   return shots.flatMap((shot, i) => {
     const src = srcs[i];
     return src
-      ? [
-          {
-            id: shot.id,
-            src,
-            mediaType: "image",
-            label: i18n.t("storyboard:nodeLabel.shot", { number: formatShotNumber(i + 1) }),
-          },
-        ]
+      ? [{ id: shot.id, src, mediaType: "image", label: `镜头 ${formatShotNumber(i + 1)}` }]
       : [];
   });
 }

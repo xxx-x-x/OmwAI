@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { ArrowRight, Plus, RadioTower } from "lucide-react";
 import { useMemo } from "react";
 
@@ -27,21 +26,20 @@ const MAX_ROWS = 6;
 
 /** 一行右侧的文字：不可用写原因，空闲写“空闲”，否则是 生成中 / 上限 + 排队 / 满载标签 */
 function RowStatus({ row }: { row: LoadRow }) {
-  const { t } = useTranslation("admin");
   if (!row.usable) return <Tag tone={HEALTH_UI_TONE[row.tone] as TagTone}>{row.label}</Tag>;
-  if (row.idle) return <span>{t("screens.idle")}</span>;
+  if (row.idle) return <span>空闲</span>;
   return (
     <>
       <span>
         <b className="text-foreground font-medium tabular-nums">{row.running}</b> /{" "}
-        {row.max || t("screens.unlimited")}
+        {row.max || "不限"}
       </span>
       {row.waiting > 0 && (
         <Tag tone="info" className="tabular-nums">
-          {t("screens.queueCount", { count: row.waiting })}
+          排队 {row.waiting}
         </Tag>
       )}
-      {row.full && row.waiting === 0 && <Tag tone="warning">{t("screens.full")}</Tag>}
+      {row.full && row.waiting === 0 && <Tag tone="warning">满载</Tag>}
     </>
   );
 }
@@ -79,14 +77,13 @@ export function ChannelLoad({
   onOpenChannels: () => void;
   onCreateChannel: (() => void) | null;
 }) {
-  const { t } = useTranslation("admin");
   const rows = useMemo(() => loadRows(channels, loads), [channels, loads]);
   const loading = !catalogReady || status === "loading";
 
   return (
     <Card data-slot="channel-load" className={cn(GLASS_PANEL, "h-full gap-5 py-5")}>
       <CardHeader className="px-5">
-        <CardTitle>{t("screens.channelLoad")}</CardTitle>
+        <CardTitle>渠道负载</CardTitle>
         <CardAction>
           <span
             className={cn(
@@ -98,7 +95,7 @@ export function ChannelLoad({
               aria-hidden
               className={cn("size-1.5 rounded-full", stale ? "bg-amber-500" : "bg-status-success")}
             />
-            {stale ? t("screens.loadStale") : t("screens.refreshInterval")}
+            {stale ? "刷新失败，显示的是旧数据" : "每 15 秒刷新"}
           </span>
         </CardAction>
       </CardHeader>
@@ -110,18 +107,18 @@ export function ChannelLoad({
             <Skeleton className="h-5 rounded-full" />
           </>
         ) : status === "error" ? (
-          <ChartError title={t("screens.channelLoadFailed")} onRetry={onRetry} />
+          <ChartError title="渠道负载加载失败" onRetry={onRetry} />
         ) : rows.length === 0 ? (
           <EmptyState className="flex-1 border-0">
             <EmptyStateIcon>
               <RadioTower />
             </EmptyStateIcon>
-            <EmptyStateTitle>{t("screens.noChannels")}</EmptyStateTitle>
+            <EmptyStateTitle>还没有渠道</EmptyStateTitle>
             {onCreateChannel && (
               <EmptyStateActions>
                 <Button size="sm" variant="outline" onClick={onCreateChannel}>
                   <Plus />
-                  {t("screens.addChannel")}
+                  新建渠道
                 </Button>
               </EmptyStateActions>
             )}
@@ -145,12 +142,7 @@ export function ChannelLoad({
                     className={cn("bg-chrome-hover", !row.usable && "opacity-50")}
                     label={
                       row.usable
-                        ? t("screens.loadDescription", {
-                            name: row.name,
-                            running: row.running,
-                            waiting: row.waiting,
-                            max: row.max || t("screens.unlimited"),
-                          })
+                        ? `${row.name}：生成中 ${row.running}，排队 ${row.waiting}，上限 ${row.max || "不限"}`
                         : `${row.name}：${row.label}`
                     }
                   />
@@ -166,7 +158,7 @@ export function ChannelLoad({
               className="-ml-2 mt-auto self-start rounded-full"
               onClick={onOpenChannels}
             >
-              {t("screens.allChannels", { count: rows.length })}
+              全部 {rows.length} 个渠道
               <ArrowRight />
             </Button>
           </>

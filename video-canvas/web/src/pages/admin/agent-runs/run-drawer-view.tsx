@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { Download, SearchX } from "lucide-react";
 
 import { EmptyState, EmptyStateIcon, EmptyStateTitle } from "@/components/admin-ui/empty-state";
@@ -64,7 +63,6 @@ export function RunDrawerView({
   onRetry,
   expandAll = false,
 }: RunDrawerViewProps) {
-  const { t } = useTranslation("admin");
   if (state.phase === "idle" || state.phase === "loading") return <DrawerSkeleton />;
   if (state.phase === "notfound")
     return (
@@ -72,17 +70,17 @@ export function RunDrawerView({
         <EmptyStateIcon>
           <SearchX />
         </EmptyStateIcon>
-        <EmptyStateTitle>{t("agentRuns.notFound")}</EmptyStateTitle>
+        <EmptyStateTitle>运行不存在</EmptyStateTitle>
       </EmptyState>
     );
   if (state.phase === "error" || !state.detail)
     return (
       <Notice
         tone="danger"
-        title={t("agentRuns.detailsFailed")}
+        title="运行详情加载失败"
         action={
           <Button variant="outline" size="sm" onClick={onRetry}>
-            {t("agentRuns.retry")}
+            重试
           </Button>
         }
       />
@@ -99,16 +97,16 @@ export function RunDrawerView({
         className="bg-popover sticky top-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-y px-4 py-2"
       >
         <Button variant="outline" size="sm" disabled={copying} onClick={onCopyMarkdown}>
-          {copying ? t("agentRuns.copying") : t("agentRuns.copyMarkdown")}
+          {copying ? "复制中…" : "复制为 Markdown"}
         </Button>
         <Button variant="outline" size="sm" onClick={onDownload}>
           <Download />
-          {t("agentRuns.downloadJson")}
+          下载 JSON
         </Button>
       </div>
       <HarnessSection digest={detail.digest} />
       <SignalsSection detail={detail} />
-      <DrawerSection title={t("agentRuns.timeline")}>
+      <DrawerSection title="时间线">
         <RunTimeline
           steps={detail.timeline}
           startMs={Number.isNaN(startMs) ? null : startMs}

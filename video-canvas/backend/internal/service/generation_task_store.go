@@ -11,7 +11,6 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/datatypes"
 
-	"video-canvas/internal/config"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
 	"video-canvas/internal/pkg/logger"
@@ -279,9 +278,6 @@ func (s *GenerationTaskService) writeCanvasCover(ctx context.Context, t *model.G
 
 // settleAmount 按任务快照里的定价算成功时实际扣的积分（不超过冻结额）。快照解析失败时按冻结额扣，不让用户少付也不多付。
 func (s *GenerationTaskService) settleAmount(t *model.GenerationTask, usage *modelcfg.Usage) int {
-	if config.GatewayBilling() {
-		return 0
-	}
 	var snap provider.Snapshot
 	if err := json.Unmarshal(t.ConfigSnapshot, &snap); err != nil {
 		logger.Warn("解析任务快照失败，按冻结额结算", logger.GenRun(t.ID), zap.Error(err))
@@ -380,14 +376,14 @@ func (s *GenerationTaskService) cancel(ctx context.Context, userID, id uint64, f
 	// 状态迁移的前置条件按读到的情况收紧：读到之后任务状态又变了（如进入转存），这次取消不会生效
 	from := model.ActiveTaskStatuses
 	reason := "user_cancel"
-	submitted := false
+	charged := false
 	if !force {
 		if t.Status == model.TaskFinalizing {
-			return nil, errcode.ErrTaskNotCancelable.WithText("errors.task.cancelFinalizing", taskMsgCancelFinalizing, nil)
+			return nil, errcode.ErrTaskNotCancelable.WithMsg(taskMsgCancelFinalizing)
 		}
-		submitted = t.Status != model.TaskPending || t.SubmittedAt != nil
+		charged = t.Status != model.TaskPending || t.SubmittedAt != nil
 		from = []string{model.TaskPending}
-		if submitted {
+		if charged {
 			from = []string{model.TaskPending, model.TaskQueued, model.TaskRunning}
 		}
 	} else {
@@ -400,7 +396,7 @@ func (s *GenerationTaskService) cancel(ctx context.Context, userID, id uint64, f
 		"error_message":           taskMsgCanceled,
 		repository.EventDetailKey: detail,
 	}
-	if submitted && !config.GatewayBilling() {
+	if charged {
 		extra["error_message"] = taskMsgCanceledCharged
 		extra["charged_credits"] = t.Credits
 		detail["charged"] = true
@@ -415,7 +411,7 @@ func (s *GenerationTaskService) cancel(ctx context.Context, userID, id uint64, f
 	s.cancelProvider(ctx, updated)
 	s.publish(ctx, updated)
 	s.writeCanvasNode(ctx, updated, nil)
-	return localizedTaskView(ctx, updated), nil
+	return taskView(updated), nil
 }
 
 // CancelActiveByUser 取消用户全部进行中的正式任务并退还冻结（后台封禁并取消任务用）。
@@ -549,9 +545,6 @@ func chargeOf(t *model.GenerationTask, target string) int {
 // 失败 / 超时全额退回；取消默认全额退回，只有已进入生成的用户取消会带上 charged_credits，按它扣费、不退。
 // 流水 UNIQUE(task_id, type) 保证重复结算只生效一次。
 func settleLedger(ctx context.Context, tx repository.GenerationTaskTx, t *model.GenerationTask, target string) error {
-	if config.GatewayBilling() {
-		return nil
-	}
 	frozen, charge := t.Credits, chargeOf(t, target)
 	entries := []model.CreditLedger{}
 	if charge > 0 || target == model.TaskSucceeded {

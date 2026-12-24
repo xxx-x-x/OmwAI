@@ -1,4 +1,4 @@
-import { useTranslation } from "react-i18next";
+import { useMemo } from "react";
 
 import type { QueueChannel } from "@/api/admin/queue/type";
 import { Tag } from "@/components/admin-ui/tag";
@@ -22,30 +22,29 @@ import { channelRow } from "@/utils/admin/queue";
  * @param idle 整体空闲（没有任务在排队、占用）
  */
 export function ChannelOccupancy({ channels, idle }: { channels: QueueChannel[]; idle: boolean }) {
-  const { t } = useTranslation("admin");
-  const rows = channels.map((channel) => channelRow(channel, t));
+  const rows = useMemo(() => channels.map(channelRow), [channels]);
 
   return (
     <Card className={GLASS_PANEL} data-slot="channel-occupancy" size="sm">
       <CardHeader>
-        <CardTitle>{t("queue.occupancy")}</CardTitle>
+        <CardTitle>渠道占用</CardTitle>
       </CardHeader>
       <CardContent>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t("screens.channel")}</TableHead>
-              <TableHead>{t("queue.occupancyLimit")}</TableHead>
-              <TableHead>{t("queue.waitingSlots")}</TableHead>
-              <TableHead>{t("queue.oldestWait")}</TableHead>
-              <TableHead>{t("screens.status")}</TableHead>
+              <TableHead>渠道</TableHead>
+              <TableHead>占用 / 最大同时生成数</TableHead>
+              <TableHead>等待名额</TableHead>
+              <TableHead>最早等待</TableHead>
+              <TableHead>状态</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {idle || rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={5} className="text-muted-foreground py-6 text-center">
-                  {rows.length === 0 ? t("screens.noChannels") : t("queue.idle")}
+                  {rows.length === 0 ? "还没有渠道" : "当前没有进行中的任务"}
                 </TableCell>
               </TableRow>
             ) : (
@@ -56,7 +55,7 @@ export function ChannelOccupancy({ channels, idle }: { channels: QueueChannel[];
                   <TableCell>
                     {row.waiting > 0 ? (
                       <Tag tone="warning" className="tabular-nums">
-                        {t("queue.waitingCount", { count: row.waiting })}
+                        {row.waiting} 个等待
                       </Tag>
                     ) : (
                       <span className="text-muted-foreground tabular-nums">0</span>
@@ -66,11 +65,7 @@ export function ChannelOccupancy({ channels, idle }: { channels: QueueChannel[];
                     {row.oldestWait ?? "—"}
                   </TableCell>
                   <TableCell>
-                    {row.full ? (
-                      <Tag tone="warning">{t("screens.full")}</Tag>
-                    ) : (
-                      <Tag tone="success">{t("queue.available")}</Tag>
-                    )}
+                    {row.full ? <Tag tone="warning">满载</Tag> : <Tag tone="success">有空位</Tag>}
                   </TableCell>
                 </TableRow>
               ))

@@ -7,7 +7,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"video-canvas/internal/config"
 	"video-canvas/internal/drama"
 	"video-canvas/internal/llmgateway"
 	"video-canvas/internal/model"
@@ -53,12 +52,12 @@ func (s *DramaService) AdaptSegment(ctx context.Context, p *model.DramaProject, 
 		res, err := s.streamText(tryCtx, snap, prompt, func(c context.Context) error { return c.Err() })
 		if err != nil {
 			// 上游返回了错误就带出原文；网络断开、超时这类不把内部错误透给前端，用统一文案。原始错误留给日志（运行收尾行）
-			failure := errcode.ErrDramaAdaptFailed.WithText("errors.drama.adaptNoResult", "转写失败：文本模型没有返回结果，请稍后重试", nil)
+			msg := "文本模型没有返回结果，请稍后重试"
 			if up := upstreamText(err); up != "" {
-				failure = errcode.ErrDramaAdaptFailed.WithText("errors.drama.adaptUpstream", "转写失败：{{reason}}", map[string]any{"reason": up})
+				msg = up
 			}
 			cause := &dramaCallFailure{err: err}
-			return "", 0, "", withCause(failure, cause, dramaErrorType(cause))
+			return "", 0, "", withCause(errcode.ErrDramaAdaptFailed.WithMsg("转写失败："+msg), cause, dramaErrorType(cause))
 		}
 		decoded, err := drama.DecodeOutput("adapt", []byte(res.Text))
 		if err == nil {
@@ -82,7 +81,7 @@ func (s *DramaService) checkAdaptCredits(ctx context.Context, userID uint64, sna
 		return errcode.ErrDramaAdaptFormat
 	}
 	estimate := modelcfg.Quote(snap.Model.Pricing, snap.Model.Capabilities, modelcfg.Spec{PromptChars: utf8.RuneCountInString(prompt), Params: map[string]any{}})
-	if config.GatewayBilling() || estimate <= 0 {
+	if estimate <= 0 {
 		return nil
 	}
 	initial, err := s.dramaInitialCredits(ctx)
@@ -107,9 +106,6 @@ func (s *DramaService) checkAdaptCredits(ctx context.Context, userID uint64, sna
 
 // adaptCost 按实际用量结算一次调用；上游没给用量时按预估收。
 func adaptCost(snap *provider.Snapshot, chars int, res *llmgateway.Result) int {
-	if config.GatewayBilling() {
-		return 0
-	}
 	var usage *modelcfg.Usage
 	if !res.UsageMissing {
 		usage = &modelcfg.Usage{InputTokens: max(0, res.Usage.InputTokens), OutputTokens: max(0, res.Usage.OutputTokens)}

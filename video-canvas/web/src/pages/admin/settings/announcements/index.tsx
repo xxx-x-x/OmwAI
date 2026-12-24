@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Megaphone, Plus } from "lucide-react";
 
 import type { AnnouncementAdminItem } from "@/api/admin/announcement/type";
@@ -36,7 +35,6 @@ type EditorState = { open: boolean; item: AnnouncementAdminItem | null };
  * 请求错误的全局提示由拦截器弹，这里不重复。
  */
 export default function AnnouncementsSettingsPage() {
-  const { t } = useTranslation("admin");
   const admin = useAnnouncementsAdmin();
   const [editor, setEditor] = useState<EditorState>({ open: false, item: null });
   const { items, status } = admin;
@@ -44,9 +42,9 @@ export default function AnnouncementsSettingsPage() {
   const openNew = () => setEditor({ open: true, item: null });
   const askRemove = (item: AnnouncementAdminItem) =>
     void confirm({
-      title: t("announcementRules.confirmDelete"),
-      description: t("announcementRules.confirmDeleteDescription", { title: item.title }),
-      confirmLabel: t("announcementRules.delete"),
+      title: "删除这条公告？",
+      description: `「${item.title}」删除后用户端不再显示，操作审计里会留下记录。`,
+      confirmLabel: "删除",
       destructive: true,
       onConfirm: () => admin.remove(item),
     });
@@ -56,13 +54,13 @@ export default function AnnouncementsSettingsPage() {
       <main className="px-4 py-6 lg:px-6">
         <PageHeader>
           <PageHeaderHeading>
-            <PageHeaderTitle>{t("nav.announcements")}</PageHeaderTitle>
+            <PageHeaderTitle>公告</PageHeaderTitle>
           </PageHeaderHeading>
           {status === "ready" && items.length > 0 && (
             <PageHeaderActions>
               <Button onClick={openNew}>
                 <Plus />
-                {t("announcementRules.newTitle")}
+                新建公告
               </Button>
             </PageHeaderActions>
           )}
@@ -77,11 +75,11 @@ export default function AnnouncementsSettingsPage() {
                 <EmptyStateIcon>
                   <Megaphone />
                 </EmptyStateIcon>
-                <EmptyStateTitle>{t("announcementRules.empty")}</EmptyStateTitle>
+                <EmptyStateTitle>还没有公告</EmptyStateTitle>
                 <EmptyStateActions>
                   <Button onClick={openNew}>
                     <Plus />
-                    {t("announcementRules.newTitle")}
+                    新建公告
                   </Button>
                 </EmptyStateActions>
               </EmptyState>

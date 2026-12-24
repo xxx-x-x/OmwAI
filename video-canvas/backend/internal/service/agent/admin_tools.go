@@ -28,21 +28,6 @@ func (b *AgentBridge) requireAdminRun(ctx context.Context, rc RunContext) error 
 }
 
 func (b *AgentBridge) authorizePlatformRun(ctx context.Context, rc RunContext) error {
-	_, err := b.runPolicy(ctx, rc)
-	return err
-}
-
-func (b *AgentBridge) runPolicy(ctx context.Context, rc RunContext) (string, error) {
-	if err := b.checkRunAccess(ctx, rc); err != nil {
-		return "", err
-	}
-	if rc.Mode != model.AgentModeAdmin && b.d.Agent != nil && b.d.Agent.policy != nil {
-		return b.d.Agent.policy.Check(ctx, rc.ModelKey)
-	}
-	return "", nil
-}
-
-func (b *AgentBridge) checkRunAccess(ctx context.Context, rc RunContext) error {
 	if rc.Mode == model.AgentModeAdmin {
 		return b.requireAdminRun(ctx, rc)
 	}

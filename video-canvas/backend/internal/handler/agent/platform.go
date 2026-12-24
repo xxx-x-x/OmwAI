@@ -15,7 +15,6 @@ import (
 	"video-canvas/internal/handler"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
-	"video-canvas/internal/pkg/i18n"
 	"video-canvas/internal/pkg/idcodec"
 	"video-canvas/internal/pkg/logger"
 	"video-canvas/internal/pkg/response"
@@ -347,7 +346,7 @@ func (h *PlatformHandler) PrepareRun(c *gin.Context) {
 	if c.Request.ContentLength != 0 && !handler.BindJSON(c, &req) {
 		return
 	}
-	out, err := h.svc.PrepareRun(c.Request.Context(), rc, agentsvc.PrepareRequest{Message: req.Message, MaxSteps: req.MaxSteps, Locale: i18n.FromRequest(c.Request)})
+	out, err := h.svc.PrepareRun(c.Request.Context(), rc, agentsvc.PrepareRequest{Message: req.Message, MaxSteps: req.MaxSteps})
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -357,17 +356,7 @@ func (h *PlatformHandler) PrepareRun(c *gin.Context) {
 
 // AgentModels 返回当前可用的 Agent 模型（没有时是空数组）。
 func (h *PlatformHandler) AgentModels(c *gin.Context) {
-	ctx := c.Request.Context()
-	// 模型目录在运行前查询，没有 RunContext；用户由已鉴权的 Agent 服务传递。
-	if raw := c.GetHeader(agentUserHeader); raw != "" {
-		uid, err := strconv.ParseUint(raw, 10, 64)
-		if err != nil || uid == 0 {
-			response.Fail(c, errcode.ErrInvalidParams)
-			return
-		}
-		ctx = logger.WithUser(ctx, uid)
-	}
-	list, err := h.svc.AgentModels(ctx)
+	list, err := h.svc.AgentModels(c.Request.Context())
 	if err != nil {
 		response.Fail(c, err)
 		return

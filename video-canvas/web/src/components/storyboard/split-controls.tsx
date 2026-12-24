@@ -1,5 +1,4 @@
 import { Loader2 } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { ChromeButton, ChromeSeparator } from "@/components/canvas/chrome/chrome";
 import { AgentModelPicker } from "@/components/drama/agent-model-picker";
@@ -13,7 +12,6 @@ import { useStoryboardSplit } from "@/store/storyboard-split";
  * @param id 分镜表节点 id
  */
 export function SplitControls({ id }: { id: string }) {
-  const { t } = useTranslation("storyboard");
   const model = useStoryboardSplit((s) => s.model);
   const setModel = useStoryboardSplit((s) => s.setModel);
   const { reason, busy, trigger } = useStoryboardSplitUi(id);
@@ -24,7 +22,7 @@ export function SplitControls({ id }: { id: string }) {
         value={model}
         variant="chrome"
         onChange={setModel}
-        disabledReason={busy ? () => t("split.inProgress") : undefined}
+        disabledReason={busy ? () => "正在拆分镜" : undefined}
       />
       <ChromeSeparator />
       {/* 禁用的按钮不收鼠标事件，悬停提示挂在外面一层 */}
@@ -33,12 +31,10 @@ export function SplitControls({ id }: { id: string }) {
           onClick={trigger}
           disabled={!!reason}
           aria-busy={busy || undefined}
-          aria-label={busy ? t("split.splitting") : t("split.fromScript")}
+          aria-label={busy ? "拆分中" : "从剧本拆分镜"}
         >
           {busy && <Loader2 className="animate-spin" />}
-          <span className="text-foreground text-sm">
-            {busy ? t("split.splitting") : t("split.fromScript")}
-          </span>
+          <span className="text-foreground text-sm">{busy ? "拆分中" : "从剧本拆分镜"}</span>
         </ChromeButton>
       </span>
     </>

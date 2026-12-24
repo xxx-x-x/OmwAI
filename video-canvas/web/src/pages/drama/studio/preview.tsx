@@ -1,7 +1,6 @@
 import { useSharedWorkspace } from "@/hooks/use-shared-workspace";
 import { AnimatePresence, motion } from "motion/react";
 import { Clapperboard } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { VideoPoster } from "@/components/canvas/media-preview";
 import { EASE_OUT } from "@/lib/motion";
@@ -63,7 +62,6 @@ function Ambient({ src }: { src: string | null }) {
  * 连播用的两个 video 一直挂着（轮播、看故事板时只是藏起来），否则开始连播时拿不到它们。
  */
 export function Preview() {
-  const { t } = useTranslation("presets");
   const shared = useSharedWorkspace();
   const { selected, drama, actions, submitting, segments, view } = useStudio();
   const playback = usePlaybackContext();
@@ -79,7 +77,7 @@ export function Preview() {
     videoNodeId && (!shared || shared.canvas.graph.nodes.some((node) => node.id === videoNodeId));
   return (
     <section
-      aria-label={t("studio.preview")}
+      aria-label="预览"
       className="relative flex h-full w-full min-w-0 flex-col items-center gap-3 overflow-hidden px-5 py-4"
     >
       <Ambient src={showBoard ? null : (shownTake?.asset?.url ?? null)} />
@@ -145,11 +143,9 @@ export function Preview() {
           {playback.active ? (
             <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-between bg-gradient-to-t from-black/70 to-transparent px-3 pt-6 pb-2 font-mono text-[11px] text-white">
               <span>
-                {t("studio.segmentNumber", {
-                  number: String((current?.seq ?? 0) + 1).padStart(2, "0"),
-                })}
+                片段 {String((current?.seq ?? 0) + 1).padStart(2, "0")}
                 <span className="bg-primary/90 text-primary-foreground ml-2 rounded px-1.5 py-px font-sans text-[10px] font-medium">
-                  {t(playback.playing ? "studio.playingContinuously" : "studio.continuousPaused")}
+                  连播{playback.playing ? "中" : "已暂停"}
                 </span>
               </span>
               <span>{current?.seconds}s</span>
@@ -163,7 +159,7 @@ export function Preview() {
                   {String((selected?.seq ?? 0) + 1).padStart(2, "0")}
                 </span>
                 <Clapperboard className="mx-auto mb-1.5 size-5" />
-                {t("studio.noContent")}{" "}
+                还没有生成内容{" "}
               </div>
             </div>
           )}

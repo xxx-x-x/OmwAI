@@ -21,23 +21,3 @@ export const getModels = async (kind: string): Promise<ModelInfo[]> => {
     },
   }));
 };
-
-/**
- * 单个创作任务的网关预估，不支持估价时由生成界面回退为网关结算提示。
- * @param model 创作模型 key
- * @param input 与任务提交相同的输入
- * @param signal 参数变化时取消过期请求
- * @returns 原始 quota，缺少有效金额时为 undefined
- */
-export async function estimateModel(
-  model: string,
-  input: Record<string, unknown>,
-  signal?: AbortSignal,
-) {
-  const data = await service.post<{ credits: number }>(
-    "/models/estimate",
-    { model, input },
-    { silent: true, signal },
-  );
-  return Number.isFinite(data?.credits) && data.credits >= 0 ? data.credits : undefined;
-}

@@ -1,10 +1,8 @@
-import i18n from "i18next";
-
 /** 导入文件大小上限，字节；与后端限制一致，前端先拦一道省得白传 */
 export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 
-/** 文件超过 MAX_IMPORT_BYTES 时给用户的提示；读文件前也要用，所以单独导出。调用时按当前语言翻译 */
-export const importTooLargeMessage = () => i18n.t("canvas:transferFile.tooLarge");
+/** 文件超过 MAX_IMPORT_BYTES 时给用户的提示；读文件前也要用，所以单独导出 */
+export const IMPORT_TOO_LARGE_MESSAGE = "文件过大，上限 10 MB";
 
 /** 导出文件的格式标识，和后端写进文档的 format 一致 */
 const EXPORT_FORMAT = "video-canvas/canvas";
@@ -23,7 +21,7 @@ const INVALID_FILE_NAME_CHARS = /[\\/:*?"<>|\u0000-\u001f\u007f]/g;
  */
 export function exportFileName(title: string): string {
   const name = title.trim().replace(INVALID_FILE_NAME_CHARS, "_");
-  return `${name || i18n.t("canvas:transferFile.untitled")}.canvas.json`;
+  return `${name || "未命名画布"}.canvas.json`;
 }
 
 /**
@@ -60,13 +58,13 @@ export type ImportPrecheckResult =
  * @returns 通过时带解析后的文档，否则带失败原因
  */
 export function precheckImportText(size: number, text: string): ImportPrecheckResult {
-  if (size > MAX_IMPORT_BYTES) return { ok: false, message: importTooLargeMessage() };
+  if (size > MAX_IMPORT_BYTES) return { ok: false, message: IMPORT_TOO_LARGE_MESSAGE };
 
   let document: unknown;
   try {
     document = JSON.parse(text);
   } catch {
-    return { ok: false, message: i18n.t("canvas:transferFile.invalidJson") };
+    return { ok: false, message: "不是有效的 JSON 文件" };
   }
 
   if (
@@ -75,12 +73,12 @@ export function precheckImportText(size: number, text: string): ImportPrecheckRe
     Array.isArray(document) ||
     (document as { format?: unknown }).format !== EXPORT_FORMAT
   ) {
-    return { ok: false, message: i18n.t("canvas:transferFile.notCanvasFile") };
+    return { ok: false, message: "不是本系统导出的画布文件" };
   }
 
   const { version } = document as { version?: unknown };
   if (typeof version !== "number" || version > SUPPORTED_VERSION) {
-    return { ok: false, message: i18n.t("canvas:transferFile.newerVersion") };
+    return { ok: false, message: "文件来自更新版本，请升级后再导入" };
   }
 
   return { ok: true, document };

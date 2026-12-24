@@ -296,36 +296,6 @@ func TestGenerationTaskRepo_Idempotency(t *testing.T) {
 	})
 }
 
-func TestGatewayBillingSubmissionLock(t *testing.T) {
-	db := gtTestDB(t)
-	ctx := t.Context()
-	user := gtNewUserID()
-	first := db.WithContext(ctx).Begin()
-	if first.Error != nil {
-		t.Fatal(first.Error)
-	}
-	defer first.Rollback()
-	if err := NewGenerationTaskRepository(first).LockGenerationUser(ctx, user); err != nil {
-		t.Fatal(err)
-	}
-	second := db.WithContext(ctx).Begin()
-	if second.Error != nil {
-		t.Fatal(second.Error)
-	}
-	defer second.Rollback()
-	if err := second.Exec("SET LOCAL lock_timeout = '500ms'").Error; err != nil {
-		t.Fatal(err)
-	}
-	repo := NewGenerationTaskRepository(second)
-	if err := repo.LockGenerationUser(ctx, user+1); err != nil {
-		t.Fatalf("不同用户不应串行：%v", err)
-	}
-	var sqlErr interface{ SQLState() string }
-	if err := repo.LockGenerationUser(ctx, user); !errors.As(err, &sqlErr) || sqlErr.SQLState() != "55P03" {
-		t.Fatalf("同一用户应等待事务锁直至超时：%v", err)
-	}
-}
-
 func TestGenerationTaskRepo_Credit(t *testing.T) {
 	ctx := context.Background()
 	db := gtTestDB(t)

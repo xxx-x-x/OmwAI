@@ -1,8 +1,4 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { gatewayQuote } from "@/utils/pricing/quote";
 import { motion } from "motion/react";
-import { useTranslation } from "react-i18next";
-import i18n from "i18next";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Copy, Languages, Loader2, RefreshCw, RotateCcw, TriangleAlert } from "lucide-react";
@@ -33,9 +29,9 @@ type LoadState =
 async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
-    toast.success(i18n.t("home:marketingPage.promptCopied"));
+    toast.success("已复制");
   } catch {
-    toast.error(i18n.t("home:marketingPage.copyFailed"));
+    toast.error("复制失败，请手动选中复制");
   }
 }
 
@@ -53,7 +49,6 @@ export function PromptPanel({
   script: Script;
   round: Round;
 }) {
-  const { t } = useTranslation("home");
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const videoModel = round.settings.videoModel;
 
@@ -76,10 +71,10 @@ export function PromptPanel({
           {state.status === "loading" ? (
             <span className="text-muted-foreground inline-flex items-center gap-2">
               <Loader2 className="size-3.5 animate-spin" />
-              {t("marketingPage.promptLoading")}
+              拼装中
             </span>
           ) : (
-            <span className="text-destructive">{t("marketingPage.promptLoadFailed")}</span>
+            <span className="text-destructive">提示词加载失败</span>
           )}
         </pre>
       </div>
@@ -98,7 +93,7 @@ export function PromptPanel({
           />
           <Button variant="ghost" size="sm" onClick={() => void copyText(state.data.prompt)}>
             <Copy />
-            {t("marketingPage.promptCopy")}
+            复制
           </Button>
         </div>
         <SourceEditor
@@ -136,7 +131,6 @@ function SourceEditor({
   disabled?: boolean;
   onChange: (data: ScriptPrompt) => void;
 }) {
-  const { t } = useTranslation("home");
   const save = async (draft: string) => {
     const next = await editMarketingPrompt(scriptId, data.format, draft);
     // H3 的转写报价随原稿变
@@ -148,14 +142,14 @@ function SourceEditor({
       {data.edited && data.stale && (
         <div className="text-status-warning bg-status-warning/10 flex items-center gap-2 rounded-xl px-3 py-2 text-xs [&_svg]:size-3.5">
           <TriangleAlert />
-          {t("marketingPage.promptStale")}
+          脚本已修改，提示词未同步
         </div>
       )}
       <PromptEditor
         key={data.prompt}
         prompt={data.prompt}
         disabled={disabled}
-        savedText={t("marketingPage.promptSaved")}
+        savedText="提示词已保存"
         onSave={save}
         onSaved={onChange}
       />
@@ -177,7 +171,6 @@ function RestoreSourceButton({
   disabled?: boolean;
   onChange: (data: ScriptPrompt) => void;
 }) {
-  const { t } = useTranslation("home");
   const [busy, setBusy] = useState(false);
   if (!data.edited) return null;
   const restore = async () => {
@@ -200,7 +193,7 @@ function RestoreSourceButton({
       onClick={() => void restore()}
     >
       {busy ? <Loader2 className="animate-spin" /> : <RotateCcw />}
-      {t("marketingPage.restorePrompt")}
+      按脚本重新生成
     </Button>
   );
 }
@@ -219,7 +212,6 @@ function AdaptPanel({
   data: ScriptPrompt;
   onChange: (data: ScriptPrompt) => void;
 }) {
-  const { t } = useTranslation("home");
   const adaptation = data.adaptation;
   const [view, setView] = useState<View>(adaptation ? "adapted" : "source");
   const [busy, setBusy] = useState(false);
@@ -240,24 +232,19 @@ function AdaptPanel({
     }
   }, [onChange, projectId, script.id, videoModel]);
 
-  const credits =
-    data.adaptCredits > 0
-      ? platformEnabled
-        ? gatewayQuote(data.adaptCredits)
-        : `✦${data.adaptCredits}`
-      : "";
+  const credits = data.adaptCredits > 0 ? `✦${data.adaptCredits}` : "";
   return (
     <div className="grid gap-2.5 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <div
           role="tablist"
-          aria-label={t("marketingPage.promptFormat")}
+          aria-label="提示词格式"
           className="bg-chrome ring-chrome-border relative flex rounded-full p-0.5 ring-1"
         >
           {(
             [
-              ["source", t("marketingPage.sourcePrompt")],
-              ["adapted", t("marketingPage.adaptedPrompt")],
+              ["source", "原稿 · Seedance"],
+              ["adapted", "转写 · H3"],
             ] as const
           ).map(([value, text]) => (
             <button
@@ -296,8 +283,8 @@ function AdaptPanel({
         <Button
           variant="ghost"
           size="sm"
-          title={t("marketingPage.promptCopy")}
-          aria-label={t("marketingPage.promptCopy")}
+          title="复制"
+          aria-label="复制"
           onClick={() =>
             void copyText(view === "source" ? data.prompt : (adaptation?.prompt ?? ""))
           }
@@ -313,7 +300,7 @@ function AdaptPanel({
             onClick={() => void run()}
           >
             {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-            {t("marketingPage.rewrite")}
+            重新转写
             {credits && <span className="tabular-nums opacity-70">{credits}</span>}
           </Button>
         )}
@@ -332,14 +319,14 @@ function AdaptPanel({
           {adaptation.stale && !busy && (
             <div className="text-status-warning bg-status-warning/10 flex items-center gap-2 rounded-xl px-3 py-2 text-xs [&_svg]:size-3.5">
               <TriangleAlert />
-              {t("marketingPage.sourceStale")}
+              原稿已修改
             </div>
           )}
           <PromptEditor
             key={adaptation.updatedAt}
             prompt={adaptation.prompt}
             disabled={busy}
-            savedText={t("marketingPage.adaptedSaved")}
+            savedText="转写稿已保存"
             onSave={(draft) => editMarketingAdaptation(script.id, draft)}
             onSaved={onChange}
           />
@@ -347,7 +334,7 @@ function AdaptPanel({
       ) : (
         <div className="bg-chrome-hover text-muted-foreground grid min-h-36 place-items-center content-center gap-3 rounded-[18px] px-4 py-8 text-sm">
           {busy ? <Loader2 className="size-6 animate-spin" /> : <Languages className="size-6" />}
-          <span>{busy ? t("marketingPage.transcribing") : t("marketingPage.noAdaptedPrompt")}</span>
+          <span>{busy ? "正在转写为 H3" : "还没有 H3 转写稿"}</span>
           {!busy && (
             <Button
               size="sm"
@@ -356,7 +343,7 @@ function AdaptPanel({
               disabled={locked}
               onClick={() => void run()}
             >
-              {t("marketingPage.transcribe")}
+              转写为 H3
               {credits && <span className="tabular-nums opacity-70">{credits}</span>}
             </Button>
           )}
@@ -380,7 +367,6 @@ function PromptEditor({
   onSave: (draft: string) => Promise<ScriptPrompt>;
   onSaved: (data: ScriptPrompt) => void;
 }) {
-  const { t } = useTranslation("home");
   const [draft, setDraft] = useState(prompt);
   const [saving, setSaving] = useState(false);
   const save = async () => {
@@ -405,11 +391,11 @@ function PromptEditor({
       {draft !== prompt && (
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(prompt)}>
-            {t("marketingPage.restore")}
+            还原
           </Button>
           <Button size="sm" disabled={saving || !draft.trim()} onClick={() => void save()}>
             {saving && <Loader2 className="animate-spin" />}
-            {t("marketingPage.save")}
+            保存
           </Button>
         </div>
       )}
@@ -419,21 +405,15 @@ function PromptEditor({
 
 /** 转写标签上的状态：转圈 = 转写中，绿点 = 最新，黄点 + 已过期 */
 function AdaptDot({ busy, adaptation }: { busy: boolean; adaptation: ScriptPrompt["adaptation"] }) {
-  const { t } = useTranslation("home");
   if (busy) return <Loader2 className="relative size-3 animate-spin" />;
   if (!adaptation) return null;
   if (adaptation.stale) {
     return (
       <span className="text-status-warning relative flex items-center gap-1">
         <span className="bg-status-warning size-1.5 rounded-full" />
-        {t("marketingPage.expired")}
+        已过期
       </span>
     );
   }
-  return (
-    <span
-      aria-label={t("marketingPage.latest")}
-      className="bg-status-success relative size-1.5 rounded-full"
-    />
-  );
+  return <span aria-label="最新" className="bg-status-success relative size-1.5 rounded-full" />;
 }

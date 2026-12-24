@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ShoppingBag, X } from "lucide-react";
@@ -106,7 +105,6 @@ function Columns({
  * 创作台：轮次与选中项的初始化、跟随（新开一轮自动切过去、脚本被替换时回落）、快捷键与三栏布局。
  */
 function Workbench({ project }: { project: Project }) {
-  const { t } = useTranslation("home");
   const actions = useMarketingActions(project);
   const available = useCreditsStore((state) => state.credits?.available ?? null);
   const { round, selection, script } = useWorkbenchTarget(project.id);
@@ -242,8 +240,8 @@ function Workbench({ project }: { project: Project }) {
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={t("marketingPage.collapse")}
-              title={t("marketingPage.collapseEsc")}
+              aria-label="收起"
+              title="收起（Esc）"
               onClick={() => setComposerOpen(false)}
             >
               <X />
@@ -284,10 +282,9 @@ function Workbench({ project }: { project: Project }) {
  * 数据读本地缓存，进页面拉一次，之后靠 WebSocket 推送；断线重连后重新拉详情对账。
  */
 export default function MarketingDetailPage() {
-  const { t } = useTranslation("home");
   const { id } = useParams();
   const { project, status, reload } = useMarketingProject(id);
-  usePageTitle(formatPageTitle(project?.title, t("marketingPage.studioName")));
+  usePageTitle(formatPageTitle(project?.title, "营销工作室"));
 
   // 离开页面或换项目时清空视图状态（选中项、模式、时间）。只在清理阶段做：
   // 父组件的 effect 晚于子组件执行，进页面时清空会冲掉创作台刚选好的轮次
@@ -301,10 +298,10 @@ export default function MarketingDetailPage() {
       <div className={cn(ROOT_CLASS, "items-center justify-center")}>
         <div className="text-muted-foreground flex flex-col items-center gap-3 text-sm">
           <ShoppingBag className="size-8 opacity-50" />
-          {t("marketingPage.detailLoadFailed")}
+          营销片不存在或加载失败
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => void reload()}>
-              {t("marketingPage.retry")}
+              重试
             </Button>
             <Button
               variant="outline"
@@ -312,7 +309,7 @@ export default function MarketingDetailPage() {
               nativeButton={false}
               render={<Link to="/marketing" />}
             >
-              {t("marketingPage.backToStudio")}
+              返回营销工作室
             </Button>
           </div>
         </div>
@@ -326,17 +323,9 @@ export default function MarketingDetailPage() {
     <FocusLoader
       icon={<Logo size={56} animated />}
       plainIcon
-      title={t("common:brand.name")}
-      subtitle={
-        project
-          ? t("marketingPage.openingTitle", { title: project.title })
-          : t("marketingPage.opening")
-      }
-      label={
-        project
-          ? t("marketingPage.openingLabel", { title: project.title })
-          : t("marketingPage.opening")
-      }
+      title="连镜"
+      subtitle={project ? `正在打开「${project.title}」` : "正在打开营销片"}
+      label={project ? `正在打开营销片「${project.title}」` : "正在打开营销片"}
       ready={!!project}
       onOpen={noop}
       onDone={onLoaderDone}

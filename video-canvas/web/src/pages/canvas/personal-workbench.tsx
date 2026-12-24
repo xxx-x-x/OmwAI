@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useCanvasEditor } from "@/components/canvas-editor/editor-api";
 import { createPersonalCanvasSession } from "@/hooks/canvas-session-factories";
@@ -29,7 +28,7 @@ function useLeavePersonalCanvas(
   return useCallback(async () => {
     const current = callbacks.current;
     if (!(await current.saveNow())) {
-      canvasNotice("error", i18n.t("collab:page.leaveSaveFailed"), { id: "leave-save-failed" });
+      canvasNotice("error", "还有内容没保存上，已留在当前画布", { id: "leave-save-failed" });
       return;
     }
     current.navigate("/");

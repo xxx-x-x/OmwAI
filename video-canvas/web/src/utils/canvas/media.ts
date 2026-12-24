@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import { UPLOAD_SIZE_LIMIT } from "@/constants/canvas";
 import type { MediaType, UploadTaken } from "@/types";
 
@@ -25,11 +23,11 @@ function getMediaType(file: File): MediaType | null {
  */
 export function takeUploadFile(file: File): UploadTaken {
   const mediaType = getMediaType(file);
-  if (!mediaType) return { error: i18n.t("canvas:media.unsupportedType") };
+  if (!mediaType) return { error: "只收图片、视频和音频，换个文件试试" };
 
   const limit = UPLOAD_SIZE_LIMIT[mediaType];
   if (file.size > limit) {
-    return { error: i18n.t("canvas:media.tooLarge", { size: Math.round(limit / 1024 / 1024) }) };
+    return { error: `文件超过 ${Math.round(limit / 1024 / 1024)}MB，换个小点的` };
   }
 
   return { mediaType };

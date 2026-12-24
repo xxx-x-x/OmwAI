@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useReactFlow } from "@xyflow/react";
-import i18n from "i18next";
 import { toast } from "sonner";
 
 import { uploadAsset } from "@/api/asset";
@@ -102,7 +101,7 @@ export function useShotImageUpload(storyboardId: string) {
       }
       const linked = linkedImageNode(shotId);
       if (linked && isGenerating(linked.data)) {
-        toast.error(i18n.t("storyboard:upload.generating"));
+        toast.error("这一镜的分镜图正在生成，生成完再上传");
         return;
       }
       running.current.add(shotId);

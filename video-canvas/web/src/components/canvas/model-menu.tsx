@@ -1,8 +1,6 @@
-import { platformEnabled } from "@/utils/auth/platform";
 import { ChevronDown } from "lucide-react";
 
 import { VendorAvatar } from "@/components/admin-ui/vendor-avatar";
-import { useTranslation } from "react-i18next";
 import { ModelLogo } from "@/components/model-logo";
 import {
   DropdownMenu,
@@ -52,7 +50,6 @@ export function ModelMenu({
   className?: string;
   side?: "top" | "bottom";
 }) {
-  const { t } = useTranslation();
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
@@ -106,8 +103,7 @@ export function ModelMenu({
                   )}
                 </span>
                 <span className="text-muted-foreground ml-auto text-xs">
-                  {item.priceLabel ||
-                    (platformEnabled ? t("platform.settlement") : `${item.credits} 积分`)}
+                  {item.priceLabel ?? `${item.credits} 积分`}
                 </span>
               </DropdownMenuRadioItem>
             ))}

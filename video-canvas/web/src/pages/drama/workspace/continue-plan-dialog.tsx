@@ -1,5 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { gatewayQuote } from "@/utils/pricing/quote";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 
@@ -151,14 +149,7 @@ export function ContinueBody({ onClose }: { onClose: () => void }) {
         <span className="shrink-0 text-xs tabular-nums">
           {est ? (
             <>
-              {platformEnabled ? (
-                gatewayQuote(est.credits)
-              ) : (
-                <>
-                  约 <b className="text-credit text-sm">{est.credits.toLocaleString("en-US")}</b>{" "}
-                  积分
-                </>
-              )}
+              约 <b className="text-credit text-sm">{est.credits.toLocaleString("en-US")}</b> 积分
             </>
           ) : estimate && "error" in estimate ? (
             <span className="text-destructive">{estimate.error}</span>

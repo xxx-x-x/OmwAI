@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import { ANIMATED_EDGE_OPTIONS } from "@/constants/canvas";
 import type { CanvasEdge, CanvasNode, FlowNode } from "@/types";
 
@@ -45,7 +43,7 @@ export function buildDirectorExportNodes(input: {
     const size = nodeFrameSize(item.aspect);
     const { x, y } = placeBeside({ source, nodes: occupied, size });
     const label = newNodeLabel(
-      `${source.data.label}·${item.cameraName}${item.kind === "image" ? i18n.t("canvas:directorExport.firstFrameSuffix") : ""}`,
+      `${source.data.label}·${item.cameraName}${item.kind === "image" ? "·首帧" : ""}`,
       labels,
     );
     labels.push(label);

@@ -1,6 +1,5 @@
 import { useRef, type ChangeEvent } from "react";
 import { FileUp } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 
@@ -17,7 +16,6 @@ export function ImportCanvasButton({
   importing: boolean;
   onPick: (file: File) => void;
 }) {
-  const { t } = useTranslation("home");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -34,7 +32,7 @@ export function ImportCanvasButton({
         type="file"
         accept=".json,application/json"
         className="hidden"
-        aria-label={t("importCanvas.pickFile")}
+        aria-label="选择画布文件"
         onChange={handleChange}
       />
       <Button
@@ -44,7 +42,7 @@ export function ImportCanvasButton({
         onClick={() => inputRef.current?.click()}
       >
         <FileUp />
-        {t("importCanvas.button")}
+        导入画布
       </Button>
     </>
   );

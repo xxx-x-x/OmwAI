@@ -1,5 +1,4 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -33,7 +32,6 @@ function DataTablePagination({
   onPageSizeChange: (size: number) => void;
   className?: string;
 }) {
-  const { t } = useTranslation("admin");
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const pageNumbers = getPageNumbers(page, totalPages);
   const canPrev = page > 1;
@@ -53,7 +51,7 @@ function DataTablePagination({
             value={String(pageSize)}
             onValueChange={(value) => value && onPageSizeChange(Number(value))}
           >
-            <SelectTrigger className="h-8 w-[4.5rem]" aria-label={t("shared.pageSize")}>
+            <SelectTrigger className="h-8 w-[4.5rem]" aria-label="每页条数">
               <SelectValue />
             </SelectTrigger>
             <SelectContent side="top" alignItemWithTrigger={false}>
@@ -64,16 +62,14 @@ function DataTablePagination({
               ))}
             </SelectContent>
           </Select>
-          <p className="hidden text-sm font-medium sm:block">{t("shared.pageSize")}</p>
+          <p className="hidden text-sm font-medium sm:block">每页条数</p>
         </div>
-        <span className="text-muted-foreground text-sm tabular-nums">
-          {t("shared.totalItems", { total })}
-        </span>
+        <span className="text-muted-foreground text-sm tabular-nums">共 {total} 条</span>
       </div>
 
       <div className="flex items-center gap-4 lg:gap-8">
         <div className="flex min-w-24 items-center justify-center text-sm font-medium tabular-nums">
-          {t("shared.pageOf", { page, totalPages })}
+          第 {page} / {totalPages} 页
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -82,7 +78,7 @@ function DataTablePagination({
             onClick={() => onPageChange(1)}
             disabled={!canPrev}
           >
-            <span className="sr-only">{t("shared.firstPage")}</span>
+            <span className="sr-only">第一页</span>
             <ChevronsLeft />
           </Button>
           <Button
@@ -91,7 +87,7 @@ function DataTablePagination({
             onClick={() => onPageChange(page - 1)}
             disabled={!canPrev}
           >
-            <span className="sr-only">{t("shared.previousPage")}</span>
+            <span className="sr-only">上一页</span>
             <ChevronLeft />
           </Button>
           {pageNumbers.map((number, index) =>
@@ -109,7 +105,7 @@ function DataTablePagination({
                 className="h-8 min-w-8 px-2 max-sm:hidden"
                 onClick={() => onPageChange(number)}
               >
-                <span className="sr-only">{t("shared.pageOf", { page: number, totalPages })}</span>
+                <span className="sr-only">第 {number} 页</span>
                 {number}
               </Button>
             ),
@@ -120,7 +116,7 @@ function DataTablePagination({
             onClick={() => onPageChange(page + 1)}
             disabled={!canNext}
           >
-            <span className="sr-only">{t("shared.nextPage")}</span>
+            <span className="sr-only">下一页</span>
             <ChevronRight />
           </Button>
           <Button
@@ -129,7 +125,7 @@ function DataTablePagination({
             onClick={() => onPageChange(totalPages)}
             disabled={!canNext}
           >
-            <span className="sr-only">{t("shared.lastPage")}</span>
+            <span className="sr-only">最后一页</span>
             <ChevronsRight />
           </Button>
         </div>

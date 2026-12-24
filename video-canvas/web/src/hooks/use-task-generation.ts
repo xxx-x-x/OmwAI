@@ -1,4 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
 import { useCallback, useRef, useState } from "react";
 import { useReactFlow } from "@xyflow/react";
 import { toast } from "sonner";
@@ -123,7 +122,6 @@ export function useTaskGeneration(nodeId: string, nodeKind: TaskNodeKind, collab
         for (const item of items) {
           if (
             item.task &&
-            !platformEnabled &&
             args.expectedCredits !== undefined &&
             item.task.credits !== args.expectedCredits
           ) {

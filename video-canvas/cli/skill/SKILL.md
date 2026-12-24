@@ -89,8 +89,6 @@ vc credits                                     # 余额 / 冻结 / 可用
 
 用户提到的模型不在清单里，就如实说「当前站点没有这个模型」，并给出 `model list` 里的候选。
 
-检查画幅、时长、音轨时用 `vc canvas media inspect <画布> <节点> --json`，先对照返回的 `assetId`。已知素材编号可直接用 `--asset ID`。封面不算视频流，探测结果不能保证完整解码。
-
 **本地文件先上传再引用**：`generate` 的 `--ref-*` 只认纯数字素材 id，不认本地路径。手里有图片 / 视频 / 音频文件时先传：
 
 ```bash
@@ -153,9 +151,7 @@ vc generate video --model <模型> --prompt "..." --canvas <画布> --node <节�
 
 - 复杂参数用 `--input '<json>'`、`--input @file.json` 或 `--input -`（读标准输入）。
 
-**临时任务不回填画布**。省略 `--canvas` 和 `--node` 时，用 `vc task get <任务号>` 查看结果，或用 `vc task wait <任务号>` 等待完成。
-
-**同时指定 `--canvas` 和 `--node` 时**，生成成功后服务端把产物写进节点并推 `canvas.patch`，
+**产物由服务端写回节点**：任务进入终态后，服务端把产物写进节点并推 `canvas.patch`，
 已打开的编辑器直接合并。所以提交成功后节点会自己长出结果，**不需要**也用不着 `canvas node set`
 去改 `src` / `assetId` / `outputs`（CLI 也不提供这些字段）。刚提交完节点还是空的，是任务还没跑完，
 用 `task get` 看状态，**不要重投**——重投会再冻结一次积分。

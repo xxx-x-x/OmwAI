@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import type { Segment, SegmentTake } from "@/api/drama/type";
 
 /** 按 seq 排序（不改原数组） */
@@ -99,5 +98,5 @@ export async function runBatch(
 export function latestError(segment: Segment): string | null {
   if (segment.status !== "error") return null;
   const failed = [...segment.takes].reverse().find((take) => take.status === "failed");
-  return failed?.errorMessage || i18n.t("home:marketingPage.generationFailed");
+  return failed?.errorMessage || "生成失败";
 }

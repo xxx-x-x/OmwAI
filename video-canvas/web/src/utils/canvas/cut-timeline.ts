@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import type { AssetDto } from "@/api/asset/type";
 import { clipLength, MAX_IMAGE_MS, timelineEnd } from "@/components/timeline-editor/model";
 import type { EditorClip, ClipMedia, EditorTimeline } from "@/components/timeline-editor/types";
@@ -70,7 +68,7 @@ export function cutMedia(clip: EditorClip): ClipMedia {
   return {
     state: url || clip.type === "text" ? "ready" : "broken",
     url,
-    label: clip.text?.text || host?.label || i18n.t("canvas:cutTimeline.broken"),
+    label: clip.text?.text || host?.label || "素材已失效",
     durationMs: host?.durationMs || clipLength(clip),
     thumbUrl: url && clip.type !== "text" ? thumbUrlOf(url, clip.type) : null,
   };
@@ -86,7 +84,7 @@ export function cutMediaForCanvas(clip: EditorClip, source?: CanvasNodeData): Cl
       state: source ? "placeholder" : "broken",
       url: null,
       durationMs: host.durationMs || clipLength(clip),
-      label: source?.label || host.label || i18n.t("canvas:cutTimeline.noAdopted"),
+      label: source?.label || host.label || "暂无采用版本",
       thumbUrl: null,
     };
   }
@@ -95,7 +93,7 @@ export function cutMediaForCanvas(clip: EditorClip, source?: CanvasNodeData): Cl
     state: "ready",
     url: output.src,
     durationMs: host.durationMs || clipLength(clip),
-    label: host.label || i18n.t("canvas:cutTimeline.canvasMedia"),
+    label: host.label || "画布素材",
     thumbUrl: thumbUrlOf(output.src, mediaKind),
   };
 }

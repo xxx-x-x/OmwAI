@@ -1,5 +1,3 @@
-import { useTranslation } from "react-i18next";
-import i18n from "i18next";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
@@ -53,24 +51,9 @@ const dropDraft = (id: number) => {
 };
 
 const MODES: { value: CreditMode; label: string }[] = [
-  {
-    value: "add",
-    get label() {
-      return i18n.t("admin:userManagement.add");
-    },
-  },
-  {
-    value: "sub",
-    get label() {
-      return i18n.t("admin:userManagement.deduct");
-    },
-  },
-  {
-    value: "set",
-    get label() {
-      return i18n.t("admin:userManagement.set");
-    },
-  },
+  { value: "add", label: "增加" },
+  { value: "sub", label: "扣减" },
+  { value: "set", label: "设为" },
 ];
 
 /**
@@ -125,7 +108,6 @@ function CreditForm({
   actions: UserActions;
   onDone: () => void;
 }) {
-  const { t } = useTranslation("admin");
   const [initial] = useState(() => loadDraft(user.id));
   const [mode, setMode] = useState(initial.mode);
   const [amount, setAmount] = useState(initial.amount);
@@ -164,14 +146,12 @@ function CreditForm({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-sm font-medium">
-          {t("userManagement.adjustCreditsName", { name: user.username })}
-        </span>
+        <span className="min-w-0 truncate text-sm font-medium">调整积分 · {user.username}</span>
         <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-          {t("userManagement.availableAmount", { amount: user.available })}
+          可用 {user.available}
         </span>
       </div>
-      <Segmented aria-label={t("userManagement.adjustMode")} className="w-full">
+      <Segmented aria-label="调整方式" className="w-full">
         {MODES.map((item) => (
           <SegmentedItem
             key={item.value}
@@ -216,11 +196,9 @@ function CreditForm({
         inputMode="numeric"
         autoComplete="off"
         maxLength={9}
-        aria-label={
-          mode === "set" ? t("userManagement.setAvailable") : t("userManagement.creditAmount")
-        }
+        aria-label={mode === "set" ? "把可用积分设为" : "积分数值"}
         aria-invalid={!!preview.error}
-        placeholder={mode === "set" ? t("userManagement.setAvailable") : t("userManagement.amount")}
+        placeholder={mode === "set" ? "把可用积分设为" : "数值"}
         value={amount}
         disabled={busy}
         className="font-mono tabular-nums"
@@ -233,10 +211,10 @@ function CreditForm({
       />
       <Input
         ref={noteRef}
-        aria-label={t("userManagement.note")}
+        aria-label="备注"
         autoComplete="off"
         maxLength={NOTE_MAX}
-        placeholder={t("userManagement.notePlaceholder")}
+        placeholder="备注（必填，用户可见）"
         value={note}
         disabled={busy}
         onChange={(event) => {
@@ -256,7 +234,7 @@ function CreditForm({
           {preview.error ? (
             preview.error
           ) : preview.after === null ? (
-            t("userManagement.previewHint")
+            "输入数值查看结果"
           ) : (
             <>
               {user.available} → <b className="text-foreground font-semibold">{preview.after}</b>
@@ -267,11 +245,11 @@ function CreditForm({
           {busy ? (
             <>
               <Loader2 className="animate-spin" />
-              {t("userManagement.submitting")}
+              提交中
             </>
           ) : (
             <>
-              {t("userManagement.confirm")}
+              确认
               <span className="rounded border border-current/40 px-1 text-[11px] opacity-60">
                 ⏎
               </span>

@@ -2,7 +2,6 @@ package service_test
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +10,6 @@ import (
 	"video-canvas/internal/llmgateway"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
-	"video-canvas/internal/pkg/i18n"
 	"video-canvas/internal/service"
 	"video-canvas/internal/service/dramasegmentfake"
 )
@@ -244,13 +242,6 @@ func TestDramaServiceAdaptSegment(t *testing.T) {
 		s, _ := dramaTestService(r, &dramaTextStreamer{failAt: 1, failErr: up}, nil)
 		_, _, _, err := s.AdaptSegment(ctx, &r.project, "generic", in)
 		segmentCode(t, err, errcode.ErrDramaAdaptFailed.Code)
-		var business *errcode.Error
-		if !errors.As(err, &business) {
-			t.Fatal(err)
-		}
-		if got := i18n.T(i18n.EnUS, business.Key, business.Msg, business.Params); got != "Prompt adaptation failed: context length exceeded" {
-			t.Errorf("English message = %q", got)
-		}
 		if !strings.Contains(err.Error(), "context length exceeded") {
 			t.Fatalf("应带出上游原文：%v", err)
 		}

@@ -1,4 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
 import { useState } from "react";
 import { Cpu, Frame, Plug, SlidersHorizontal } from "lucide-react";
 import { cn } from "cn";
@@ -72,9 +71,7 @@ export function SettingsDialog({
   const resetSettings = useSettingsStore((state) => state.resetSettings);
   const [section, setSection] = useState<SectionValue>("canvas");
   // 服务端下发清单的种类由平台统一托管，不支持自定义模型；一个能自定义的种类都没有时整栏不显示
-  const customKinds = platformEnabled
-    ? []
-    : modelGroups.filter((group) => !isRemoteModelKind(group.kind));
+  const customKinds = modelGroups.filter((group) => !isRemoteModelKind(group.kind));
   const sections = SECTIONS.filter((item) => {
     if (item.value === "model") return showModelSettings;
     if (item.value === "custom") return showModelSettings && customKinds.length > 0;

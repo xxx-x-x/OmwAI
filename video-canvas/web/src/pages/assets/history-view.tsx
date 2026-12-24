@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -54,6 +53,20 @@ const LIBRARY_API: LibraryApi = { addToLibrary, moveLibraryItem, removeLibraryIt
 /** 从生成历史删除用到的接口 */
 const HISTORY_API: HistoryApi = { hideGeneratedAsset };
 
+/** 时间下拉的选项 */
+const RANGE_OPTIONS: { value: TimeRange; label: string }[] = [
+  { value: "all", label: "全部时间" },
+  { value: "today", label: "今天" },
+  { value: "week", label: "近 7 天" },
+  { value: "month", label: "近 30 天" },
+];
+
+/** 排序下拉的选项 */
+const ORDER_OPTIONS = [
+  { value: "desc", label: "最新优先" },
+  { value: "asc", label: "最早优先" },
+];
+
 /**
  * 资产页「生成历史」：首页对话与所有画布生成的素材，按图片 / 视频 / 音频分标签，
  * 可按来源、时间、排序、提示词筛选，滚动到底加载下一页。
@@ -62,7 +75,6 @@ const HISTORY_API: HistoryApi = { hideGeneratedAsset };
  * 筛选和搜索都在一条半透明工具条里，素材按真实画幅排成瀑布流。
  */
 export function HistoryView() {
-  const { t } = useTranslation("editor");
   const [kind, setKind] = useState<AssetKind>("image");
   /** 标签上选中的类型：点了立刻高亮，列表等页面平滑滚回顶部后再换（kind） */
   const [tabKind, setTabKind] = useState<AssetKind>("image");
@@ -96,24 +108,23 @@ export function HistoryView() {
       items.map((item) => ({
         id: item.asset.id,
         asset: item.asset,
-        label: item.prompt || item.asset.fileName || t("assetsUi.generated"),
+        label: item.prompt || item.asset.fileName || "生成结果",
       })),
-    [items, t],
+    [items],
   );
 
   /** 加入资产库；失败（请求层已弹提示）抛出，让选择器保持打开 */
   const add = async (item: GeneratedItemDto, folderId: string | null, name?: string) => {
     const result = await addGeneratedToLibrary(list, item, folderId, LIBRARY_API, name);
     if (!result) throw new Error("add to library failed");
-    toast.success(t("assetsUi.added"));
+    toast.success("已加入资产库");
   };
 
   const confirmDelete = async () => {
     const target = deleting;
     if (!target) return;
     setDeleting(null);
-    if (await hideFromHistory(list, target.asset.id, HISTORY_API))
-      toast.success(t("assetsUi.deleted"));
+    if (await hideFromHistory(list, target.asset.id, HISTORY_API)) toast.success("已删除");
   };
 
   const clearFilters = () => {
@@ -134,7 +145,7 @@ export function HistoryView() {
         />
         <span aria-hidden className="bg-chrome-border mx-1 h-4 w-px shrink-0" />
         <FilterMenu
-          label={t("assetsUi.source")}
+          label="来源"
           value={sourceMenu.value}
           defaultValue="all"
           groups={sourceMenu.groups}
@@ -143,37 +154,21 @@ export function HistoryView() {
           footer={sourceMenu.footer}
         />
         <FilterMenu
-          label={t("assetsUi.time")}
+          label="时间"
           value={range}
           defaultValue="all"
-          groups={[
-            {
-              options: [
-                { value: "all", label: t("assetsUi.allTime") },
-                { value: "today", label: t("assetsUi.today") },
-                { value: "week", label: t("assetsUi.week") },
-                { value: "month", label: t("assetsUi.month") },
-              ],
-            },
-          ]}
+          groups={[{ options: RANGE_OPTIONS }]}
           onChange={(value) => scrollTopThen(() => setRange(value as TimeRange))}
         />
         <FilterMenu
-          label={t("assetsUi.sort")}
+          label="排序"
           value={order}
           defaultValue="desc"
-          groups={[
-            {
-              options: [
-                { value: "desc", label: t("assetsUi.newest") },
-                { value: "asc", label: t("assetsUi.oldest") },
-              ],
-            },
-          ]}
+          groups={[{ options: ORDER_OPTIONS }]}
           onChange={(value) => scrollTopThen(() => setOrder(value as GeneratedFilter["order"]))}
         />
         <div className="ml-auto">
-          <AssetSearch value={input} onChange={setInput} placeholder={t("assetsUi.promptSearch")} />
+          <AssetSearch value={input} onChange={setInput} placeholder="搜索提示词" />
         </div>
       </AssetsToolbar>
 
@@ -181,25 +176,25 @@ export function HistoryView() {
         <AssetGridSkeleton />
       ) : state.status === "error" ? (
         <EmptyMark
-          title={t("assetsUi.loadFailed")}
+          title="加载失败"
           hint={
             <Button variant="outline" size="sm" onClick={list.retry}>
-              {t("assetsUi.retry")}
+              重试
             </Button>
           }
         />
       ) : items.length === 0 ? (
         filtered ? (
           <EmptyMark
-            title={t("assetsUi.noMatches")}
+            title="没有符合条件的素材"
             hint={
               <Button variant="outline" size="sm" onClick={clearFilters}>
-                {t("assetsUi.clearFilters")}
+                清除筛选
               </Button>
             }
           />
         ) : (
-          <EmptyMark title={t("assetsUi.noHistory")} hint={t("assetsUi.historyHint")} />
+          <EmptyMark title="暂无相关资产" hint="在「创作」里生成的内容会出现在这里" />
         )
       ) : (
         <>
@@ -228,8 +223,8 @@ export function HistoryView() {
       <FolderPickerDialog
         open={adding !== null}
         onOpenChange={(open) => !open && setAdding(null)}
-        title={t("assetsUi.addTitle")}
-        confirmLabel={t("assetsUi.add")}
+        title="加入资产库"
+        confirmLabel="加入"
         assetName={adding?.asset.fileName ?? ""}
         onConfirm={(folderId, name) => (adding ? add(adding, folderId, name) : Promise.resolve())}
       />
@@ -237,13 +232,15 @@ export function HistoryView() {
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("assetsUi.removeHistory")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("assetsUi.removeHistoryDesc")}</AlertDialogDescription>
+            <AlertDialogTitle>从生成历史删除？</AlertDialogTitle>
+            <AlertDialogDescription>
+              只是不再显示在生成历史里；画布、对话和个人资产库中的这份素材不受影响。
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("assetsUi.cancel")}</AlertDialogCancel>
+            <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={() => void confirmDelete()}>
-              {t("assetsUi.delete")}
+              删除
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

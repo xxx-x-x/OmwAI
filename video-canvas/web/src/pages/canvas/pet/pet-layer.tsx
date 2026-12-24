@@ -9,7 +9,6 @@ import {
   type RefObject,
 } from "react";
 
-import { useTranslation } from "react-i18next";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { ASSISTANT_NAME } from "@/constants/agent";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -105,7 +104,6 @@ function PetStage({
   mode: Exclude<PetMode, "hidden">;
 }) {
   const mobile = useIsMobile() === true;
-  const { t } = useTranslation("canvas");
   const { open, toggle, models, ctl } = useAgentHost();
   const stageRef = useRef<HTMLDivElement>(null);
   const petRef = useRef<HTMLDivElement>(null);
@@ -265,7 +263,9 @@ function PetStage({
     onCommit: (next) => {
       if (area) useAgentSettings.getState().patchPet({ anchor: anchorOf(next, area) });
     },
-    onClick: toggle,
+    onClick: () => {
+      if (available) toggle();
+    },
   });
 
   return (
@@ -299,7 +299,7 @@ function PetStage({
                     aria-label={ASSISTANT_NAME}
                     aria-pressed={open}
                     aria-disabled={available === false}
-                    title={available === false ? t("agentUnavailable") : undefined}
+                    title={available === false ? "管理员尚未配置 Agent 模型" : undefined}
                     className={cn(
                       "focus-visible:ring-node-ring/60 block size-full touch-none rounded-2xl outline-none focus-visible:ring-2",
                       mobile ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",

@@ -9,7 +9,6 @@ import (
 	"video-canvas/internal/pkg/errcode"
 	"video-canvas/internal/provider"
 	"video-canvas/internal/repository"
-	"video-canvas/internal/service"
 )
 
 // defaultRunMaxSteps 是一轮运行最多的工具调用步数（运行准备时给 Agent 服务的默认值）。
@@ -33,7 +32,6 @@ type AgentService struct {
 	repo   AgentRepo
 	canvas *AgentCanvasService
 	models AgentModels
-	policy *service.AgentPolicyService
 	exec   AgentGenerationExecutor
 	// registry 用来校验消息里引用的生成模型；为 nil 时不校验模型引用
 	registry provider.Registry
@@ -46,23 +44,19 @@ type AgentService struct {
 
 // AgentDeps 是创建 AgentService 需要的依赖。
 type AgentDeps struct {
-	Repo      AgentRepo                   // 数据访问
-	Canvas    *AgentCanvasService         // 改画布
-	Models    AgentModels                 // Agent 模型清单
-	Policy    *service.AgentPolicyService // 网关模式下替代直接读取模型目录
-	Generator AgentGenerationExecutor     // 批准生成后执行，为 nil 时只记录审批不执行
-	Registry  provider.Registry           // 校验消息里引用的生成模型，为 nil 时不校验
-	Skills    SkillLibrary                // 校验消息里引用的技能，为 nil 时只认内置技能
-	Harness   Harness                     // 当前的 Agent 版本；零值表示不记版本
-	Now       func() time.Time            // 为 nil 取系统时间，测试里注入
+	Repo      AgentRepo               // 数据访问
+	Canvas    *AgentCanvasService     // 改画布
+	Models    AgentModels             // Agent 模型清单
+	Generator AgentGenerationExecutor // 批准生成后执行，为 nil 时只记录审批不执行
+	Registry  provider.Registry       // 校验消息里引用的生成模型，为 nil 时不校验
+	Skills    SkillLibrary            // 校验消息里引用的技能，为 nil 时只认内置技能
+	Harness   Harness                 // 当前的 Agent 版本；零值表示不记版本
+	Now       func() time.Time        // 为 nil 取系统时间，测试里注入
 }
 
 // NewAgentService 创建服务。
 func NewAgentService(d AgentDeps) *AgentService {
 	s := &AgentService{repo: d.Repo, canvas: d.Canvas, models: d.Models, exec: d.Generator, registry: d.Registry, skills: d.Skills, now: d.Now, harness: d.Harness}
-	if d.Policy != nil {
-		s.policy, s.models = d.Policy, d.Policy
-	}
 	if s.now == nil {
 		s.now = time.Now
 	}

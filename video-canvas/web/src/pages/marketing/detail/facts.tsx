@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -51,7 +50,6 @@ function FactSection({
   items: string[];
   busy?: boolean;
 }) {
-  const { t } = useTranslation("home");
   const [expanded, setExpanded] = useState(false);
   if (items.length === 0 && !busy) return null;
   const folded = !expanded && items.length > FOLD_AFTER;
@@ -61,12 +59,7 @@ function FactSection({
       <h4 className="text-muted-foreground flex items-center gap-1.5 text-[11.5px] font-medium [&_svg]:size-3.5">
         <Icon />
         {title}
-        {busy && (
-          <Loader2
-            className="text-status-running animate-spin"
-            aria-label={t("marketingPage.reidentifying")}
-          />
-        )}
+        {busy && <Loader2 className="text-status-running animate-spin" aria-label="重新识别中" />}
       </h4>
       <ul className={cn("mt-1 grid gap-0.75 text-[12.5px] leading-relaxed", busy && "opacity-50")}>
         {shown.map((item) => (
@@ -84,7 +77,7 @@ function FactSection({
           onClick={() => setExpanded(true)}
           className="text-muted-foreground hover:text-foreground mt-0.5 text-xs"
         >
-          {t("marketingPage.moreFacts", { count: items.length - FOLD_AFTER })}
+          +{items.length - FOLD_AFTER} 条
         </button>
       )}
     </div>
@@ -121,15 +114,14 @@ function EditTile({
   disabled: boolean;
   onPick: () => void;
 }) {
-  const { t } = useTranslation("home");
   return (
     <div className="relative h-16 w-13 shrink-0">
       <button
         type="button"
         disabled={disabled}
         onClick={onPick}
-        aria-label={t("marketingPage.replaceTile", { caption })}
-        title={t("marketingPage.replaceTile", { caption })}
+        aria-label={`换${caption}`}
+        title={`换${caption}`}
         className={cn(
           "bg-muted ring-chrome-border focus-visible:ring-ring/50 absolute inset-0 overflow-hidden rounded-xl ring-1 outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
           tile.status === "error" && "ring-destructive ring-2",
@@ -137,7 +129,7 @@ function EditTile({
       >
         <img src={tile.url} alt="" className="size-full object-cover" />
         <span className="bg-cover-scrim text-cover-foreground absolute bottom-0.5 left-0.5 rounded-full px-1 text-[9px] leading-3.5">
-          {tile.status === "error" ? t("marketingPage.uploadFailed") : caption}
+          {tile.status === "error" ? "上传失败" : caption}
         </span>
         {tile.status === "uploading" && (
           <span className="bg-cover-scrim/60 text-cover-foreground absolute inset-0 grid place-items-center">
@@ -178,7 +170,6 @@ export function FactDialog({
   onSave: (save: Omit<FactsSave, "round">) => void;
   onRefresh: (save: Omit<FactsSave, "round">) => void;
 }) {
-  const { t } = useTranslation("home");
   const [edit, setEdit] = useState({
     name: facts.name,
     anchors: facts.anchors.join("\n"),
@@ -202,7 +193,7 @@ export function FactDialog({
   const onFile = async (file: File | undefined, where: PickTarget) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      toast.error(t("marketingPage.imagesOnly"));
+      toast.error("只支持图片");
       return;
     }
     const key = `new-${crypto.randomUUID()}`;
@@ -253,13 +244,11 @@ export function FactDialog({
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="flex max-h-[min(88svh,820px)] flex-col sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{t("marketingPage.productInfo")}</DialogTitle>
+          <DialogTitle>商品信息</DialogTitle>
         </DialogHeader>
         <div className="-mx-4 grid min-h-0 flex-1 gap-3.5 overflow-y-auto px-4 py-0.5">
           <div className="grid gap-1.5 text-xs">
-            <span className="text-muted-foreground">
-              {t("marketingPage.productImagesAndModel")}
-            </span>
+            <span className="text-muted-foreground">商品图与模特</span>
             <div className="flex flex-wrap items-center gap-2 pt-1.5">
               <ProductStack
                 items={products.map((item) => ({
@@ -277,7 +266,7 @@ export function FactDialog({
               {model && (
                 <EditTile
                   tile={model}
-                  caption={t("marketingPage.model")}
+                  caption="模特"
                   disabled={imagesDisabled}
                   onPick={() => fileInput.current?.click()}
                 />
@@ -295,13 +284,13 @@ export function FactDialog({
             />
           </div>
           <label className="grid gap-1.5 text-xs">
-            <span className="text-muted-foreground">{t("marketingPage.productName")}</span>
+            <span className="text-muted-foreground">商品名</span>
             <input className={inputClass} {...field("name")} />
           </label>
           <div className="grid gap-1.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="marketing-facts-anchors" className="text-muted-foreground">
-                {t("marketingPage.anchorsPerLine")}
+                外观锚点（每行一条）
               </label>
               <button
                 type="button"
@@ -310,7 +299,7 @@ export function FactDialog({
                 className="text-muted-foreground hover:text-foreground hover:bg-chrome-hover inline-flex items-center gap-1 rounded-full px-2 py-0.5 transition-colors disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-3.5"
               >
                 <RefreshCw />
-                {t("marketingPage.identifyFromImages")}
+                按商品图重新识别
               </button>
             </div>
             <Textarea
@@ -321,25 +310,25 @@ export function FactDialog({
             />
           </div>
           <label className="grid gap-1.5 text-xs">
-            <span className="text-muted-foreground">{t("marketingPage.sellingPerLine")}</span>
+            <span className="text-muted-foreground">卖点（每行一条）</span>
             <Textarea rows={3} className={cn(inputClass, textareaClass)} {...field("selling")} />
           </label>
           <label className="grid gap-1.5 text-xs">
-            <span className="text-muted-foreground">{t("marketingPage.prohibitedPerLine")}</span>
+            <span className="text-muted-foreground">禁用说法（每行一条）</span>
             <Textarea rows={2} className={cn(inputClass, textareaClass)} {...field("prohibited")} />
           </label>
           <label className="grid gap-1.5 text-xs">
-            <span className="text-muted-foreground">{t("marketingPage.cta")}</span>
+            <span className="text-muted-foreground">引导下单</span>
             <input className={inputClass} {...field("cta")} />
           </label>
         </div>
         <DialogFooter>
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => onOpenChange(false)}>
-            {t("marketingPage.cancel")}
+            取消
           </Button>
           <Button size="sm" disabled={!canSave} onClick={() => onSave(payload())}>
             {busy && <Loader2 className="animate-spin" />}
-            {t("marketingPage.save")}
+            保存
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -365,7 +354,6 @@ export function FactsPanel({
   refreshing: boolean;
   onEdit: () => void;
 }) {
-  const { t } = useTranslation("home");
   const [open, setOpen] = useState(true);
   const facts = project.product;
   const modelAsset = round ? round.modelAsset : project.modelAsset;
@@ -379,7 +367,7 @@ export function FactsPanel({
           className="text-muted-foreground hover:text-foreground flex min-w-0 flex-1 items-center gap-1.5 py-1 text-xs"
         >
           <Package className="size-3.5" />
-          {t("marketingPage.productInfo")}
+          商品信息
           {open ? (
             <ChevronUp className="ml-auto size-3.5" />
           ) : (
@@ -389,8 +377,8 @@ export function FactsPanel({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={t("marketingPage.editProductInfo")}
-          title={t("marketingPage.editProductInfo")}
+          aria-label="编辑商品信息"
+          title="编辑商品信息"
           disabled={!facts}
           onClick={onEdit}
         >
@@ -403,46 +391,38 @@ export function FactsPanel({
             type="button"
             disabled={!facts}
             onClick={onEdit}
-            aria-label={t("marketingPage.editImages")}
+            aria-label="编辑商品图与模特"
             className="focus-visible:ring-ring/50 flex flex-wrap gap-1.5 rounded-xl text-left outline-none focus-visible:ring-2 disabled:cursor-default"
           >
             {project.productAssets.map((asset, index) => (
-              <Thumb
-                key={asset.id}
-                url={asset.url}
-                label={index === 0 ? t("marketingPage.product") : undefined}
-              />
+              <Thumb key={asset.id} url={asset.url} label={index === 0 ? "商品" : undefined} />
             ))}
-            {modelAsset && <Thumb url={modelAsset.url} label={t("marketingPage.model")} />}
+            {modelAsset && <Thumb url={modelAsset.url} label="模特" />}
           </button>
           {facts ? (
             <>
               <FactSection
                 icon={ScanEye}
-                title={t("marketingPage.anchors")}
+                title="外观锚点"
                 items={facts.anchors}
                 busy={refreshing}
               />
               <FactSection
                 icon={BadgeCheck}
-                title={t("marketingPage.selling")}
+                title="卖点"
                 items={facts.sellingPoints.map((item) => item.text)}
               />
-              <FactSection
-                icon={ShieldBan}
-                title={t("marketingPage.flagForbidden")}
-                items={facts.prohibited}
-              />
+              <FactSection icon={ShieldBan} title="禁用说法" items={facts.prohibited} />
               <FactSection
                 icon={MousePointerClick}
-                title={t("marketingPage.cta")}
+                title="引导下单"
                 items={facts.cta ? [facts.cta] : []}
               />
             </>
           ) : scripting ? (
             <div className="text-muted-foreground flex items-center gap-1.5 text-[12.5px]">
               <Loader2 className="size-3.5 animate-spin" />
-              {t("marketingPage.generatingFacts")}
+              正在生成商品事实卡
             </div>
           ) : null}
         </>

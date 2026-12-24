@@ -1,5 +1,4 @@
 import { TriangleAlert, X } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import {
   AlertDialog,
@@ -20,11 +19,10 @@ import { StopDoubleClick } from "./stop-double-click";
 
 /** 拆分进行中的不确定进度条：表头下方 2px，左右往返（设计 §6.3） */
 export function SplitProgressBar() {
-  const { t } = useTranslation("storyboard");
   return (
     <div
       role="progressbar"
-      aria-label={t("split.splitting")}
+      aria-label="拆分中"
       className="bg-status-running/15 relative h-0.5 shrink-0 overflow-hidden"
     >
       <div className="bg-status-running absolute inset-y-0 w-1/3 animate-[storyboard-split-sweep_1.4s_ease-in-out_infinite_alternate] motion-reduce:animate-none" />
@@ -42,7 +40,6 @@ export function SplitErrorBanner({
   onRetry: () => void;
   onDismiss: () => void;
 }) {
-  const { t } = useTranslation("storyboard");
   return (
     <div
       role="alert"
@@ -50,12 +47,12 @@ export function SplitErrorBanner({
     >
       <TriangleAlert className="size-4 shrink-0" />
       <span className="min-w-0 flex-1 truncate" title={reason}>
-        {t("split.failed", { reason })}
+        拆分镜失败：{reason}
       </span>
       <Button variant="ghost" size="sm" onClick={onRetry}>
-        {t("actions.retry")}
+        重试
       </Button>
-      <Button variant="ghost" size="icon-sm" aria-label={t("actions.close")} onClick={onDismiss}>
+      <Button variant="ghost" size="icon-sm" aria-label="关闭" onClick={onDismiss}>
         <X />
       </Button>
     </div>
@@ -93,7 +90,6 @@ export function SplitSkeletonRows({ count = 3 }: { count?: number }) {
  * @param id 分镜表节点 id，只在 store 里的意图是自己时打开
  */
 export function SplitOverwriteDialog({ id }: { id: string }) {
-  const { t } = useTranslation("storyboard");
   const intent = useStoryboardSplit((s) => s.overwrite);
   const close = useStoryboardSplit((s) => s.closeOverwrite);
   const { run } = useStoryboardSplitAction(id);
@@ -109,17 +105,15 @@ export function SplitOverwriteDialog({ id }: { id: string }) {
       <AlertDialog open={open} onOpenChange={(next) => !next && close()}>
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("split.overwriteTitle", { count: intent?.existingCount ?? 0 })}
-            </AlertDialogTitle>
+            <AlertDialogTitle>分镜表里已有 {intent?.existingCount ?? 0} 个镜头</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("actions.cancel")}</AlertDialogCancel>
+            <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction variant="outline" autoFocus onClick={() => choose("append")}>
-              {t("split.append")}
+              追加到末尾
             </AlertDialogAction>
             <AlertDialogAction variant="destructive" onClick={() => choose("replace")}>
-              {t("split.replace")}
+              覆盖
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

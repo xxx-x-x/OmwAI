@@ -2,12 +2,10 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Clapperboard } from "lucide-react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import { getAuthConfig, login, verifyLogin, type AuthConfig } from "@/api/auth";
+import { getAuthConfig, login, type AuthConfig } from "@/api/auth";
 import { Logo } from "@/components/brand/logo";
-import { LanguageSwitcher } from "@/components/language-menu";
 import { ShowcaseCaption } from "@/components/showcase/showcase-caption";
 import { ShowcaseLayers } from "@/components/showcase/showcase-layers";
 import { ShowcaseProgress } from "@/components/showcase/showcase-progress";
@@ -17,7 +15,6 @@ import { useShowcasePlayer } from "@/hooks/use-showcase-player";
 import type { ShowcaseItemDto } from "@/api/showcase/type";
 import { DURATION, EASE_OUT, TAP } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { gatewayUrl, loginDestination } from "@/utils/auth/gateway";
 import { mapAuthError } from "@/utils/auth/register-rules";
 import { saveCarry } from "@/utils/home/carry";
 import { ApiError } from "@/utils/requests/request";
@@ -27,42 +24,45 @@ import { getToken, setToken } from "@/utils/storage/token";
 import { AuthPanel, type AuthMode } from "./auth-panel";
 import { IdeaDock } from "./idea-dock";
 import { LoginStage } from "./login-stage";
-import { useTurnstile } from "./use-turnstile";
 import { WordSwapTitle } from "./word-swap-title";
 
 /** 还没取到作品时给播放器的空列表：用常量是为了引用稳定，别让播放器每次渲染都重算 */
 const NO_ITEMS: ShowcaseItemDto[] = [];
 
+/** 品牌主 Slogan，登录页顶栏用 */
+const BRAND_SLOGAN = "意义，在镜头之间。";
+
 /** 登录成功后「欢迎」过渡停留多久再进首页 */
 const ENTER_MS = 700;
+
+function getDestination(search: string) {
+  const next = new URLSearchParams(search).get("next");
+  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login")
+    ? next
+    : "/";
+}
 
 /**
  * 登录页（设计稿 docs/品牌包装/登录与首页改版原型）：整屏是一块深色舞台，
  * 顶栏是连镜 Logo 和 Slogan，中间是「从一句话，到一部片。」（末尾的词轮换）和一颗写想法的胶囊；
  * 点「开始创作」胶囊原地展开成登录 / 注册卡片，写下的想法登录后带到创作页。成功后黑场里亮出 Logo 和欢迎语，再进首页。
  * 保留 ?next= 跳转和 ?tab=register；带着 next 或 tab 来的（被拦截到登录页、点了注册链接）直接展开卡片。
- * 进页面先取 /auth/config：注册关闭时不显示注册入口；无需验证码时隐藏验证码。
+ * 进页面先取 /auth/config：注册关闭时不显示注册入口；无需验证码时（首个账号）隐藏验证码。
  */
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { t } = useTranslation(["auth", "common"]);
-  usePageTitle(formatPageTitle(t("pageTitle")));
+  usePageTitle(formatPageTitle("登录"));
   const params = new URLSearchParams(location.search);
-  const destination = loginDestination(params.get("next"));
+  const destination = getDestination(location.search);
   const wantsRegister = params.get("tab") === "register";
   const [config, setConfig] = useState<AuthConfig | null>(null);
-  const [cardOpen, setCardOpen] = useState(!!gatewayUrl || wantsRegister || params.has("next"));
+  const [cardOpen, setCardOpen] = useState(wantsRegister || params.has("next"));
   const [mode, setMode] = useState<AuthMode>(wantsRegister ? "register" : "login");
-  const [challenge, setChallenge] = useState("");
-  const { container, verify } = useTurnstile(config?.turnstile_site_key);
-  const [configPending, setConfigPending] = useState(true);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [loginError, setLoginError] = useState(
-    gatewayUrl && params.has("gatewayError") ? t("gateway.failed") : "",
-  );
+  const [loginError, setLoginError] = useState("");
   /** 胶囊里写的想法（或「做同款」填进来的提示词）：登录或注册成功后记进 sessionStorage，创作页读走 */
   const [idea, setIdea] = useState("");
   /** 登录成功后的欢迎语；有值时盖上进入过渡，随后跳转 */
@@ -82,30 +82,23 @@ export default function Login() {
     getAuthConfig()
       .then((value) => alive && setConfig(value))
       // 取不到配置时只保留登录；失败的全局 toast 已弹
-      .catch(() => undefined)
-      .finally(() => alive && setConfigPending(false));
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
   }, []);
 
-  const closeCard = useCallback(() => setCardOpen(false), [setCardOpen]);
+  const closeCard = useCallback(() => setCardOpen(false), []);
 
   if (getToken() && !welcome) return <Navigate to={destination} replace />;
 
   const registerOpen = config?.register_enabled === true;
   const registerClosedHint = wantsRegister && config !== null && !registerOpen;
   const activeMode: AuthMode =
-    mode === "forgot" && !config?.gateway
-      ? "forgot"
-      : mode === "register" && registerOpen
-        ? "register"
-        : "login";
+    mode === "forgot" ? "forgot" : mode === "register" && registerOpen ? "register" : "login";
 
   /** 展开卡片：开始创作优先引到注册（注册开着时），顶栏「登录」永远是登录 */
   const openCard = (target: AuthMode) => {
-    if (loading && cardOpen) return;
-    setChallenge("");
     setMode(target);
     setLoginError("");
     setCardOpen(true);
@@ -114,7 +107,7 @@ export default function Login() {
   /** 登录 / 注册成功：带上想法，盖上欢迎过渡，稍后进首页（减少动态效果时立刻进） */
   const enter = (name: string) => {
     saveCarry(idea.trim());
-    setWelcome(name ? t("welcome.named", { name }) : t("welcome.default"));
+    setWelcome(name ? `欢迎，${name}` : "欢迎来到连镜");
     enterTimer.current = window.setTimeout(
       () => navigate(destination, { replace: true }),
       reducedMotion ? 0 : ENTER_MS,
@@ -123,29 +116,15 @@ export default function Login() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (loading || configPending || (config?.gateway && config.password_login_enabled === false))
-      return;
-    const code = challenge
-      ? (event.currentTarget.elements.namedItem("code") as HTMLInputElement).value.trim()
-      : "";
+    if (loading) return;
     setLoading(true);
     setLoginError("");
 
     try {
-      const result = challenge
-        ? await verifyLogin({ challenge_id: challenge, method: "2fa", code })
-        : await login({ username: username.trim(), password, ...(await verify()) });
-      if ("challenge_id" in result) {
-        setPassword("");
-        if (result.challenge_id && result.methods.includes("2fa"))
-          setChallenge(result.challenge_id);
-        else setLoginError(t("gateway.failed"));
-        return;
-      }
+      const result = await login({ username: username.trim(), password });
       setToken(result.token, result.expire_at, result.role);
       enter(username.trim());
     } catch (error) {
-      if (!(error instanceof ApiError)) setLoginError(t("gateway.turnstileFailed"));
       const hint = error instanceof ApiError ? mapAuthError(error.code) : null;
       if (hint?.field === "form") setLoginError(hint.message);
     } finally {
@@ -154,7 +133,7 @@ export default function Login() {
   };
 
   const handleRegistered = (firstUser: boolean) => {
-    if (firstUser) toast.success(t("welcome.firstAdmin"));
+    if (firstUser) toast.success("你是首个用户，已成为超级管理员，请到后台配置邮件服务");
     enter("");
   };
 
@@ -171,20 +150,19 @@ export default function Login() {
       <header className="absolute inset-x-0 top-0 z-10 flex h-16 items-center justify-between px-4 md:h-18 md:px-8">
         <div className="flex items-center gap-2.5 text-lg font-semibold tracking-wide">
           <Logo size={32} bright />
-          {t("common:brand.name")}
+          连镜
           <span className="border-stage-glass-border text-on-stage-muted ml-1 border-l pl-3 text-[13px] font-normal tracking-normal max-md:hidden">
-            {t("common:brand.slogan")}
+            {BRAND_SLOGAN}
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <LanguageSwitcher className="hover:bg-stage-glass text-on-stage h-9 rounded-full px-3" />
+        <div className="flex gap-2">
           <motion.button
             type="button"
             whileTap={TAP}
             onClick={() => openCard("login")}
             className="hover:bg-stage-glass focus-visible:ring-on-stage/60 h-9 rounded-full px-3.5 outline-none focus-visible:ring-2"
           >
-            {t("header.login")}
+            登录
           </motion.button>
           {registerOpen && (
             <motion.button
@@ -193,7 +171,7 @@ export default function Login() {
               onClick={() => openCard("register")}
               className="bg-stage-glass border-stage-glass-border hover:bg-stage-glass/80 focus-visible:ring-on-stage/60 h-9 rounded-full border px-4 font-medium backdrop-blur-xl outline-none focus-visible:ring-2 max-md:hidden"
             >
-              {t("header.register")}
+              免费注册
             </motion.button>
           )}
         </div>
@@ -208,7 +186,7 @@ export default function Login() {
           )}
         >
           <Clapperboard className="size-3.5" />
-          {t("hero.tagline")}
+          AI 视频创作画布
         </span>
         <WordSwapTitle
           className={cn(
@@ -223,18 +201,14 @@ export default function Login() {
             cardOpen && "pointer-events-none opacity-0",
           )}
         >
-          {t("hero.description")}
+          写下脑海里的画面，AI 帮你拆分镜、生成镜头，在一张画布上连成故事。
         </p>
         <div className="mt-9">
           <IdeaDock
             open={cardOpen}
             idea={idea}
             title={
-              activeMode === "login"
-                ? t("card.login")
-                : activeMode === "forgot"
-                  ? t("card.forgot")
-                  : t("card.register")
+              activeMode === "login" ? "登录" : activeMode === "forgot" ? "找回密码" : "加入连镜"
             }
             onIdeaChange={setIdea}
             onStart={() => openCard(registerOpen ? "register" : "login")}
@@ -247,17 +221,9 @@ export default function Login() {
               registerClosedHint={registerClosedHint}
               username={username}
               password={password}
-              loading={loading || configPending}
-              challenge={!!challenge}
-              turnstileRef={container}
-              onRequireLogin={(name) => {
-                setUsername(name);
-                setPassword("");
-                openCard("login");
-                toast.success(t("gateway.registered"));
-              }}
+              loading={loading}
               loginError={loginError}
-              onModeChange={openCard}
+              onModeChange={setMode}
               onUsernameChange={setUsername}
               onPasswordChange={setPassword}
               onSubmit={handleSubmit}

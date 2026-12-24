@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -16,7 +15,11 @@ import { Notice } from "@/components/admin-ui/notice";
 import { ReasonTooltip } from "@/components/admin-ui/reason-tooltip";
 import { Button } from "@/components/ui/button";
 import { SheetFooter } from "@/components/admin-ui/sheet";
-import { opsOnlyReason, enableBlockReason, notifyUrlProblem } from "@/utils/admin/payment/channel";
+import {
+  OPS_ONLY_REASON,
+  enableBlockReason,
+  notifyUrlProblem,
+} from "@/utils/admin/payment/channel";
 
 import { useAliveRef } from "../use-admin";
 
@@ -46,11 +49,10 @@ export function ChannelEnableStep({
   reload: () => Promise<PaymentChannel[] | null>;
   replace: (view: PaymentChannel) => void;
 }) {
-  const { t } = useTranslation("admin");
   const aliveRef = useAliveRef();
   const [enabling, setEnabling] = useState(false);
   const problem = notifyUrlProblem(channel);
-  const blockReason = canWrite ? enableBlockReason(channel) : opsOnlyReason();
+  const blockReason = canWrite ? enableBlockReason(channel) : OPS_ONLY_REASON;
 
   const enable = async () => {
     if (blockReason || enabling) return;
@@ -58,7 +60,7 @@ export function ChannelEnableStep({
     try {
       const view = await enablePaymentChannel(channel.provider);
       if (!aliveRef.current) return;
-      toast.success(t("payment.ui.enabledToast", { name: channel.name }));
+      toast.success(`「${channel.name}」已启用`);
       replace(view);
       void reload();
     } catch {
@@ -73,27 +75,27 @@ export function ChannelEnableStep({
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
         <CopyBlock>
           <CopyBlockHeader>
-            <CopyBlockTitle>{t("payment.ui.callbackUrl")}</CopyBlockTitle>
+            <CopyBlockTitle>回调地址</CopyBlockTitle>
             {channel.notify_url && <CopyButton text={channel.notify_url} />}
           </CopyBlockHeader>
           <CopyBlockCode className="break-all whitespace-pre-wrap">
-            {channel.notify_url || t("payment.ui.publicUrlMissingParenthesized")}
+            {channel.notify_url || "（未配置站点公网地址）"}
           </CopyBlockCode>
         </CopyBlock>
         {problem && <Notice tone="danger">{problem}</Notice>}
-        {channel.enabled && <Notice tone="success">{t("payment.ui.enableHint")}</Notice>}
+        {channel.enabled && <Notice tone="success">已启用，需在全局设置中指定为收款渠道</Notice>}
       </div>
       <SheetFooter className="flex-row justify-end border-t">
         <Button variant="outline" className="mr-auto" onClick={onBack}>
-          {t("payment.ui.previous")}
+          上一步
         </Button>
         {channel.enabled ? (
-          <Button onClick={onClose}>{t("payment.ui.done")}</Button>
+          <Button onClick={onClose}>完成</Button>
         ) : (
           <ReasonTooltip reason={blockReason}>
             <Button disabled={!!blockReason || enabling} onClick={() => void enable()}>
               {enabling && <Loader2 className="animate-spin" />}
-              {t("payment.ui.enableChannel")}
+              启用渠道
             </Button>
           </ReasonTooltip>
         )}

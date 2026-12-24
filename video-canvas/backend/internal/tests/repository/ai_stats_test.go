@@ -94,19 +94,6 @@ func TestAIStatsRepo_ModelKindCounts(t *testing.T) {
 	}
 }
 
-func TestAIStatsRepo_GatewaySnapshotLabel(t *testing.T) {
-	db := gtTestDB(t)
-	from := time.Now().UTC().Truncate(time.Second)
-	gtChannelTask(t, NewGenerationTaskRepository(db), "omwai_gateway", model.TaskSucceeded, from, func(task *model.GenerationTask) {
-		task.ModelKey = "image-hash"
-		task.ConfigSnapshot = []byte(`{"model":{"label":"Studio Image"}}`)
-	})
-	rows, err := NewAIStatsRepository(db).ModelKindCounts(t.Context(), from, from.Add(time.Hour))
-	if err != nil || len(rows) != 1 || rows[0].SnapshotLabel != "Studio Image" {
-		t.Fatalf("snapshot label: %+v %v", rows, err)
-	}
-}
-
 // 全站按时间范围聚合要走 created_at 单列索引，不能只有 (user_id, created_at)。
 func TestGenerationTask_HasCreatedAtIndex(t *testing.T) {
 	db := gtTestDB(t)

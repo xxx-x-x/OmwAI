@@ -87,26 +87,6 @@ describe("整表校验", () => {
     expect(validateRegisterForm({ ...ok, code: "12345" }, true).code).toBeTruthy();
     expect(validateRegisterForm({ ...ok, code: "12ab56" }, true).code).toBeTruthy();
   });
-  test("网关允许免邮箱注册，用户名最多 20 字符，密码允许 8 到 128 字符", () => {
-    const gateway = {
-      ...ok,
-      email: "",
-      username: "a".repeat(20),
-      password: "b".repeat(128),
-      confirm: "b".repeat(128),
-    };
-    expect(validateRegisterForm(gateway, false, true)).toEqual({});
-    expect(
-      validateRegisterForm(
-        { ...gateway, username: gateway.username + "x", password: gateway.password + "x" },
-        false,
-        true,
-      ),
-    ).toMatchObject({ username: expect.any(String), password: expect.any(String) });
-    expect(validateRegisterForm(gateway, false).email).toBeTruthy();
-    expect(validateRegisterForm({ ...ok, code: "a1b2c3" }, true, true)).toEqual({});
-    expect(validateRegisterForm({ ...ok, code: "ab-123" }, true, true).code).toBeTruthy();
-  });
   test("不需要验证码时忽略验证码", () => {
     expect(validateRegisterForm({ ...ok, code: "" }, false).code).toBeUndefined();
   });

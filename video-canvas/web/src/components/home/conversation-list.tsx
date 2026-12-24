@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { useTranslation } from "react-i18next";
 import { MessageSquare, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 
 import type { ConversationDto } from "@/api/conversation/type";
@@ -32,7 +31,6 @@ const RECORD_NODE_PREFIX = "rec:";
  * @param pathname 当前路径，用来高亮当前对话
  */
 export function ConversationList({ pathname }: { pathname: string }) {
-  const { t } = useTranslation("home");
   const navigate = useNavigate();
   const items = useConversationsStore((state) => state.items);
   const status = useConversationsStore((state) => state.status);
@@ -75,12 +73,12 @@ export function ConversationList({ pathname }: { pathname: string }) {
   return (
     <>
       <ListSection
-        title={t("conversations.title")}
+        title="对话"
         action={
           <button
             type="button"
-            aria-label={t("conversations.new")}
-            title={t("conversations.new")}
+            aria-label="新对话"
+            title="新对话"
             onClick={() => navigate("/")}
             className="text-muted-foreground hover:bg-chrome-hover hover:text-foreground focus-visible:ring-ring/50 grid size-7 place-items-center rounded-full outline-none focus-visible:ring-2"
           >
@@ -100,7 +98,7 @@ export function ConversationList({ pathname }: { pathname: string }) {
             onClick={() => void load()}
             className="text-muted-foreground hover:text-foreground px-2.5 py-1 text-left text-xs"
           >
-            {t("conversations.loadFailedRetry")}
+            加载失败 · 重试
           </button>
         )}
         {items.slice(0, LIST_LIMIT).map((conversation) => (
@@ -115,14 +113,14 @@ export function ConversationList({ pathname }: { pathname: string }) {
                 {conversation.active && (
                   <span
                     role="img"
-                    aria-label={t("conversations.generating")}
-                    title={t("conversations.generating")}
+                    aria-label="有生成进行中"
+                    title="有生成进行中"
                     className="bg-beam size-1.5 animate-pulse rounded-full group-focus-within/item:hidden group-hover/item:hidden"
                   />
                 )}
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger
-                    aria-label={t("conversations.actions", { title: conversation.title })}
+                    aria-label={`「${conversation.title}」的操作`}
                     className="text-muted-foreground hover:bg-chrome-hover hover:text-foreground focus-visible:ring-ring/50 grid size-7 place-items-center rounded-full opacity-0 outline-none group-focus-within/item:opacity-100 group-hover/item:opacity-100 focus-visible:ring-2 data-popup-open:opacity-100"
                   >
                     <MoreHorizontal className="size-4" />
@@ -130,14 +128,14 @@ export function ConversationList({ pathname }: { pathname: string }) {
                   <DropdownMenuContent align="start" side="right" sideOffset={6} className="w-40">
                     <DropdownMenuItem onClick={() => setRenaming(conversation)}>
                       <Pencil />
-                      {t("conversations.rename")}
+                      重命名
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       variant="destructive"
                       onClick={() => setDeleting(conversation)}
                     >
                       <Trash2 />
-                      {t("conversations.delete")}
+                      删除
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -155,9 +153,9 @@ export function ConversationList({ pathname }: { pathname: string }) {
       />
       <ConfirmDialog
         open={deleting !== null}
-        title={t("conversations.deleteTitle", { title: deleting?.title ?? "" })}
-        description={t("conversations.deleteDescription")}
-        confirmLabel={t("conversations.delete")}
+        title={`删除「${deleting?.title ?? ""}」？`}
+        description="对话里的记录会一起删除；进行中的生成会继续跑完，生成的素材仍保留在资产里。"
+        confirmLabel="删除"
         destructive
         busy={busy}
         onConfirm={() => void confirmDelete()}

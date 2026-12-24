@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { ImagePlus, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -73,7 +72,6 @@ function SheetForm({
   onClose: () => void;
   onSaved: (item: ShowcaseAdminItem) => void;
 }) {
-  const { t } = useTranslation("admin");
   const aliveRef = useAliveRef();
   const fileInput = useRef<HTMLInputElement>(null);
   const coverInput = useRef<HTMLInputElement>(null);
@@ -100,16 +98,16 @@ function SheetForm({
   const errors = {
     prompt:
       promptLength === 0
-        ? t("showcase.promptRequired")
+        ? "提示词不能为空，它会显示在画面上"
         : promptLength > PROMPT_MAX
-          ? t("showcase.promptTooLong", { max: PROMPT_MAX })
+          ? `提示词不能超过 ${PROMPT_MAX} 字`
           : "",
     start:
       startSec.trim() === "" || !Number.isFinite(start) || start < 0
-        ? t("showcase.startNonnegative")
+        ? "起始秒必须是不小于 0 的数字"
         : "",
-    video: !editing && !videoAsset ? t("showcase.uploadVideoFirst") : "",
-    cover: coverMode === "upload" && !coverFile ? t("showcase.chooseCoverRequired") : "",
+    video: !editing && !videoAsset ? "请先上传视频" : "",
+    cover: coverMode === "upload" && !coverFile ? "请选择一张封面图片" : "",
   };
   const invalid = Object.values(errors).some(Boolean);
 
@@ -136,7 +134,7 @@ function SheetForm({
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("video/")) {
-      toast.error(t("showcase.dropVideo"));
+      toast.error("请拖入视频文件（MP4 / WebM）");
       return;
     }
     void pickVideo(file);
@@ -152,7 +150,7 @@ function SheetForm({
       try {
         file = await captureVideoFrame(videoFile, start);
       } catch {
-        toast.warning(t("showcase.coverFailed"));
+        toast.warning("没能自动截取封面，先不带封面保存，之后可以在编辑里上传一张");
         return editing ? null : undefined;
       }
     }
@@ -184,7 +182,7 @@ function SheetForm({
             enabled,
           });
       if (!aliveRef.current) return;
-      toast.success(t("showcase.saved"));
+      toast.success("已保存，前台立即生效");
       onSaved(saved);
       onClose();
     } catch {
@@ -202,11 +200,11 @@ function SheetForm({
   /** 封面可选的来源：编辑且没换视频时能保持现有；有本地视频时能自动截取；都能上传或不要 */
   const coverOptions: { value: CoverMode; label: string }[] = [
     ...(editing && item.poster_url && !videoFile
-      ? [{ value: "keep" as const, label: t("showcase.keepCover") }]
+      ? [{ value: "keep" as const, label: "保持现有" }]
       : []),
-    ...(videoFile ? [{ value: "auto" as const, label: t("showcase.captureCover") }] : []),
-    { value: "upload", label: t("showcase.uploadImage") },
-    { value: "none", label: t("showcase.noCover") },
+    ...(videoFile ? [{ value: "auto" as const, label: "自动截取第一帧" }] : []),
+    { value: "upload", label: "上传图片" },
+    { value: "none", label: "不要封面" },
   ];
 
   return (
@@ -219,13 +217,15 @@ function SheetForm({
     >
       <SheetHeader className="border-b px-5 py-4.5">
         <SheetTitle className="text-base font-semibold">
-          {editing ? t("showcase.editClip") : t("showcase.uploadVideo")}
+          {editing ? "编辑作品" : "上传视频"}
         </SheetTitle>
-        <SheetDescription className="sr-only">{t("showcase.captionDescription")}</SheetDescription>
+        <SheetDescription className="sr-only">
+          显示在登录页画面左下角的是「生成它的那句话」，访客可以一键做同款。
+        </SheetDescription>
       </SheetHeader>
 
       <div className="grid min-h-0 flex-1 content-start gap-4.5 overflow-y-auto p-5">
-        <FormField label={t("showcase.video")} error={touched ? errors.video : undefined}>
+        <FormField label="视频" error={touched ? errors.video : undefined}>
           {videoPreview ? (
             <div className="bg-stage relative aspect-video overflow-hidden rounded-xl">
               <video
@@ -241,7 +241,7 @@ function SheetForm({
                 <div className="bg-background/70 absolute inset-0 grid place-items-center text-sm backdrop-blur-sm">
                   <span className="inline-flex items-center gap-2">
                     <Loader2 className="size-4 animate-spin" />
-                    {t("showcase.uploading")}
+                    上传中…
                   </span>
                 </div>
               )}
@@ -252,7 +252,7 @@ function SheetForm({
                   className="bg-cover-scrim text-cover-foreground focus-visible:ring-cover-foreground/70 absolute right-2 bottom-2 inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs outline-none focus-visible:ring-2"
                 >
                   <Upload className="size-3.5" />
-                  {t("showcase.replaceVideo")}
+                  替换视频
                 </button>
               )}
             </div>
@@ -273,10 +273,8 @@ function SheetForm({
             >
               <div>
                 <Upload className="mx-auto size-5" />
-                <b className="text-foreground mt-2 mb-1 block font-medium">
-                  {t("showcase.uploadVideo")}
-                </b>
-                <span className="text-xs">{t("showcase.videoRequirements")}</span>
+                <b className="text-foreground mt-2 mb-1 block font-medium">上传视频</b>
+                <span className="text-xs">MP4 / WebM · 16:9 · 10 MB 内</span>
               </div>
             </button>
           )}
@@ -294,7 +292,7 @@ function SheetForm({
         </FormField>
 
         <FormField
-          label={t("showcase.prompt")}
+          label="提示词"
           htmlFor="showcase-prompt"
           error={touched ? errors.prompt : undefined}
         >
@@ -316,17 +314,17 @@ function SheetForm({
         </FormField>
 
         <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
-          <FormField label={t("showcase.modelLabel")} htmlFor="showcase-model">
+          <FormField label="模型标签（可选）" htmlFor="showcase-model">
             <Input
               id="showcase-model"
               maxLength={40}
-              placeholder={t("showcase.modelPlaceholder")}
+              placeholder="如 Seedance 2.0"
               value={modelLabel}
               onChange={(event) => setModelLabel(event.target.value)}
             />
           </FormField>
           <FormField
-            label={t("showcase.startAt")}
+            label="从第几秒开始"
             htmlFor="showcase-start"
             error={touched ? errors.start : undefined}
           >
@@ -341,7 +339,7 @@ function SheetForm({
           </FormField>
         </div>
 
-        <FormField label={t("showcase.cover")} error={touched ? errors.cover : undefined}>
+        <FormField label="封面" error={touched ? errors.cover : undefined}>
           <div className="flex gap-2">
             {coverOptions.map((option) => (
               <label
@@ -361,7 +359,7 @@ function SheetForm({
           {coverMode === "keep" && item?.poster_url && (
             <img
               src={item.poster_url}
-              alt={t("showcase.currentCover")}
+              alt="当前封面"
               className="bg-muted aspect-video w-40 rounded-lg object-cover"
             />
           )}
@@ -374,7 +372,7 @@ function SheetForm({
                 onClick={() => coverInput.current?.click()}
               >
                 <ImagePlus />
-                {coverFile ? t("showcase.chooseAgain") : t("showcase.chooseImage")}
+                {coverFile ? "重新选择" : "选择图片"}
               </Button>
               {coverFile && (
                 <span className="text-muted-foreground min-w-0 truncate text-xs">
@@ -398,7 +396,7 @@ function SheetForm({
 
         <div className="flex items-center justify-between gap-4">
           <label htmlFor="showcase-enabled" className="text-sm font-medium">
-            {t("showcase.enable")}
+            启用
           </label>
           <Switch id="showcase-enabled" checked={enabled} onCheckedChange={setEnabled} />
         </div>
@@ -406,11 +404,11 @@ function SheetForm({
 
       <SheetFooter className="flex-row justify-end border-t px-5 py-3.5">
         <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
-          {t("showcase.cancel")}
+          取消
         </Button>
         <Button type="submit" disabled={saving || uploading}>
           {saving && <Loader2 className="animate-spin" />}
-          {t("showcase.save")}
+          保存
         </Button>
       </SheetFooter>
     </form>

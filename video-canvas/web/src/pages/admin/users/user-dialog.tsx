@@ -1,5 +1,3 @@
-import { useTranslation } from "react-i18next";
-import i18n from "i18next";
 import {
   Ban,
   ChevronDown,
@@ -53,18 +51,10 @@ import { CreditsTab, LoginsTab, OverviewTab, TasksTab } from "./user-dialog-tabs
 import { UserRowMenu } from "./user-row-menu";
 
 const TAB_LABEL: Record<UserTab, string> = {
-  get overview() {
-    return i18n.t("admin:userManagement.overview");
-  },
-  get tasks() {
-    return i18n.t("admin:userManagement.usage");
-  },
-  get credits() {
-    return i18n.t("admin:userManagement.credits");
-  },
-  get logins() {
-    return i18n.t("admin:userManagement.login");
-  },
+  overview: "概览",
+  tasks: "使用记录",
+  credits: "积分",
+  logins: "登录",
 };
 
 const TAB_ORDER: UserTab[] = ["overview", "tasks", "credits", "logins"];
@@ -115,7 +105,6 @@ function UserDialog({
   onClose: () => void;
   onRetry: () => void;
 }) {
-  const { t } = useTranslation("admin");
   const open = userId !== null;
   /** 关闭动画播放期间还显示最后那个用户 */
   const shownId = useRetained(userId);
@@ -144,15 +133,13 @@ function UserDialog({
         showCloseButton={false}
         finalFocus={false}
         className={DIALOG_CLASS}
-        aria-label={t("userManagement.detail")}
+        aria-label="用户详情"
       >
         <DialogTitle className="sr-only">
-          {user
-            ? t("userManagement.detailTitle", { name: user.username })
-            : t("userManagement.detail")}
+          {user ? `${user.username} 的详情` : "用户详情"}
         </DialogTitle>
         <DialogDescription className="sr-only">
-          {t("userManagement.detailDescription")}
+          查看用户、调整积分与并发、封禁账号
         </DialogDescription>
         {shownId !== null && (
           <motion.div
@@ -163,24 +150,18 @@ function UserDialog({
             transition={{ duration: DURATION.base, ease: EASE_OUT }}
           >
             {detailState === "notfound" ? (
-              <DialogMessage
-                icon={<UserX className="size-8" />}
-                title={t("userManagement.userMissing")}
-              >
+              <DialogMessage icon={<UserX className="size-8" />} title="用户不存在或已被删除">
                 <Button variant="outline" onClick={onClose}>
-                  {t("userManagement.close")}
+                  关闭
                 </Button>
               </DialogMessage>
             ) : !user && detailState === "error" ? (
-              <DialogMessage
-                icon={<RotateCw className="size-8" />}
-                title={t("userManagement.loadFailed")}
-              >
+              <DialogMessage icon={<RotateCw className="size-8" />} title="加载失败">
                 <Button variant="outline" onClick={onRetry}>
-                  {t("userManagement.retry")}
+                  重试
                 </Button>
                 <Button variant="ghost" onClick={onClose}>
-                  {t("userManagement.close")}
+                  关闭
                 </Button>
               </DialogMessage>
             ) : (
@@ -305,7 +286,6 @@ function DialogHead({
   onStep: (dir: 1 | -1) => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation("admin");
   return (
     <div className="flex items-start gap-3 border-b px-5 pt-5 pb-4">
       {user ? (
@@ -333,15 +313,10 @@ function DialogHead({
               )}
             </div>
             <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1 text-xs">
-              <span className="truncate">{user.email || t("userManagement.noEmail")}</span>
-              {user.email && (
-                <CopyButton text={user.email} label={t("userManagement.copyEmail")} iconOnly />
-              )}
+              <span className="truncate">{user.email || "未填写邮箱"}</span>
+              {user.email && <CopyButton text={user.email} label="复制邮箱" iconOnly />}
               <span className="tabular-nums">
-                {t("userManagement.userMeta", {
-                  id: user.id,
-                  date: formatMonthDay(user.created_at),
-                })}
+                · ID {user.id} · 注册于 {formatMonthDay(user.created_at)}
               </span>
             </div>
           </>
@@ -353,21 +328,13 @@ function DialogHead({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        <StepButton
-          label={t("userManagement.prevUser")}
-          disabled={!canPrev}
-          onClick={() => onStep(-1)}
-        >
+        <StepButton label="上一个用户（↑ / K）" disabled={!canPrev} onClick={() => onStep(-1)}>
           <ChevronUp />
         </StepButton>
-        <StepButton
-          label={t("userManagement.nextUser")}
-          disabled={!canNext}
-          onClick={() => onStep(1)}
-        >
+        <StepButton label="下一个用户（↓ / J）" disabled={!canNext} onClick={() => onStep(1)}>
           <ChevronDown />
         </StepButton>
-        <StepButton label={t("userManagement.closeEsc")} onClick={onClose}>
+        <StepButton label="关闭（Esc）" onClick={onClose}>
           <X />
         </StepButton>
       </div>
@@ -417,7 +384,6 @@ function DialogSummary({
   actor: Actor | null;
   actions: UserActions;
 }) {
-  const { t } = useTranslation("admin");
   const [creditOpen, setCreditOpen] = useState(false);
   const [limitOpen, setLimitOpen] = useState(false);
 
@@ -441,16 +407,14 @@ function DialogSummary({
     <div className="px-5 pt-4">
       <div className="grid grid-cols-3 overflow-hidden rounded-xl border">
         <div className="p-3">
-          <div className="text-muted-foreground text-xs">
-            {t("userManagement.availableCredits")}
-          </div>
+          <div className="text-muted-foreground text-xs">可用积分</div>
           <AnimatedNumber
             value={user.available}
             className="text-credit mt-1 block font-mono text-2xl font-semibold"
           />
         </div>
         <div className="border-l p-3">
-          <div className="text-muted-foreground text-xs">{t("userManagement.frozen")}</div>
+          <div className="text-muted-foreground text-xs">冻结</div>
           <AnimatedNumber
             value={user.frozen}
             className="mt-1 block font-mono text-2xl font-semibold"
@@ -458,10 +422,8 @@ function DialogSummary({
         </div>
         <div className="border-l p-3">
           <div className="text-muted-foreground flex items-center justify-between text-xs">
-            <span>{t("userManagement.concurrency")}</span>
-            <span className="text-[11px]">
-              {conc.custom ? t("userManagement.custom") : t("userManagement.default")}
-            </span>
+            <span>并发</span>
+            <span className="text-[11px]">{conc.custom ? "自定义" : "默认"}</span>
           </div>
           <div
             className={cn(
@@ -500,7 +462,7 @@ function DialogSummary({
             render={<MotionButton variant="outline" disabled={!!creditDeny} />}
           >
             <Diff />
-            {t("userManagement.adjustCredits")}
+            调整积分
           </CreditPopover>
         </ReasonTooltip>
         <ReasonTooltip reason={limitDeny}>
@@ -513,7 +475,7 @@ function DialogSummary({
             render={<MotionButton variant="outline" disabled={!!limitDeny} />}
           >
             <Gauge />
-            {t("userManagement.concurrencyLimit")}
+            并发上限
           </LimitPopover>
         </ReasonTooltip>
         <ReasonTooltip reason={banDeny}>
@@ -530,7 +492,7 @@ function DialogSummary({
             ) : (
               <Ban />
             )}
-            {disabled ? t("userManagement.enable") : t("userManagement.ban")}
+            {disabled ? "启用" : "封禁"}
           </MotionButton>
         </ReasonTooltip>
         <div className="ml-auto">

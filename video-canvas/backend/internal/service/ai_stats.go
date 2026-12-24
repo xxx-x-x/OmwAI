@@ -75,20 +75,13 @@ func (s *AIStatsService) Stats(ctx context.Context, days int) (*model.AIStatsVie
 	if err != nil {
 		return nil, err
 	}
-	// 网关模型键是不可读的稳定 ID，历史任务以生成时的名称展示，无需访问当前用户目录。
-	labels := make(map[string]string, len(counts))
-	if s.models == nil {
-		for _, row := range counts {
-			labels[row.Model] = row.SnapshotLabel
-		}
-	} else {
-		items, err := s.models.ListConfigs(ctx)
-		if err != nil {
-			return nil, err
-		}
-		for _, it := range items {
-			labels[it.Key] = it.Label
-		}
+	items, err := s.models.ListConfigs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	labels := make(map[string]string, len(items))
+	for _, it := range items {
+		labels[it.Key] = it.Label
 	}
 	return &model.AIStatsView{Days: days, Daily: daily, ByModel: foldByModel(counts, labels), ByKind: foldByKind(counts)}, nil
 }

@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { getCanvasList } from "@/api/canvas";
@@ -26,7 +25,6 @@ export function useCanvasSourceMenu(source: SourceFilter): {
   footer: ReactNode;
 } {
   const [canvases, setCanvases] = useState<CanvasOptions>({ status: "idle", items: [] });
-  const { t } = useTranslation("editor");
   /** 画布列表是否已发起请求：加载中或已成功就不重复拉，失败后重新打开下拉会再试 */
   const requested = useRef(false);
   const onOpenChange = useCallback((open: boolean) => {
@@ -44,14 +42,14 @@ export function useCanvasSourceMenu(source: SourceFilter): {
   const groups: FilterGroup[] = [
     {
       options: [
-        { value: "all", label: t("assetsUi.allSources") },
-        { value: "conversation", label: t("assetsUi.conversation") },
+        { value: "all", label: "全部来源" },
+        { value: "conversation", label: "首页对话" },
       ],
     },
     ...(canvases.items.length > 0
       ? [
           {
-            heading: t("assetsUi.canvas"),
+            heading: "画布",
             options: canvases.items.map((canvas) => ({
               value: `canvas:${canvas.id}`,
               label: canvas.title,
@@ -62,21 +60,14 @@ export function useCanvasSourceMenu(source: SourceFilter): {
   ];
   const value = sourceToValue(source);
   if (source.type === "canvas" && !canvases.items.some((canvas) => canvas.id === source.canvasId)) {
-    groups.push({
-      heading: t("assetsUi.canvas"),
-      options: [{ value, label: t("assetsUi.specificCanvas") }],
-    });
+    groups.push({ heading: "画布", options: [{ value, label: "指定画布" }] });
   }
 
   const footer =
     canvases.status === "loading" ? (
-      <div className="text-muted-foreground px-2 py-1.5 text-xs">
-        {t("assetsUi.loadingCanvases")}
-      </div>
+      <div className="text-muted-foreground px-2 py-1.5 text-xs">正在加载画布…</div>
     ) : canvases.status === "error" ? (
-      <div className="text-muted-foreground px-2 py-1.5 text-xs">
-        {t("assetsUi.failedCanvases")}
-      </div>
+      <div className="text-muted-foreground px-2 py-1.5 text-xs">画布列表加载失败</div>
     ) : undefined;
 
   return { value, groups, onOpenChange, footer };

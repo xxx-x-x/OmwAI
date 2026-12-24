@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import {
@@ -18,7 +17,6 @@ import { useAliveRef, type LoadStatus } from "../../use-admin";
  * 请求错误的全局提示由拦截器弹，这里只管状态。
  */
 export function useAnnouncementsAdmin() {
-  const { t } = useTranslation("admin");
   const aliveRef = useAliveRef();
   const [items, setItems] = useState<AnnouncementAdminItem[]>([]);
   const [status, setStatus] = useState<LoadStatus>("loading");
@@ -69,10 +67,10 @@ export function useAnnouncementsAdmin() {
     async (item: AnnouncementAdminItem) => {
       await deleteAnnouncement(item.id);
       if (!aliveRef.current) return;
-      toast(t("announcementRules.deletedToast"));
+      toast("已删除公告");
       await reload();
     },
-    [aliveRef, reload, t],
+    [aliveRef, reload],
   );
 
   /** 拖动排序：先改界面，保存成功后重新拉（排名变了，状态可能跟着变），失败也按服务端重新拉 */
@@ -81,12 +79,12 @@ export function useAnnouncementsAdmin() {
       setItems(next);
       try {
         await reorderAnnouncements(next.map((item) => item.id));
-        if (aliveRef.current) toast(t("announcementRules.reorderedToast"));
+        if (aliveRef.current) toast("顺序已保存");
       } finally {
         if (aliveRef.current) void reload();
       }
     },
-    [aliveRef, reload, t],
+    [aliveRef, reload],
   );
 
   return { items, status, busyIds, reload, toggleEnabled, remove, reorder };

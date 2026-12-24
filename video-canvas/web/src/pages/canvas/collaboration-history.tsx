@@ -1,8 +1,6 @@
 import type { CanvasVersion } from "@/utils/canvas/collaboration-version";
 
-import i18n from "i18next";
 import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { ChevronDown, Crosshair, History, LoaderCircle, RefreshCw } from "lucide-react";
 
 import type { CanvasHistoryEntry } from "@/api/canvas/collaboration";
@@ -10,27 +8,26 @@ import type { CanvasHistoryAdapter } from "@/components/canvas-workbench/canvas-
 import type { CanvasDetailDto } from "@/api/canvas/type";
 import { SharedCanvasScene } from "@/components/canvas-editor/shared-scene";
 import { Button } from "@/components/ui/button";
-import { formatDate } from "@/i18n/format";
-import type { Locale } from "@/i18n/locale";
-import { useLocale } from "@/i18n/use-locale";
 
-/** 在渲染时调用：按当前界面语言描述一次保存改了什么 */
+const actionLabels = { create: "创建", update: "修改", delete: "删除" };
+const targetLabels = { node: "节点", group: "分组", edge: "连线" };
+const activityDate = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
+const activityTime = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+
 function describeActivity(targets: CanvasHistoryEntry["targets"]) {
   const first = targets[0];
-  if (!first) return i18n.t("collab:history.savedCanvas");
+  if (!first) return "保存了画布";
   if (targets.every(({ action, kind }) => action === first.action && kind === first.kind)) {
-    return i18n.t(`collab:history.batch.${first.action}.${first.kind}`, { count: targets.length });
+    return `${actionLabels[first.action]}了 ${targets.length} ${first.kind === "edge" ? "条" : "个"}${targetLabels[first.kind]}`;
   }
-  return i18n.t("collab:history.editedItems", { count: targets.length });
+  return `编辑了 ${targets.length} 项画布内容`;
 }
 
-function groupActivityByDate(locale: Locale, rows: CanvasHistoryEntry[] = []) {
+function groupActivityByDate(rows: CanvasHistoryEntry[] = []) {
   const days = new Map<string, CanvasHistoryEntry[]>();
   for (const entry of rows) {
     const date = new Date(entry.createdAt);
-    const label = Number.isNaN(date.getTime())
-      ? i18n.t("collab:history.unknownDate")
-      : formatDate(date, locale, { dateStyle: "long" });
+    const label = Number.isNaN(date.getTime()) ? "日期未知" : activityDate.format(date);
     const entries = days.get(label);
     if (entries) entries.push(entry);
     else days.set(label, [entry]);
@@ -51,15 +48,10 @@ export function CanvasVersionHistory({
   openCopy?: (id: string) => void;
   adapter: Omit<CanvasHistoryAdapter, "open">;
 }) {
-  const { t } = useTranslation("collab");
-  const { locale } = useLocale();
   const [rows, setRows] = useState<CanvasHistoryEntry[]>();
   const [before, setBefore] = useState<CanvasVersion>();
   const [busy, setBusy] = useState(false);
-  /** 存错误文案的 key，渲染时再翻译；空串表示没有错误 */
-  const [error, setError] = useState<
-    "" | "loadFailed" | "olderFailed" | "previewFailed" | "copyFailed" | "notOnCanvas"
-  >("");
+  const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const [snapshot, setSnapshot] = useState<CanvasDetailDto>();
   const [confirmCopy, setConfirmCopy] = useState(false);
@@ -80,7 +72,7 @@ export function CanvasVersionHistory({
         if (controller.signal.aborted) return;
         setRows(undefined);
         setBefore(undefined);
-        setError("loadFailed");
+        setError("版本记录暂时无法加载。");
       },
     );
     return () => controller.abort();
@@ -97,7 +89,7 @@ export function CanvasVersionHistory({
       setRows((current) => [...(current ?? []), ...page.entries]);
       setBefore(page.before);
     } catch {
-      if (!signal?.aborted) setError("olderFailed");
+      if (!signal?.aborted) setError("更早的版本暂时无法加载。");
     } finally {
       if (!signal?.aborted) setBusy(false);
     }
@@ -112,7 +104,7 @@ export function CanvasVersionHistory({
       const result = await adapter.snapshot(revision, signal);
       if (!signal.aborted) setSnapshot(result);
     } catch {
-      if (!signal.aborted) setError("previewFailed");
+      if (!signal.aborted) setError("此版本暂时无法预览，可能已超出历史保留范围。");
     } finally {
       if (!signal.aborted) setBusy(false);
     }
@@ -131,7 +123,7 @@ export function CanvasVersionHistory({
       setCopies((current) => ({ ...current, [revision]: String(result.id) }));
       setConfirmCopy(false);
     } catch {
-      if (!signal.aborted) setError("copyFailed");
+      if (!signal.aborted) setError("另存失败，请重试。");
     } finally {
       if (!signal.aborted) setBusy(false);
     }
@@ -141,16 +133,18 @@ export function CanvasVersionHistory({
     const copyId = copies[snapshot.version];
     return (
       <div className="grid min-h-0 gap-3 overflow-y-auto overscroll-contain px-6 py-4 [scrollbar-width:thin]">
-        <h3 className="text-sm font-medium">
-          {t("history.previewHeading", { revision: snapshot.version })}
-        </h3>
+        <h3 className="text-sm font-medium">版本 {snapshot.version} · 只读预览</h3>
         <div className="border-border relative h-[min(44svh,440px)] overflow-hidden rounded-xl border">
           <SharedCanvasScene graph={snapshot.graph} embedded overlay={() => null} />
         </div>
-        {confirmCopy && <p className="text-sm">{t("history.copyNotice")}</p>}
+        {confirmCopy && (
+          <p className="text-sm">
+            此版本会成为「我的作品」里可继续编辑的个人画布。当前协作画布及成员权限保持不变。
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-destructive text-sm">
-            {t(`history.${error}`)}
+            {error}
           </p>
         )}
         <div className="flex flex-wrap justify-end gap-2">
@@ -163,16 +157,16 @@ export function CanvasVersionHistory({
               setError("");
             }}
           >
-            {t("history.backToList")}
+            返回版本列表
           </Button>
           {copyId ? (
-            <Button onClick={() => openCopy(copyId)}>{t("history.openCopy")}</Button>
+            <Button onClick={() => openCopy(copyId)}>打开个人副本</Button>
           ) : confirmCopy ? (
             <Button disabled={busy} onClick={() => void copy(snapshot.version)}>
-              {t("history.confirmCopy")}
+              确认另存
             </Button>
           ) : (
-            <Button onClick={() => setConfirmCopy(true)}>{t("history.saveCopy")}</Button>
+            <Button onClick={() => setConfirmCopy(true)}>另存到我的作品</Button>
           )}
         </div>
       </div>
@@ -183,9 +177,9 @@ export function CanvasVersionHistory({
     <div className="flex min-h-0 flex-col">
       <div
         className="min-h-0 space-y-5 overflow-y-auto overscroll-contain px-5 py-4 [scrollbar-width:thin] sm:px-6"
-        aria-label={t("history.listLabel")}
+        aria-label="版本活动列表"
       >
-        {groupActivityByDate(locale, rows).map(([day, entries]) => (
+        {groupActivityByDate(rows).map(([day, entries]) => (
           <section key={day}>
             <h3 className="text-muted-foreground mb-2 text-xs font-medium">{day}</h3>
             <ul className="ml-1">
@@ -194,7 +188,7 @@ export function CanvasVersionHistory({
                   key={entry.revision}
                   entry={entry}
                   busy={busy}
-                  onLocate={(id) => setError(locate(id) ? "" : "notOnCanvas")}
+                  onLocate={(id) => setError(locate(id) ? "" : "该对象当前已不在画布上。")}
                   onPreview={openCopy ? (revision) => void preview(revision) : undefined}
                 />
               ))}
@@ -211,13 +205,13 @@ export function CanvasVersionHistory({
             ) : (
               <LoaderCircle aria-hidden="true" className="size-5 motion-safe:animate-spin" />
             )}
-            <p>{rows ? t("history.empty") : t("history.loading")}</p>
+            <p>{rows ? "还没有已确认的编辑。" : "正在加载版本…"}</p>
           </div>
         )}
       </div>
       {error && (
         <p role="alert" className="text-destructive px-6 py-2 text-sm">
-          {t(`history.${error}`)}
+          {error}
         </p>
       )}
       <div className="border-chrome-border flex shrink-0 flex-wrap justify-end gap-2 border-t px-5 py-3 sm:px-6">
@@ -233,7 +227,7 @@ export function CanvasVersionHistory({
           }}
         >
           <RefreshCw />
-          {t("history.refresh")}
+          刷新
         </Button>
         {before !== undefined && (
           <Button
@@ -242,7 +236,7 @@ export function CanvasVersionHistory({
             disabled={busy}
             onClick={() => void next()}
           >
-            {t("history.loadOlder")}
+            加载更早的版本
           </Button>
         )}
       </div>
@@ -261,12 +255,8 @@ function VersionActivityRow({
   onPreview?: (revision: CanvasVersion) => void;
   busy: boolean;
 }) {
-  const { t } = useTranslation("collab");
-  const { locale } = useLocale();
   const date = new Date(entry.createdAt);
-  const author =
-    entry.authorUsername?.trim() ||
-    (entry.authorId ? t("history.accountUnavailable") : t("history.system"));
+  const author = entry.authorUsername?.trim() || (entry.authorId ? "账号不可用" : "系统写入");
   return (
     <li className="before:bg-chrome-border relative pl-4 before:absolute before:inset-y-0 before:left-0 before:w-px last:before:bottom-auto last:before:h-5">
       <span
@@ -279,12 +269,10 @@ function VersionActivityRow({
             <span className="text-sm leading-5 font-medium">{describeActivity(entry.targets)}</span>
             <span className="text-muted-foreground flex flex-wrap items-baseline gap-x-2 text-xs">
               <span className="max-w-full wrap-anywhere">{author}</span>
-              <span className="whitespace-nowrap">
-                {t("history.revision", { revision: entry.revision })}
-              </span>
+              <span className="whitespace-nowrap">版本 {entry.revision}</span>
               {!Number.isNaN(date.getTime()) && (
                 <time className="whitespace-nowrap tabular-nums" dateTime={entry.createdAt}>
-                  {formatDate(date, locale, { timeStyle: "medium" })}
+                  {activityTime.format(date)}
                 </time>
               )}
             </span>
@@ -304,10 +292,8 @@ function VersionActivityRow({
                 >
                   <span className="grid min-w-0 gap-0.5 py-1">
                     <span>
-                      {t("history.targetChange", {
-                        action: t(`history.actions.${action}`),
-                        target: t(`history.targets.${kind}`),
-                      })}
+                      {actionLabels[action]}
+                      {targetLabels[kind]}
                     </span>
                     <span className="text-muted-foreground wrap-anywhere">{id}</span>
                   </span>
@@ -316,21 +302,18 @@ function VersionActivityRow({
                       size="sm"
                       variant="ghost"
                       className="rounded-full"
-                      aria-label={t("history.locateTarget", {
-                        target: t(`history.targets.${kind}`),
-                        id,
-                      })}
+                      aria-label={`定位${targetLabels[kind]} ${id}`}
                       onClick={() => onLocate(id)}
                     >
                       <Crosshair />
-                      {t("history.locate")}
+                      定位
                     </Button>
                   )}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-muted-foreground py-2 text-xs">{t("history.noChanges")}</p>
+            <p className="text-muted-foreground py-2 text-xs">无对象变更</p>
           )}
           {onPreview && (
             <div className="flex justify-end py-1">
@@ -341,7 +324,7 @@ function VersionActivityRow({
                 disabled={busy}
                 onClick={() => onPreview(entry.revision)}
               >
-                {t("history.preview")}
+                预览版本
               </Button>
             </div>
           )}

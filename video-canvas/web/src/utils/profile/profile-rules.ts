@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import type { MeDto, MeStatsDto } from "@/api/me/type";
 
 /** 个人中心的 tab：概览 / 积分 / 资料 / 安全，顺序即界面顺序 */
@@ -53,16 +52,11 @@ export function nicknameState(value: string, username: string): { ok: boolean; m
   const trimmed = value.trim();
   const length = [...trimmed].length;
   if (length > NICKNAME_MAX)
-    return {
-      ok: false,
-      message: i18n.t("profile:nicknameTooLong", { max: NICKNAME_MAX, count: length }),
-    };
-  if (hasControlChar(value)) return { ok: false, message: i18n.t("profile:noControl") };
+    return { ok: false, message: `最多 ${NICKNAME_MAX} 个字，当前 ${length}` };
+  if (hasControlChar(value)) return { ok: false, message: "不能包含换行或控制字符" };
   return {
     ok: true,
-    message: trimmed
-      ? `${length} / ${NICKNAME_MAX}`
-      : i18n.t("profile:nicknameFallback", { name: username }),
+    message: trimmed ? `${length} / ${NICKNAME_MAX}` : `留空时显示为 ${username}`,
   };
 }
 
@@ -104,10 +98,10 @@ export function avatarColor(id: string): string {
  */
 export function validateAvatarFile(file: { type: string; size: number }): string | null {
   if (!AVATAR_TYPES.includes(file.type)) {
-    return i18n.t("profile:unsupportedImage", { type: file.type || i18n.t("profile:unknownType") });
+    return `不支持的格式（${file.type || "未知类型"}），请选择 PNG / JPEG / WebP / GIF`;
   }
   if (file.size > AVATAR_MAX_BYTES) {
-    return i18n.t("profile:fileTooLarge", { size: (file.size / 1024 / 1024).toFixed(1) });
+    return `文件 ${(file.size / 1024 / 1024).toFixed(1)}MB，超过 10MB`;
   }
   return null;
 }
@@ -140,9 +134,7 @@ export function joinedText(createdAt: string): string {
   if (!createdAt || Number.isNaN(time)) return "";
   const date = new Date(time);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return i18n.t("profile:joined", {
-    date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
-  });
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} 加入`;
 }
 
 /**
@@ -153,12 +145,12 @@ export function joinedText(createdAt: string): string {
 export function avatarUploadError(code: unknown, message: string): string {
   switch (code) {
     case 55005:
-      return message || i18n.t("profile:unsupportedAvatar");
+      return message || "头像格式不支持，请上传 PNG / JPEG / WebP / GIF";
     case 55006:
-      return i18n.t("profile:avatarLarge");
+      return "头像文件过大";
     case 10000:
-      return i18n.t("profile:avatarUnavailable");
+      return "头像服务暂不可用，请稍后重试";
     default:
-      return i18n.t("profile:uploadFailure", { reason: message || i18n.t("profile:tryAgain") });
+      return `上传失败：${message || "请重试"}`;
   }
 }

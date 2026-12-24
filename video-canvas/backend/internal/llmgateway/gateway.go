@@ -98,11 +98,10 @@ type CallRecord struct {
 
 // Gateway 向渠道的 OpenAI 兼容接口发流式对话请求。可以并发使用。
 type Gateway struct {
-	opts       Options
-	limiters   limiterSet
-	outbound   *http.Transport
-	localRelay *http.Transport
-	tmu        sync.Mutex
+	opts     Options
+	limiters limiterSet
+	outbound *http.Transport
+	tmu      sync.Mutex
 }
 
 // New 创建网关。
@@ -230,7 +229,7 @@ func EstimatePromptTokens(body []byte) int {
 }
 
 // run 是 Stream 和 StreamRaw 共用的主体：渠道限流 → 发请求读响应（带三档看门狗）。
-// 普通渠道没有交付数据就超时时自动再发一次；收费网关可能已受理，不能自动重发。
+// 上游一个字节都没交出来就超时时，自动再发一次（只重试一次，占着同一个限流名额）。
 func (g *Gateway) run(ctx context.Context, tg Target, base *url.URL, body []byte, emit func(Event), raw func([]byte)) (*Result, error) {
 	// 渠道限流：同时在途数和速率；排队时可被取消
 	release, err := g.limiters.get(tg.ChannelKey, tg.RPS, tg.MaxConcurrency).acquire(ctx)
@@ -245,7 +244,7 @@ func (g *Gateway) run(ctx context.Context, tg Target, base *url.URL, body []byte
 		var first time.Time
 		out := g.attempt(ctx, tg, base, body, b, emit, raw, &first)
 		g.observe(ctx, tg, base, body, attempt+1, start, first, b, out)
-		if tg.ChannelKey != relayChannel && errors.Is(out.err, ErrIdleTimeout) && !out.delivered && attempt < maxIdleRetries && ctx.Err() == nil {
+		if errors.Is(out.err, ErrIdleTimeout) && !out.delivered && attempt < maxIdleRetries && ctx.Err() == nil {
 			continue
 		}
 		return out.res, out.err
@@ -452,19 +451,8 @@ func (g *Gateway) do(ctx context.Context, tg Target, base *url.URL, body []byte,
 		return nil, 0, fmt.Errorf("%w: %w", ErrInvalidTarget, err)
 	}
 	// 渠道自定义头（过 WAF 的 UA、业务头等）先写，网关自己的协议头与鉴权头后写，覆盖不了
-	transport := g.transport()
-	if tg.ChannelKey == relayChannel {
-		// 只转发服务端快照的用户，不接受额外分组或鉴权头。禁止底层传输重放 POST。
-		req.Header.Set("X-Omwai-User", tg.Headers["X-Omwai-User"])
-		req.Header.Set("Idempotency-Key", relayKey(ctx, body))
-		req.GetBody = nil
-		if relayLoopback(base) {
-			transport = g.localRelayTransport()
-		}
-	} else {
-		for k, v := range tg.Headers {
-			req.Header.Set(k, v)
-		}
+	for k, v := range tg.Headers {
+		req.Header.Set(k, v)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
@@ -474,7 +462,7 @@ func (g *Gateway) do(ctx context.Context, tg Target, base *url.URL, body []byte,
 	}
 
 	// 白名单只有渠道自己的域名；重定向一律不跟随，否则带着 Key 的请求会被转到别处
-	client := netguard.NewClient(transport, []string{strings.ToLower(base.Hostname())}, 0)
+	client := netguard.NewClient(g.transport(), []string{strings.ToLower(base.Hostname())}, 0)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, 0, redactErr(err, tg.APIKey)
@@ -483,10 +471,6 @@ func (g *Gateway) do(ctx context.Context, tg Target, base *url.URL, body []byte,
 	w.touch()
 	status := resp.StatusCode
 	if status < 200 || status >= 300 {
-		if tg.ChannelKey == relayChannel {
-			// 网关错误可能含内部凭证，且请求可能已经计费，不透传、不重试。
-			return nil, status, &UpstreamError{Status: status, Message: fmt.Sprintf("网关请求失败（HTTP %d）", status)}
-		}
 		if tg.Format == FormatGemini {
 			return nil, status, geminiHTTPError(resp, tg.APIKey, body)
 		}
@@ -498,21 +482,13 @@ func (g *Gateway) do(ctx context.Context, tg Target, base *url.URL, body []byte,
 	if streaming {
 		w.startFirstEvent()
 	}
-	key := ""
-	if tg.ChannelKey == relayChannel {
-		key = tg.APIKey
-	}
 	switch {
 	case tg.Format == FormatGemini:
 		res, err = readGeminiResponse(resp, emit, w.touch, raw, w.onFinish)
 	case !streaming:
-		res, err = readWhole(resp.Body, emit, raw, key)
+		res, err = readWhole(resp.Body, emit, raw)
 	default:
-		res, err = readSSE(resp.Body, emit, w.touch, raw, w.onFinish, key)
-	}
-	var upstream *UpstreamError
-	if tg.ChannelKey == relayChannel && errors.As(err, &upstream) {
-		return res, status, &UpstreamError{Status: upstream.Status, Message: "网关流式请求失败"}
+		res, err = readSSE(resp.Body, emit, w.touch, raw, w.onFinish)
 	}
 	return res, status, err
 }
@@ -541,11 +517,6 @@ func validateTarget(tg Target) (*url.URL, error) {
 		return nil, fmt.Errorf("%w: 渠道 Key 尚未设置", ErrInvalidTarget)
 	case tg.UpstreamModel == "":
 		return nil, fmt.Errorf("%w: 没有上游模型名", ErrInvalidTarget)
-	}
-	if tg.ChannelKey == relayChannel {
-		if err := validateRelay(tg, u); err != nil {
-			return nil, err
-		}
 	}
 	return u, nil
 }

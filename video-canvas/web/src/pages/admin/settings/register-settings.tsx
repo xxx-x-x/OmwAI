@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -49,7 +48,6 @@ function RegisterForm({
   canWrite: boolean;
   onSaved: (next: RegisterSettings) => void;
 }) {
-  const { t } = useTranslation("admin");
   const aliveRef = useAliveRef();
   const initial = toValues(settings);
   const [values, setValues] = useState(initial);
@@ -70,7 +68,7 @@ function RegisterForm({
         cli_token_days: Number(values.cli_token_days),
       });
       if (!aliveRef.current) return;
-      toast.success(t("register.saved"));
+      toast.success("注册设置已保存");
       setValues(toValues(next));
       onSaved(next);
     } catch {
@@ -92,7 +90,7 @@ function RegisterForm({
           <div className="flex items-center justify-between gap-4">
             <div>
               <label htmlFor="register-enabled" className="text-sm font-medium">
-                {t("register.enabled")}
+                开放注册
               </label>
             </div>
             <Switch
@@ -106,7 +104,7 @@ function RegisterForm({
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField
-              label={t("register.initialCredits")}
+              label="新用户初始积分"
               htmlFor="register-credits"
               error={errors.initial_credits}
             >
@@ -122,7 +120,7 @@ function RegisterForm({
               />
             </FormField>
             <FormField
-              label={t("register.concurrentLimit")}
+              label="默认并发上限"
               htmlFor="register-limit"
               error={errors.default_max_active_tasks}
             >
@@ -138,7 +136,7 @@ function RegisterForm({
               />
             </FormField>
             <FormField
-              label={t("register.queueMultiplier")}
+              label="排队倍数"
               htmlFor="register-queue-multiplier"
               hint="1–20"
               error={errors.queue_multiplier}
@@ -155,7 +153,7 @@ function RegisterForm({
               />
             </FormField>
             <FormField
-              label={t("register.queueTimeout")}
+              label="排队超时（分钟）"
               htmlFor="register-queue-max-wait"
               hint="5–1440"
               error={errors.queue_max_wait_minutes}
@@ -172,7 +170,7 @@ function RegisterForm({
               />
             </FormField>
             <FormField
-              label={t("register.cliDays")}
+              label="命令行登录有效期（天）"
               htmlFor="register-cli-token-days"
               hint="1–365"
               error={errors.cli_token_days}
@@ -194,7 +192,7 @@ function RegisterForm({
           <CardFooter className="justify-end">
             <Button type="submit" disabled={!canSave}>
               {saving && <Loader2 className="animate-spin" />}
-              {t("register.save")}
+              保存
             </Button>
           </CardFooter>
         )}
@@ -208,7 +206,6 @@ function RegisterForm({
  * 请求错误的全局提示由拦截器弹，这里不重复。
  */
 export default function RegisterSettingsPage() {
-  const { t } = useTranslation("admin");
   const role = useAdminStore((state) => state.role);
   const canWrite = canManageInfra(role);
   const { data, status, reload, setData } = useRegisterSettings();
@@ -218,11 +215,11 @@ export default function RegisterSettingsPage() {
       <main className="px-4 py-6 lg:px-6">
         <PageHeader>
           <PageHeaderHeading>
-            <PageHeaderTitle>{t("nav.register")}</PageHeaderTitle>
+            <PageHeaderTitle>注册设置</PageHeaderTitle>
           </PageHeaderHeading>
         </PageHeader>
 
-        {!canWrite && <ReadOnlyNotice className="mb-4" what={t("register.editSettings")} />}
+        {!canWrite && <ReadOnlyNotice className="mb-4" what="修改注册设置" />}
 
         {status === "loading" && <SettingsSkeleton />}
         {status === "error" && <SettingsError onRetry={() => void reload()} />}

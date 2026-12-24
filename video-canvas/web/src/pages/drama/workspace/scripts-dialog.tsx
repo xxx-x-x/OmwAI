@@ -1,5 +1,3 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { gatewayQuote } from "@/utils/pricing/quote";
 import { useState } from "react";
 import { Link2Off, Loader2 } from "lucide-react";
 
@@ -168,13 +166,7 @@ export function ScriptsBody({
         <div className="shrink-0 text-xs tabular-nums">
           {estimate.status === "ready" ? (
             <>
-              {platformEnabled ? (
-                gatewayQuote(estimate.credits)
-              ) : (
-                <>
-                  约 <b className="text-credit text-sm">{estimate.credits}</b> 积分
-                </>
-              )}
+              约 <b className="text-credit text-sm">{estimate.credits}</b> 积分
             </>
           ) : estimate.status === "loading" ? (
             <span className="text-muted-foreground">估算中…</span>

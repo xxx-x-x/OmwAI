@@ -1,4 +1,3 @@
-import i18n from "i18next";
 import { Color, Fog, PerspectiveCamera, Scene, WebGLRenderer } from "three";
 
 import type { CameraPose, DirectorScene } from "@/types";
@@ -62,8 +61,7 @@ export function createShotRenderer() {
     toBlob: (type = "image/png", quality?: number) =>
       new Promise<Blob>((resolve, reject) =>
         renderer.domElement.toBlob(
-          (blob) =>
-            blob ? resolve(blob) : reject(new Error(i18n.t("director:export.frameFailed"))),
+          (blob) => (blob ? resolve(blob) : reject(new Error("画面导出失败"))),
           type,
           quality,
         ),

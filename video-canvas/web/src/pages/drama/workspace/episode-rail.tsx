@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useSharedWorkspace } from "@/hooks/use-shared-workspace";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
@@ -87,7 +86,6 @@ export function EpisodeRail({
   onDoc?: (doc: ScriptDoc) => void;
 }) {
   const shared = useSharedWorkspace();
-  const { t } = useTranslation("home");
   const { drama, jobs, refresh } = useWorkspace();
   const [adding, setAdding] = useState(false);
   const [continueOpen, setContinueOpen] = useState(false);
@@ -157,29 +155,27 @@ export function EpisodeRail({
     "focus-visible:ring-ring/50 relative flex w-full flex-col items-center gap-1.5 rounded-xl py-2 outline-none transition-colors focus-visible:ring-2";
   return (
     <nav
-      aria-label={t("dramaWorkspace.episodes")}
+      aria-label="分集"
       className="border-border flex w-[78px] shrink-0 flex-col border-r px-2 py-2.5 max-sm:hidden"
     >
       <div className="flex shrink-0 flex-col gap-1">
         <div className="text-muted-foreground py-1 text-center font-mono text-[10.5px] tracking-[0.12em]">
-          {t("dramaWorkspace.episodes")}
+          分集
         </div>
         {onDoc && (
           <>
             {/* 分享链接里没有地点表（快照只带人物传记），不显示「地点」 */}
             {PROJECT_DOCS.filter(({ key }) => !(shared && key === "locations")).map(
-              ({ key, icon: Icon }) => (
+              ({ key, label, title, icon: Icon }) => (
                 <RailItem
                   key={key}
                   active={stage === "script" && doc === key}
                   className={item}
-                  label={t(
-                    key === "outline" ? "dramaWorkspace.outlineTitle" : `dramaWorkspace.${key}`,
-                  )}
+                  label={title}
                   onClick={() => onDoc(key)}
                 >
                   <Icon className="size-4" aria-hidden />
-                  <span className="text-[11px] leading-none">{t(`dramaWorkspace.${key}`)}</span>
+                  <span className="text-[11px] leading-none">{label}</span>
                 </RailItem>
               ),
             )}
@@ -189,11 +185,11 @@ export function EpisodeRail({
         <RailItem
           active={stage === "assets" && ep === 0}
           className={item}
-          label={t("dramaWorkspace.allEpisodes")}
-          disabledReason={stage === "assets" ? undefined : t("dramaWorkspace.allEpisodesDisabled")}
+          label="全集"
+          disabledReason={stage === "assets" ? undefined : "仅资产管理可按全集筛选"}
           onClick={() => onPick(0)}
         >
-          <span className="text-[13px] font-semibold">{t("dramaWorkspace.allEpisodes")}</span>
+          <span className="text-[13px] font-semibold">全集</span>
           <Pips states={["on"]} />
         </RailItem>
       </div>
@@ -226,10 +222,7 @@ export function EpisodeRail({
                   <RailItem
                     active={!doc && ep === episode.no}
                     className={cn(item, "h-[52px] justify-center py-0")}
-                    label={t("dramaWorkspace.episodeTitle", {
-                      no: episode.no,
-                      title: episode.title,
-                    })}
+                    label={`第 ${episode.no} 集 · ${episode.title}`}
                     onClick={() => onPick(episode.no)}
                     corner={
                       running.get(episode.no) ? (
@@ -264,26 +257,26 @@ export function EpisodeRail({
         {!shared && canContinuePlanning(drama) && (
           <button
             type="button"
-            aria-label={t("dramaWorkspace.continuePlanning")}
-            title={t("dramaWorkspace.continueHint")}
+            aria-label="继续规划"
+            title="继续规划后面的章节"
             onClick={() => setContinueOpen(true)}
             className="text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:ring-ring/50 flex w-full flex-col items-center gap-1 rounded-xl py-2 text-[11px] outline-none focus-visible:ring-2"
           >
             <ChevronsDown className="size-4" />
-            {t("dramaWorkspace.continuePlanning")}
+            继续规划
           </button>
         )}
         {!shared && stage === "script" && drama.episodes.length > 0 && (
           <button
             type="button"
-            aria-label={t("dramaWorkspace.addEpisode")}
-            title={addBlocked ?? t("dramaWorkspace.addEpisode")}
+            aria-label="新增一集"
+            title={addBlocked ?? "新增一集"}
             disabled={adding || !!addBlocked}
             onClick={() => void addOne()}
             className="text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:ring-ring/50 flex w-full flex-col items-center gap-1 rounded-xl py-2 text-[11px] outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
           >
             {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-            {t("dramaWorkspace.addEpisode")}
+            新增一集
           </button>
         )}
       </div>
@@ -293,9 +286,9 @@ export function EpisodeRail({
 }
 
 const PROJECT_DOCS = [
-  { key: "outline", icon: ScrollText },
-  { key: "characters", icon: Users },
-  { key: "locations", icon: MapPin },
+  { key: "outline", label: "大纲", title: "故事大纲", icon: ScrollText },
+  { key: "characters", label: "人物", title: "人物", icon: Users },
+  { key: "locations", label: "地点", title: "地点", icon: MapPin },
 ] as const;
 
 function RailItem({

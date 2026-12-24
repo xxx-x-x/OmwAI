@@ -11,7 +11,6 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DURATION, EASE_OUT, SPRING, TAP } from "@/lib/motion";
@@ -91,7 +90,6 @@ type StageProps = {
  * 原图失败给占位、重试和下载入口，缩略图失败直接看原图。
  */
 function ImageStage({ item, onRatio, onNatural }: StageProps) {
-  const { t } = useTranslation("canvas");
   const reduce = useReducedMotion();
   const thumb = variantUrl(item.src, "thumb");
   const [thumbFailed, setThumbFailed] = useState(false);
@@ -103,11 +101,11 @@ function ImageStage({ item, onRatio, onNatural }: StageProps) {
     return (
       <div
         role="img"
-        aria-label={t("mediaLightbox.imageFailed")}
+        aria-label="原图加载失败"
         className="text-muted-foreground bg-card flex size-full flex-col items-center justify-center gap-3 text-sm"
       >
         <ImageOff className="size-8 opacity-60" />
-        {t("mediaLightbox.imageFailed")}
+        原图加载失败
         <button
           type="button"
           onClick={() => {
@@ -117,7 +115,7 @@ function ImageStage({ item, onRatio, onNatural }: StageProps) {
           className="ring-chrome-border hover:bg-chrome-hover flex h-8 items-center gap-1.5 rounded-full px-3 text-xs ring-1 transition-colors"
         >
           <RotateCcw className="size-3.5" />
-          {t("mediaLightbox.retry")}
+          重试
         </button>
       </div>
     );
@@ -160,7 +158,6 @@ function ImageStage({ item, onRatio, onNatural }: StageProps) {
 
 /** 视频舞台：先露封面占位，视频能播后接管；无法播放给说明 */
 function VideoStage({ item, onRatio, onNatural }: StageProps) {
-  const { t } = useTranslation("canvas");
   const poster = variantUrl(item.src, "poster");
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -172,7 +169,7 @@ function VideoStage({ item, onRatio, onNatural }: StageProps) {
         className="text-muted-foreground bg-card flex size-full flex-col items-center justify-center gap-3 text-sm"
       >
         <ImageOff className="size-8 opacity-60" />
-        {t("mediaLightbox.videoFailed")}
+        视频无法播放
         <button
           type="button"
           onClick={() => {
@@ -182,7 +179,7 @@ function VideoStage({ item, onRatio, onNatural }: StageProps) {
           className="ring-chrome-border hover:bg-chrome-hover flex h-8 items-center gap-1.5 rounded-full px-3 text-xs ring-1 transition-colors"
         >
           <RotateCcw className="size-3.5" />
-          {t("mediaLightbox.retry")}
+          重试
         </button>
       </div>
     );
@@ -236,11 +233,10 @@ export function MediaLightbox({
   target,
   onActiveChange,
   onLocate,
-  countLabel,
+  countLabel = "相邻节点",
   renderAction,
   onClose,
 }: MediaLightboxProps) {
-  const { t } = useTranslation("canvas");
   const reduce = useReducedMotion();
   const open = target !== null;
   const popupRef = useRef<HTMLDivElement>(null);
@@ -309,8 +305,8 @@ export function MediaLightbox({
   const meta = natural
     ? `${natural.w}×${natural.h}${sizeText ? ` · ${sizeText}` : ""}`
     : item?.mediaType === "video"
-      ? t("mediaLightbox.loadingVideo")
-      : t("mediaLightbox.loadingImage");
+      ? "加载视频…"
+      : "加载原图…";
   const many = items.length > 1;
   const origin = shown?.origin;
 
@@ -321,7 +317,7 @@ export function MediaLightbox({
           ref={popupRef}
           // 焦点落在弹层本身，而不是第一个按钮：这样一打开就能直接用键盘，也不会误触按钮
           initialFocus={popupRef}
-          aria-label={t("mediaLightbox.title")}
+          aria-label="媒体预览"
           data-slot="media-lightbox"
           // 点空白处关闭：舞台层 pointer-events-none，穿透下来的点击落在这里
           onClick={(event) => {
@@ -398,8 +394,8 @@ export function MediaLightbox({
               {meta}
             </span>
             <TipButton
-              tip={t("mediaLightbox.download")}
-              aria-label={t("mediaLightbox.download")}
+              tip="下载原文件"
+              aria-label="下载原文件"
               disabled={!item}
               className={CIRCLE_BUTTON}
               onClick={() =>
@@ -410,8 +406,8 @@ export function MediaLightbox({
               <Download className="size-[18px]" />
             </TipButton>
             <TipButton
-              tip={t("mediaLightbox.closeHint")}
-              aria-label={t("mediaLightbox.close")}
+              tip="关闭（Esc）"
+              aria-label="关闭"
               className={CIRCLE_BUTTON}
               onClick={onClose}
             >
@@ -423,8 +419,8 @@ export function MediaLightbox({
           {many && (
             <>
               <TipButton
-                tip={t("mediaLightbox.prevHint")}
-                aria-label={t("mediaLightbox.prev")}
+                tip="上一个（←）"
+                aria-label="上一个"
                 disabled={index <= 0}
                 onClick={() => step(-1)}
                 className={cn(
@@ -435,8 +431,8 @@ export function MediaLightbox({
                 <ChevronLeft className="size-5" />
               </TipButton>
               <TipButton
-                tip={t("mediaLightbox.nextHint")}
-                aria-label={t("mediaLightbox.next")}
+                tip="下一个（→）"
+                aria-label="下一个"
                 disabled={index >= items.length - 1}
                 onClick={() => step(1)}
                 className={cn(
@@ -454,14 +450,14 @@ export function MediaLightbox({
             <div className="text-muted-foreground flex items-center gap-2 text-xs">
               {many && (
                 <span className="bg-chrome ring-chrome-border flex h-7 items-center rounded-full px-3 tabular-nums ring-1">
-                  {countLabel ?? t("mediaLightbox.countLabel")} {index + 1} / {items.length}
+                  {countLabel} {index + 1} / {items.length}
                 </span>
               )}
               {many && (
                 <span className="bg-chrome ring-chrome-border hidden h-7 items-center gap-1.5 rounded-full px-3 ring-1 sm:flex">
                   <kbd className="bg-chrome-hover rounded px-1.5">←</kbd>
                   <kbd className="bg-chrome-hover rounded px-1.5">→</kbd>
-                  {t("mediaLightbox.switch")}
+                  切换
                 </span>
               )}
               {item && renderAction?.(item)}
@@ -474,7 +470,7 @@ export function MediaLightbox({
                   className="bg-chrome ring-chrome-border text-foreground hover:bg-chrome-hover flex h-7 items-center gap-1.5 rounded-full px-3 ring-1 transition-colors outline-none focus-visible:ring-node-ring focus-visible:ring-2"
                 >
                   <Crosshair className="size-3.5" />
-                  {t("mediaLightbox.locate")}
+                  定位到节点
                 </motion.button>
               )}
             </div>

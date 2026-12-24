@@ -1,5 +1,4 @@
 import type { ReactElement } from "react";
-import { useTranslation } from "react-i18next";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -16,7 +15,6 @@ export function SoonTip({
   side?: "top" | "bottom" | "left" | "right";
   className?: string;
 }) {
-  const { t } = useTranslation("home");
   return (
     <Tooltip>
       <TooltipTrigger
@@ -25,7 +23,7 @@ export function SoonTip({
         {children}
       </TooltipTrigger>
       <TooltipContent side={side} sideOffset={6}>
-        {t("soon")}
+        即将上线
       </TooltipContent>
     </Tooltip>
   );

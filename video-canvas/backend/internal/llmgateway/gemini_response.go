@@ -303,9 +303,9 @@ func readGeminiResponse(resp *http.Response, emit func(Event), touch func(), raw
 		if err != nil {
 			return nil, err
 		}
-		return readWhole(bytes.NewReader(translated), emit, raw, "")
+		return readWhole(bytes.NewReader(translated), emit, raw)
 	}
-	return readSSE(newGeminiSSEReader(source), emit, touch, raw, onFinish, "")
+	return readSSE(newGeminiSSEReader(source), emit, touch, raw, onFinish)
 }
 
 // geminiHTTPError 在通用分类、截断前移除媒体地址；OpenAI 的错误处理路径保持原样。

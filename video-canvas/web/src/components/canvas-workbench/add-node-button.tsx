@@ -1,5 +1,4 @@
 import { Plus } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import {
   ADD_NODE_COLLISION,
@@ -17,6 +16,8 @@ import type { NodeKind } from "@/types";
 
 import { buildAddNodeItems } from "./add-node-items";
 
+const items = buildAddNodeItems();
+
 export function AddNodeButton({
   side,
   size = "lg",
@@ -32,12 +33,9 @@ export function AddNodeButton({
   onUpload: () => void;
   onOpenAssets: () => void;
 }) {
-  const { t } = useTranslation("editor");
-  // 每次渲染重建，菜单文案跟随界面语言
-  const items = buildAddNodeItems();
   return (
     <DropdownMenu modal={false}>
-      <ChromeTooltip label={t("addNode.label")} side={side}>
+      <ChromeTooltip label="添加节点" side={side}>
         <DropdownMenuTrigger
           disabled={disabled}
           render={
@@ -45,7 +43,7 @@ export function AddNodeButton({
               variant="primary"
               size={size}
               className={size === "default" ? "w-8 [&_svg]:size-4" : undefined}
-              aria-label={t("addNode.label")}
+              aria-label="添加节点"
             />
           }
         >

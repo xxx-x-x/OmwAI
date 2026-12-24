@@ -1,5 +1,4 @@
 import { Maximize2, Trash2, Volume2, VolumeX } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import {
   ContextMenuContent,
@@ -34,7 +33,6 @@ export function ClipMenuContent({
   /** 删除 */
   onRemove: () => void;
 }) {
-  const { t } = useTranslation("timeline");
   const extra = host.clipMenu?.(clip) ?? [];
   const ready = media?.state === "ready";
   const silent = clip.type === "image" || clip.type === "text" || !ready;
@@ -52,16 +50,16 @@ export function ClipMenuContent({
       {extra.length > 0 && <ContextMenuSeparator />}
       <ContextMenuItem disabled={silent} onClick={onMute}>
         {clip.muted ? <Volume2 /> : <VolumeX />}
-        {clip.muted ? t("clipActions.unmute") : t("clipActions.mute")}
+        {clip.muted ? "取消静音" : "静音此段"}
       </ContextMenuItem>
       <ContextMenuItem disabled={clip.type === "text" || !ready} onClick={onRestore}>
         <Maximize2 />
-        {clip.type === "image" ? t("clipActions.restoreImage") : t("clipActions.restoreLength")}
+        {clip.type === "image" ? "恢复默认 3 秒" : "恢复原长"}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem variant="destructive" onClick={onRemove}>
         <Trash2 />
-        {t("clipActions.delete")}
+        删除
       </ContextMenuItem>
     </ContextMenuContent>
   );

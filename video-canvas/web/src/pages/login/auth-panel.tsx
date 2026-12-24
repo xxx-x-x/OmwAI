@@ -1,6 +1,5 @@
-import type { FormEvent, Ref } from "react";
-import { useTranslation } from "react-i18next";
-import { ArrowRight, LoaderCircle, LockKeyhole, ShieldCheck, UserRound } from "lucide-react";
+import type { FormEvent } from "react";
+import { ArrowRight, LoaderCircle, LockKeyhole, UserRound } from "lucide-react";
 
 import type { AuthConfig } from "@/api/auth";
 import { Notice } from "@/components/admin-ui/notice";
@@ -46,9 +45,6 @@ export function AuthPanel({
   onPasswordChange,
   onSubmit,
   onRegistered,
-  onRequireLogin,
-  challenge,
-  turnstileRef,
 }: {
   mode: AuthMode;
   config: AuthConfig | null;
@@ -67,24 +63,19 @@ export function AuthPanel({
   onPasswordChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onRegistered: (firstUser: boolean) => void;
-  onRequireLogin: (username: string) => void;
-  challenge?: boolean;
-  turnstileRef?: Ref<HTMLDivElement>;
 }) {
-  const { t } = useTranslation("auth");
-  const gateway = !!config?.gateway;
   return (
     <>
-      {registerOpen && mode !== "forgot" && !challenge && (
+      {registerOpen && mode !== "forgot" && (
         <Segmented<AuthMode>
           variant="chrome"
-          label={t("login.modeLabel")}
+          label="登录或注册"
           value={mode}
           onChange={onModeChange}
           className="mt-4 flex w-full *:flex-1"
           options={[
-            { value: "login", label: t("login.modeLogin") },
-            { value: "register", label: t("login.modeRegister") },
+            { value: "login", label: "登录" },
+            { value: "register", label: "注册" },
           ]}
         />
       )}
@@ -93,118 +84,81 @@ export function AuthPanel({
         <>
           {registerClosedHint && (
             <Notice tone="warning" className="mt-4">
-              {t("login.registerClosed")}
+              暂未开放注册
             </Notice>
           )}
-          {gateway && config.password_login_enabled === false ? (
-            <Notice tone="warning" className="mt-4">
-              {t("gateway.disabled")}
-            </Notice>
-          ) : (
-            <form className="mt-4 space-y-3" onSubmit={onSubmit}>
-              {challenge ? (
-                <div className="relative">
-                  <Label htmlFor="two-factor" className="sr-only">
-                    {t("gateway.twoFactor")}
-                  </Label>
-                  <ShieldCheck className={AUTH_ICON} />
-                  <Input
-                    id="two-factor"
-                    name="code"
-                    required
-                    autoComplete="one-time-code"
-                    placeholder={t("gateway.twoFactor")}
-                    disabled={loading}
-                    className={AUTH_INPUT}
-                  />
-                </div>
+          <form className="mt-4 space-y-3" onSubmit={onSubmit}>
+            <div className="relative">
+              <Label htmlFor="username" className="sr-only">
+                用户名或邮箱
+              </Label>
+              <UserRound className={AUTH_ICON} />
+              <Input
+                id="username"
+                name="username"
+                autoComplete="username"
+                required
+                minLength={3}
+                maxLength={64}
+                placeholder="用户名或邮箱"
+                value={username}
+                onChange={(event) => onUsernameChange(event.target.value)}
+                disabled={loading}
+                className={AUTH_INPUT}
+              />
+            </div>
+            <div className="relative">
+              <Label htmlFor="password" className="sr-only">
+                密码
+              </Label>
+              <LockKeyhole className={AUTH_ICON} />
+              <PasswordField
+                id="password"
+                name="password"
+                autoComplete="current-password"
+                required
+                minLength={6}
+                maxLength={128}
+                placeholder="密码"
+                value={password}
+                onChange={(event) => onPasswordChange(event.target.value)}
+                disabled={loading}
+                className={AUTH_INPUT}
+              />
+            </div>
+
+            {loginError && (
+              <p role="alert" className="text-destructive text-center text-sm">
+                {loginError}
+              </p>
+            )}
+
+            <Button type="submit" size="lg" disabled={loading} className={AUTH_SUBMIT}>
+              {loading ? (
+                <>
+                  <LoaderCircle className="size-4 animate-spin" /> 登录中...
+                </>
               ) : (
                 <>
-                  <div className="relative">
-                    <Label htmlFor="username" className="sr-only">
-                      {t("login.username")}
-                    </Label>
-                    <UserRound className={AUTH_ICON} />
-                    <Input
-                      id="username"
-                      name="username"
-                      autoComplete="username"
-                      required
-                      minLength={gateway ? undefined : 3}
-                      maxLength={gateway ? 254 : 64}
-                      placeholder={t("login.username")}
-                      value={username}
-                      onChange={(event) => onUsernameChange(event.target.value)}
-                      disabled={loading}
-                      className={AUTH_INPUT}
-                    />
-                  </div>
-                  <div className="relative">
-                    <Label htmlFor="password" className="sr-only">
-                      {t("login.password")}
-                    </Label>
-                    <LockKeyhole className={AUTH_ICON} />
-                    <PasswordField
-                      id="password"
-                      name="password"
-                      autoComplete="current-password"
-                      required
-                      minLength={gateway ? undefined : 6}
-                      maxLength={128}
-                      placeholder={t("login.password")}
-                      value={password}
-                      onChange={(event) => onPasswordChange(event.target.value)}
-                      disabled={loading}
-                      className={AUTH_INPUT}
-                    />
-                  </div>
-
-                  {config?.turnstile_site_key && (
-                    <div ref={turnstileRef} className="empty:hidden" />
-                  )}
+                  登录 <ArrowRight className="size-4" />
                 </>
               )}
-              {loginError && (
-                <p role="alert" className="text-destructive text-center text-sm">
-                  {loginError}
-                </p>
-              )}
+            </Button>
 
-              <Button type="submit" size="lg" disabled={loading} className={AUTH_SUBMIT}>
-                {loading ? (
-                  <>
-                    <LoaderCircle className="size-4 animate-spin" /> {t("login.submitting")}
-                  </>
-                ) : (
-                  <>
-                    {t("login.submit")} <ArrowRight className="size-4" />
-                  </>
-                )}
-              </Button>
-
-              {((config && !gateway) || challenge) && (
-                <button
-                  type="button"
-                  onClick={() => onModeChange(challenge ? "login" : "forgot")}
-                  className="text-on-stage-muted hover:text-on-stage mx-auto block text-sm"
-                >
-                  {challenge ? t("forgot.back") : t("login.forgot")}
-                </button>
-              )}
-            </form>
-          )}
+            <button
+              type="button"
+              onClick={() => onModeChange("forgot")}
+              className="text-on-stage-muted hover:text-on-stage mx-auto block text-sm"
+            >
+              忘记密码？
+            </button>
+          </form>
         </>
       ) : mode === "forgot" ? (
         <ForgotForm onDone={() => onModeChange("login")} />
       ) : (
         <div className="mt-4">
-          <RegisterForm
-            gateway={gateway}
-            sitekey={config?.turnstile_site_key}
-            onRequireLogin={onRequireLogin}
-            needCode={config?.email_verify_required ?? true}
-            onSuccess={onRegistered}
-          />
+          <RegisterForm needCode={config?.email_verify_required ?? true} onSuccess={onRegistered} />
         </div>
       )}
     </>

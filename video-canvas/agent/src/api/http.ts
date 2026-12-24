@@ -23,10 +23,6 @@ const MODES = ["all", "script", "storyboard", "prompt", "drama", "admin"] as con
 const DEFAULT_OBSERVE_PAGE = 200;
 const BUDGET = { min: 0, max: 100000 };
 
-function requestLocale(value: unknown): "zh-CN" | "en-US" {
-  return /^en(?:-|$)/i.test(String(value ?? "")) ? "en-US" : "zh-CN";
-}
-
 const CREATE_SESSION: FieldSpec[] = [
   { key: "title", label: "标题", kind: "string", max: 40 },
   { key: "mode", label: "任务模式", kind: "string", oneof: MODES },
@@ -240,7 +236,7 @@ export function createApiApp(o: ApiOptions): FastifyInstance {
         .header("cache-control", "no-store")
         .send({ code: 0, msg: "success", ...(data !== undefined && { data }) });
 
-    app.get("/agent/models", async (req, reply) => ok(reply, await service.models(user(req))));
+    app.get("/agent/models", async (_req, reply) => ok(reply, await service.models()));
     app.get("/admin/sessions", async (req, reply) =>
       ok(reply, await service.listAdminSessions(user(req))),
     );
@@ -309,7 +305,6 @@ export function createApiApp(o: ApiOptions): FastifyInstance {
         ? START_RUN.filter((s) => s.key !== "selection" && s.key !== "viewport")
         : START_RUN;
       const input = validateBody(body(req), specs);
-      (input as Record<string, unknown>).locale = requestLocale(req.headers["accept-language"]);
       if (input.collaboration_epoch !== undefined) {
         try {
           input.collaboration_epoch = normalizeEpoch(input.collaboration_epoch);

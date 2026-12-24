@@ -9,8 +9,6 @@ RUN bun install --frozen-lockfile
 
 COPY . .
 ARG VITE_API_BASE_URL=/api/v1
-ARG VITE_OMWAI_GATEWAY_URL
-ARG VITE_OMWAI_PLATFORM_ENABLED=false
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN bun run build
 

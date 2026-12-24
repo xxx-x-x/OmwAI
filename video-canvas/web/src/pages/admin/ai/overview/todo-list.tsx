@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
 import {
   CircleArrowUp,
@@ -59,7 +58,6 @@ export function TodoList({
   onChanged: () => void;
   flash: number;
 }) {
-  const { t } = useTranslation("admin");
   const navigate = useNavigate();
 
   const run = async ({ action }: OverviewTodo) => {
@@ -102,15 +100,15 @@ export function TodoList({
   const label = ({ action }: OverviewTodo) =>
     action.kind === "set-key"
       ? canWrite
-        ? t("screens.setKey")
-        : t("screens.viewChannel")
+        ? "设置 Key"
+        : "查看渠道"
       : action.kind === "open-plugin"
-        ? t("screens.pluginsPage")
+        ? "去插件页"
         : action.kind === "open-channel"
-          ? t("screens.viewChannel")
+          ? "查看渠道"
           : canWrite
-            ? t("screens.upgradeAll")
-            : t("screens.pluginsPage");
+            ? "一键升级"
+            : "去插件页";
 
   return (
     <Card
@@ -118,7 +116,7 @@ export function TodoList({
       className={cn(GLASS_PANEL, "@container/todo relative h-full gap-0 py-0")}
     >
       <CardHeader className="border-chrome-border flex flex-row items-center gap-2 border-b px-5 py-4">
-        <CardTitle>{t("screens.toDo")}</CardTitle>
+        <CardTitle>待处理</CardTitle>
         {ready && <Tag className="tabular-nums">{todos.length}</Tag>}
       </CardHeader>
 
@@ -131,7 +129,7 @@ export function TodoList({
       {ready && todos.length === 0 && (
         <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center gap-2 p-10 text-sm">
           <PartyPopper className="size-5" />
-          {t("screens.allClear")}
+          一切正常
         </div>
       )}
       {ready && todos.length > 0 && (

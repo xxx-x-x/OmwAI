@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { CircleCheck, LayoutList, Loader, TriangleAlert } from "lucide-react";
 
 import type { UsageStatusFilter, UsageSummary } from "@/api/admin/usage/type";
@@ -56,7 +55,6 @@ function UsageOverview({
   rangeLabel: string;
   onStatus: (status: UsageStatusFilter) => void;
 }) {
-  const { t } = useTranslation("admin");
   if (!summary) {
     return loading ? (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy>
@@ -76,7 +74,7 @@ function UsageOverview({
       >
         <StatCardLabel>
           <LayoutList />
-          {t("screens.all")}
+          全部
         </StatCardLabel>
         <StatCardValue>
           <AnimatedNumber value={o.total} />
@@ -89,12 +87,12 @@ function UsageOverview({
       >
         <StatCardLabel>
           <CircleCheck />
-          {t("screens.succeeded")}
+          成功
         </StatCardLabel>
         <StatCardValue>
           <AnimatedNumber value={o.succeeded} />
         </StatCardValue>
-        <StatCardHint>{t("screens.successRate", { value: o.successRate })}</StatCardHint>
+        <StatCardHint>成功率 {o.successRate}</StatCardHint>
       </StatCard>
       {/* 副标题里有可点的数字，整卡不能再是按钮（按钮不能嵌套），所以用静态卡 + 内部按钮 */}
       <StatCard
@@ -112,7 +110,7 @@ function UsageOverview({
         >
           <StatCardLabel>
             <TriangleAlert />
-            {t("screens.attention")}
+            需要关注
           </StatCardLabel>
           <StatCardValue>
             <AnimatedNumber value={attention.count} />
@@ -122,23 +120,11 @@ function UsageOverview({
           tone={attention.count > 0 ? undefined : "neutral"}
           className={cn("flex flex-wrap gap-x-1.5", attention.count > 0 && "text-status-warning")}
         >
-          <HintLink
-            label={t("screens.failed")}
-            count={attention.failed}
-            onClick={() => onStatus("failed")}
-          />
+          <HintLink label="失败" count={attention.failed} onClick={() => onStatus("failed")} />
           <span aria-hidden>·</span>
-          <HintLink
-            label={t("screens.expired")}
-            count={attention.expired}
-            onClick={() => onStatus("expired")}
-          />
+          <HintLink label="超时" count={attention.expired} onClick={() => onStatus("expired")} />
           <span aria-hidden>·</span>
-          <HintLink
-            label={t("screens.cancel")}
-            count={attention.canceled}
-            onClick={() => onStatus("canceled")}
-          />
+          <HintLink label="取消" count={attention.canceled} onClick={() => onStatus("canceled")} />
         </StatCardHint>
       </StatCard>
       <StatCard
@@ -147,12 +133,12 @@ function UsageOverview({
       >
         <StatCardLabel>
           <Loader />
-          {t("screens.active")}
+          进行中
         </StatCardLabel>
         <StatCardValue>
           <AnimatedNumber value={o.active} />
         </StatCardValue>
-        <StatCardHint>{t("screens.runningNow")}</StatCardHint>
+        <StatCardHint>现在正在生成</StatCardHint>
       </StatCard>
     </div>
   );

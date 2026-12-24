@@ -1,6 +1,5 @@
 import { useRef, useState, type DragEvent } from "react";
 import { FileCode2, Loader2 } from "lucide-react";
-import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { uploadPlugin } from "@/api/admin/ai";
@@ -72,7 +71,6 @@ function UploadBody({
   onUploaded: () => void;
   onNextStep: () => void;
 }) {
-  const { t } = useTranslation("admin");
   const aliveRef = useAliveRef();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -135,7 +133,7 @@ function UploadBody({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{t("ai.uploadPlugin")}</DialogTitle>
+        <DialogTitle>上传插件</DialogTitle>
       </DialogHeader>
 
       {!accepted && (
@@ -160,7 +158,7 @@ function UploadBody({
             </span>
           ) : (
             <span className="text-muted-foreground">
-              {t("ai.choosePluginFile", { size: PLUGIN_MAX_BYTES / 1024 })}
+              选择 .js 文件 · ≤{PLUGIN_MAX_BYTES / 1024}KB
             </span>
           )}
           <input
@@ -168,7 +166,7 @@ function UploadBody({
             type="file"
             accept=".js,text/javascript"
             className="sr-only"
-            aria-label={t("ai.choosePluginFileLabel")}
+            aria-label="选择插件文件"
             disabled={busy}
             onChange={(event) => {
               pick(event.target.files?.[0] ?? null);
@@ -186,18 +184,18 @@ function UploadBody({
       {busy && (
         <p className="text-muted-foreground flex items-center gap-1.5 text-xs" role="status">
           <Loader2 className="size-3 animate-spin" />
-          {t("ai.prechecking")}
+          预检中…
         </p>
       )}
 
       {runnerDown && (
-        <Notice tone="danger" title={t("ai.runnerUnavailable")}>
-          {t("ai.tryLater")}
+        <Notice tone="danger" title="插件运行器暂时不可用">
+          稍后重试
         </Notice>
       )}
 
       {summary && !accepted && (
-        <section aria-label={t("ai.precheckResult")} className="flex flex-col gap-2">
+        <section aria-label="预检结果" className="flex flex-col gap-2">
           <Notice
             tone="danger"
             title={summary.title}
@@ -206,7 +204,7 @@ function UploadBody({
                 <CopyButton
                   variant="outline"
                   text={repairText}
-                  label={t("ai.copyRepair")}
+                  label="复制修复信息"
                   onError={() => toast.error(REPAIR_COPY_FAILED)}
                 />
               ) : undefined
@@ -224,7 +222,7 @@ function UploadBody({
                   </code>
                   <p className="text-xs break-words">{issue.message}</p>
                 </div>
-                {issue.path && <CopyButton iconOnly text={issue.path} label={t("ai.copyPath")} />}
+                {issue.path && <CopyButton iconOnly text={issue.path} label="复制路径" />}
               </li>
             ))}
           </ul>
@@ -234,7 +232,7 @@ function UploadBody({
       {accepted && result?.version && (
         <Notice tone="success" title={summary?.title}>
           <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-            <dt className="opacity-70">{t("ai.version")}</dt>
+            <dt className="opacity-70">版本</dt>
             <dd className="font-mono">{result.version.version}</dd>
             <dt className="opacity-70">sha256</dt>
             <dd className="font-mono" title={result.version.sha256}>
@@ -252,14 +250,14 @@ function UploadBody({
 
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
-          {accepted ? t("shell.done") : t("shell.cancel")}
+          {accepted ? "完成" : "取消"}
         </Button>
         {accepted && result?.version ? (
-          <Button onClick={onNextStep}>{t("ai.nextToChannels")}</Button>
+          <Button onClick={onNextStep}>下一步：去模型渠道</Button>
         ) : (
           <Button disabled={!file || !!localError || busy} onClick={() => void submit()}>
             {busy && <Loader2 className="animate-spin" />}
-            {busy ? t("ai.prechecking") : t("ai.upload")}
+            {busy ? "预检中…" : "上传"}
           </Button>
         )}
       </DialogFooter>

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"video-canvas/internal/config"
 	"video-canvas/internal/marketing"
 	"video-canvas/internal/model"
 	"video-canvas/internal/pkg/errcode"
@@ -305,9 +304,6 @@ func (s *MarketingService) closeRun(ctx context.Context, tx repository.Marketing
 // settleRun 结算一个环节运行的冻结：扣 charged，其余退回，写 settle / refund 流水，更新账户和轮次累计。
 // 调用方保证同一运行只结算一次（UpdateRunIf 的状态迁移）；流水唯一索引是最后一道防线。
 func (s *MarketingService) settleRun(ctx context.Context, tx repository.MarketingTx, run *model.MarketingStepRun, charged int) error {
-	if config.GatewayBilling() {
-		return nil
-	}
 	charged = min(max(charged, 0), run.Frozen)
 	if run.Frozen > 0 {
 		if _, err := tx.LockCredit(ctx, run.UserID); err != nil {

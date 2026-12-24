@@ -1,5 +1,4 @@
 import type { ComponentType } from "react";
-import { useTranslation } from "react-i18next";
 import {
   ArrowDown,
   ArrowRightLeft,
@@ -23,13 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  CAMERA_MOVE_KEY,
-  CAMERA_MOVES,
-  SHOT_SIZE_ABBR,
-  SHOT_SIZE_KEY,
-  SHOT_SIZES,
-} from "@/constants/storyboard";
+import { CAMERA_MOVES, SHOT_SIZE_ABBR, SHOT_SIZES } from "@/constants/storyboard";
 import { cn } from "@/lib/utils";
 import type { CameraMove, ShotSize } from "@/types";
 
@@ -95,19 +88,16 @@ export function ShotSizeSelect({
   value: ShotSize | "";
   onChange: (value: ShotSize) => void;
 }) {
-  const { t } = useTranslation("storyboard");
   return (
     <Select value={value || null} onValueChange={(v) => v && onChange(v as ShotSize)}>
-      <SelectTrigger aria-label={t("columns.shot")} className={TRIGGER_CLASS}>
-        <SelectValue placeholder={t("columns.shot")}>
-          {(v: ShotSize | null) => (v ? t(`shotSize.${SHOT_SIZE_KEY[v]}`) : t("columns.shot"))}
-        </SelectValue>
+      <SelectTrigger aria-label="景别" className={TRIGGER_CLASS}>
+        <SelectValue placeholder="景别" />
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="start" className={CONTENT_CLASS}>
         {SHOT_SIZES.map((size) => (
           <SelectItem key={size} value={size} className={ITEM_CLASS}>
             <FramingIcon size={size} className="text-muted-foreground" />
-            <span className="flex-1">{t(`shotSize.${SHOT_SIZE_KEY[size]}`)}</span>
+            <span className="flex-1">{size}</span>
             <span className="text-muted-foreground text-xs">{SHOT_SIZE_ABBR[size]}</span>
           </SelectItem>
         ))}
@@ -124,15 +114,10 @@ export function CameraMoveSelect({
   value: CameraMove | "";
   onChange: (value: CameraMove) => void;
 }) {
-  const { t } = useTranslation("storyboard");
   return (
     <Select value={value || null} onValueChange={(v) => v && onChange(v as CameraMove)}>
-      <SelectTrigger aria-label={t("columns.camera")} className={TRIGGER_CLASS}>
-        <SelectValue placeholder={t("columns.camera")}>
-          {(v: CameraMove | null) =>
-            v ? t(`cameraMove.${CAMERA_MOVE_KEY[v]}`) : t("columns.camera")
-          }
-        </SelectValue>
+      <SelectTrigger aria-label="运镜" className={TRIGGER_CLASS}>
+        <SelectValue placeholder="运镜" />
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="start" className={CONTENT_CLASS}>
         {CAMERA_MOVES.map((move) => {
@@ -140,7 +125,7 @@ export function CameraMoveSelect({
           return (
             <SelectItem key={move} value={move} className={ITEM_CLASS}>
               <Icon className="text-muted-foreground" />
-              <span className="flex-1">{t(`cameraMove.${CAMERA_MOVE_KEY[move]}`)}</span>
+              <span className="flex-1">{move}</span>
             </SelectItem>
           );
         })}

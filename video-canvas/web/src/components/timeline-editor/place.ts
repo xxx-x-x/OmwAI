@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import {
   DEFAULT_OVERLAY,
   addAttached,
@@ -31,11 +29,11 @@ export function placeMedia(
     return "error" in placed ? placed : { timeline: placed.timeline, selectId: clip.id };
   }
   if (target?.kind === "main" || (!target && visual)) {
-    if (!visual) return { error: i18n.t("timeline:errors.notForMain") };
+    if (!visual) return { error: "这类素材不能放进主轨" };
     const index = target ? target.index : afterPlayhead(timeline, playheadMs);
     return { timeline: insertMain(timeline, index, clip), selectId: clip.id };
   }
-  if (clip.type !== "audio") return { error: i18n.t("timeline:errors.notForTimeline") };
+  if (clip.type !== "audio") return { error: "这类素材不能放进时间线" };
   return placeAudio(timeline, clip, playheadMs);
 }
 
@@ -58,7 +56,7 @@ function placeAudio(
   let trackId = pickAudioTrack(base, null, start, clipLength(clip));
   if (!trackId) {
     const added = addTrack(base, "audio");
-    if ("error" in added) return { error: i18n.t("timeline:errors.audioTracksFull") };
+    if ("error" in added) return { error: "音频轨已满，先腾出位置" };
     base = added.timeline;
     trackId = added.trackId;
   }

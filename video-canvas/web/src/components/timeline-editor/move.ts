@@ -1,5 +1,3 @@
-import i18n from "i18next";
-
 import {
   DEFAULT_OVERLAY,
   accepts,
@@ -73,20 +71,20 @@ export function moveClipTo(
   target: MoveTarget,
 ): { timeline: EditorTimeline } | EditError {
   const found = findClip(timeline, id);
-  if (!found) return { error: i18n.t("timeline:errors.clipNotFound") };
+  if (!found) return { error: "找不到这一段" };
   const dest =
     target.kind === "main"
       ? mainTrack(timeline)
       : timeline.tracks.find((track) => track.id === target.trackId);
-  if (!dest) return { error: i18n.t("timeline:errors.trackNotFound") };
-  if (found.track.locked || dest.locked) return { error: i18n.t("timeline:errors.trackLocked") };
+  if (!dest) return { error: "找不到这条轨" };
+  if (found.track.locked || dest.locked) return { error: "这条轨已锁定" };
   // 主轨和叠加轨都是画面，可以互换；其他轨只能在同类之间挪
   const sameFamily =
     dest.kind === found.track.kind ||
     (dest.kind === "main" && found.track.kind === "overlay") ||
     (dest.kind === "overlay" && found.track.kind === "main");
   if (!sameFamily || !accepts(dest.kind, found.clip.type)) {
-    return { error: i18n.t("timeline:errors.wrongTrack") };
+    return { error: "这类片段不能放到这条轨" };
   }
   if (target.kind === "main") {
     const rest = mainTrack(timeline).clips.filter((clip) => clip.id !== id);
@@ -98,7 +96,7 @@ export function moveClipTo(
   }
   const startMs = Math.max(0, Math.round(target.startMs));
   if (overlapsAt(dest, startMs, clipLength(found.clip), id)) {
-    return { error: i18n.t("timeline:errors.occupied") };
+    return { error: "这里已有片段，换个位置" };
   }
   const moved = clampClip({ ...adapt(found.clip, dest.kind === "overlay"), startMs });
   const clips = [...dest.clips.filter((clip) => clip.id !== id), moved];

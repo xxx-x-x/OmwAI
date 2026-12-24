@@ -1,5 +1,4 @@
 import { Video } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { NodeImage } from "@/components/canvas/node-image";
 import { NODE_META } from "@/constants/canvas";
@@ -19,7 +18,6 @@ export function DirectorNodeBody({
   scene: DirectorScene | undefined;
   onEnter: () => void;
 }) {
-  const { t } = useTranslation("director");
   const PlaceholderIcon = NODE_META.get("director")?.placeholderIcon;
   const thumb = scene?.thumb?.url;
 
@@ -37,7 +35,7 @@ export function DirectorNodeBody({
             {PlaceholderIcon && (
               <PlaceholderIcon className="text-muted-foreground size-10 opacity-60" />
             )}
-            <p className="text-muted-foreground text-xs">{t("nodeBody.intro")}</p>
+            <p className="text-muted-foreground text-xs">在 3D 空间中设计角色、机位与镜头</p>
           </>
         )}
         <button
@@ -50,7 +48,7 @@ export function DirectorNodeBody({
               : "bg-foreground/10 text-foreground hover:bg-foreground/15",
           )}
         >
-          {t("nodeBody.enter")}
+          进入导演台
         </button>
       </div>
       {scene && scene.cameras.length > 0 && (

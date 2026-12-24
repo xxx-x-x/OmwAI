@@ -1,26 +1,31 @@
-import { platformEnabled } from "@/utils/auth/platform";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { createBrowserRouter, Navigate, Outlet, useLocation } from "react-router";
-
-import { patchMeLocale } from "@/api/me";
-import { syncWithAccount } from "@/i18n";
 
 import SharedCanvasReader from "@/pages/canvas/shared-reader";
 import CollaborationPage from "@/pages/canvas/collaboration";
 import { DialogHost } from "@/components/dialog-host";
 import { WsRuntime } from "@/components/ws-runtime";
 import AdminLayout from "@/pages/admin/layout";
+import ChannelsPage from "@/pages/admin/ai/channels";
 import DramaPresetsPage from "@/pages/admin/drama-presets";
 import { channelsPagePath, legacyModelsRedirect } from "@/utils/admin/channel-route";
+import PluginsPage from "@/pages/admin/ai/plugins";
 import ImageProcessorPage from "@/pages/admin/image-processor";
 import AgentRunsPage from "@/pages/admin/agent-runs";
 import AgentSkillsPage from "@/pages/admin/agent-skills";
 import SkillDetailRedirect from "@/pages/admin/agent-skills/skill-detail";
 import AgentStepsPage from "@/pages/admin/agent-steps";
+import AgentTokensPage from "@/pages/admin/agent-tokens";
 import StoragePage from "@/pages/admin/storage";
+import UsersPage from "@/pages/admin/users";
+import PaymentAdminPage from "@/pages/admin/payment";
+import UsagePage from "@/pages/admin/usage";
 import AuditsPage from "@/pages/admin/logs";
+import EmailSettingsPage from "@/pages/admin/settings/email-settings";
 import ShowcaseSettingsPage from "@/pages/admin/settings/showcase";
 import AnnouncementsSettingsPage from "@/pages/admin/settings/announcements";
+import PricingSettingsPage from "@/pages/admin/settings/pricing-settings";
+import RegisterSettingsPage from "@/pages/admin/settings/register-settings";
 import VersionSettingsPage from "@/pages/admin/settings/version-settings";
 import Assets from "@/pages/assets";
 import Canvas from "@/pages/canvas";
@@ -32,9 +37,6 @@ import DramaWorkspace from "@/pages/drama/workspace";
 import Home from "@/pages/home";
 import HomeLayout from "@/pages/home/layout";
 import Login from "@/pages/login";
-import { gatewayCallback } from "@/pages/login/gateway-callback";
-import { platformManaged } from "@/pages/admin/admin-nav";
-import { gatewayUrl } from "@/utils/auth/gateway";
 import MarketingDetail from "@/pages/marketing/detail";
 import MarketingList from "@/pages/marketing";
 import PayReturn from "@/pages/pay/return";
@@ -62,15 +64,6 @@ function RequireAuth() {
   useEffect(() => {
     if (loggedIn) void useMeStore.getState().fetchMe();
   }, [loggedIn]);
-
-  /** 资料到手后和账号里的界面语言对账一次：换设备登录时用账号里的语言 */
-  const accountLocale = useMeStore((state) => state.me?.locale);
-  const localeSynced = useRef(false);
-  useEffect(() => {
-    if (accountLocale === undefined || localeSynced.current) return;
-    localeSynced.current = true;
-    void syncWithAccount(accountLocale, { saveToAccount: patchMeLocale });
-  }, [accountLocale]);
 
   if (!loggedIn) {
     const next = `${location.pathname}${location.search}${location.hash}`;
@@ -104,11 +97,10 @@ export const router = createBrowserRouter([
         path: "/login",
         element: <Login />,
       },
-      ...(gatewayUrl ? [{ path: "/auth/gateway/callback", loader: gatewayCallback }] : []),
       /** 付款完成后渠道把浏览器跳回这里：不要求登录态已就绪，页面自己处理未登录 */
       {
         path: "/pay/return",
-        element: platformEnabled ? <Navigate to="/profile?tab=credits" replace /> : <PayReturn />,
+        element: <PayReturn />,
       },
       {
         element: <RequireAuth />,
@@ -116,7 +108,7 @@ export const router = createBrowserRouter([
           /** 命令行登录的确认页：授权的就是当前账号，所以要登录；未登录会带着 ?code= 跳去登录再回来 */
           {
             path: "/cli/authorize",
-            element: gatewayUrl ? <Navigate to="/" replace /> : <CLIAuthorize />,
+            element: <CLIAuthorize />,
           },
           {
             /** 首页和所有画布共用侧栏 + 顶栏 */
@@ -132,11 +124,8 @@ export const router = createBrowserRouter([
               { path: "conversations/:id", element: <Conversation /> },
               { path: "profile", element: <Profile /> },
               /** 命令行（CLI）：自己那页，用户与后台共用同一个组件 */
-              { path: "cli", element: gatewayUrl ? <Navigate to="/" replace /> : <CLIPage /> },
-              {
-                path: "cli/docs",
-                element: gatewayUrl ? <Navigate to="/" replace /> : <CLIDocsPage />,
-              },
+              { path: "cli", element: <CLIPage /> },
+              { path: "cli/docs", element: <CLIDocsPage /> },
             ],
           },
           {
@@ -188,33 +177,11 @@ export const router = createBrowserRouter([
               { path: "ai/models", element: <LegacyModelsRedirect /> },
               // 旧链接：新建模型曾占用这个地址，现在模型在渠道与模型主从页里管理
               { path: "ai/models/new", element: <Navigate to={channelsPagePath()} replace /> },
-              {
-                path: "ai/channels",
-                lazy: async () => ({
-                  Component: platformEnabled
-                    ? (await import("@/pages/admin/ai/models/gateway-models")).default
-                    : (await import("@/pages/admin/ai/channels")).default,
-                }),
-              },
+              { path: "ai/channels", element: <ChannelsPage /> },
               // 开拍设置的题材 / 画风目录：导航里紧跟在模型渠道下面
               { path: "drama-presets", element: <DramaPresetsPage /> },
-              {
-                path: "ai/plugins",
-                lazy: async () => ({
-                  Component: (await import("@/pages/admin/ai/plugins")).default,
-                }),
-              },
+              { path: "ai/plugins", element: <PluginsPage /> },
               { path: "agent", element: <Navigate to="skills" replace /> },
-              ...(platformEnabled
-                ? [
-                    {
-                      path: "agent/config",
-                      lazy: async () => ({
-                        Component: (await import("@/pages/admin/agent-config")).default,
-                      }),
-                    },
-                  ]
-                : []),
               { path: "agent/skills", element: <AgentSkillsPage /> },
               {
                 path: "drama-prompt-presets",
@@ -226,57 +193,24 @@ export const router = createBrowserRouter([
               { path: "agent/skills/:name", element: <SkillDetailRedirect /> },
               { path: "agent/steps", element: <AgentStepsPage /> },
               { path: "agent/runs", element: <AgentRunsPage /> },
-              {
-                path: "agent/tokens",
-                lazy: async () => ({
-                  Component: (await import("@/pages/admin/agent-tokens")).default,
-                }),
-              },
+              { path: "agent/tokens", element: <AgentTokensPage /> },
               { path: "cli", element: <CLIPage /> },
               { path: "cli/docs", element: <CLIDocsPage /> },
-              {
-                path: "users",
-                lazy: async () => ({ Component: (await import("@/pages/admin/users")).default }),
-              },
-              {
-                path: "payment",
-                lazy: async () => ({ Component: (await import("@/pages/admin/payment")).default }),
-              },
-              {
-                path: "usage",
-                lazy: async () => ({ Component: (await import("@/pages/admin/usage")).default }),
-              },
+              { path: "users", element: <UsersPage /> },
+              { path: "payment", element: <PaymentAdminPage /> },
+              { path: "usage", element: <UsagePage /> },
               { path: "logs", element: <Navigate to="audits" replace /> },
               { path: "logs/audits", element: <AuditsPage /> },
               { path: "settings", element: <Navigate to="storage" replace /> },
               { path: "settings/storage", element: <StoragePage /> },
               { path: "settings/image-processor", element: <ImageProcessorPage /> },
-              {
-                path: "settings/register",
-                lazy: async () => ({
-                  Component: (await import("@/pages/admin/settings/register-settings")).default,
-                }),
-              },
-              {
-                path: "settings/pricing",
-                lazy: async () => ({
-                  Component: (await import("@/pages/admin/settings/pricing-settings")).default,
-                }),
-              },
-              {
-                path: "settings/email",
-                lazy: async () => ({
-                  Component: (await import("@/pages/admin/settings/email-settings")).default,
-                }),
-              },
+              { path: "settings/register", element: <RegisterSettingsPage /> },
+              { path: "settings/pricing", element: <PricingSettingsPage /> },
+              { path: "settings/email", element: <EmailSettingsPage /> },
               { path: "settings/announcements", element: <AnnouncementsSettingsPage /> },
               { path: "settings/showcase", element: <ShowcaseSettingsPage /> },
               { path: "settings/version", element: <VersionSettingsPage /> },
-            ].map((route) =>
-              platformManaged(route.path)
-                ? { path: route.path, element: <Navigate to="/admin" replace /> }
-                : route,
-            ),
+            ],
           },
         ],
       },

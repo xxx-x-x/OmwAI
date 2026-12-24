@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { CircleCheckBig, CircleHelp, CircleSlash, Loader2, OctagonAlert } from "lucide-react";
 import { Link, useLocation } from "react-router";
@@ -25,7 +24,6 @@ const ICONS: Record<ReturnNotice["kind"], { icon: typeof CircleCheckBig; classNa
  * 要登录才能查订单，没登录就只提示回原页面查看。
  */
 export default function PayReturn() {
-  const { t } = useTranslation("payment");
   const { search } = useLocation();
   const orderNo = parseReturnOrderNo(search);
   const loggedIn = !!getToken();
@@ -57,7 +55,7 @@ export default function PayReturn() {
 
   const notice: ReturnNotice =
     !loggedIn && orderNo
-      ? { kind: "unknown", title: t("loginFirst"), detail: t("loginHint") }
+      ? { kind: "unknown", title: "请先登录", detail: "登录后回到原来的页面，就能看到充值结果。" }
       : describeReturn(order);
   const { icon: Icon, className } = ICONS[loading ? "waiting" : notice.kind];
 
@@ -65,12 +63,14 @@ export default function PayReturn() {
     <main className="bg-background grid min-h-svh place-items-center p-6">
       <section className="bg-card flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border p-8 text-center">
         <Icon className={`size-10 ${className}`} />
-        <h1 className="text-lg font-semibold">{loading ? t("waiting") : notice.title}</h1>
-        <p className="text-muted-foreground text-sm">{loading ? t("wait") : notice.detail}</p>
+        <h1 className="text-lg font-semibold">{loading ? "正在确认付款结果" : notice.title}</h1>
+        <p className="text-muted-foreground text-sm">{loading ? "请稍候…" : notice.detail}</p>
         <Button className="mt-2" render={<Link to={loggedIn ? "/" : "/login"} />}>
-          {loggedIn ? t("home") : t("login")}
+          {loggedIn ? "回到首页" : "去登录"}
         </Button>
-        <p className="text-muted-foreground text-xs">{t("closeTab")}</p>
+        <p className="text-muted-foreground text-xs">
+          你也可以直接关闭这个标签页，回到原来的页面。
+        </p>
       </section>
     </main>
   );

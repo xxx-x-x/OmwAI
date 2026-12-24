@@ -1,5 +1,3 @@
-import { useTranslation } from "react-i18next";
-import i18n from "i18next";
 import type { ComponentType, ReactNode } from "react";
 import { motion } from "motion/react";
 import { Check, ChevronDown, Copy, Globe, Lightbulb, Package } from "lucide-react";
@@ -176,12 +174,11 @@ export function PlatformMenu({
   onPick: (platform: PlatformOption) => void;
   side: "top" | "bottom";
 }) {
-  const { t } = useTranslation("home");
   const current = platforms.find((item) => item.key === value) ?? platforms[0];
   const Icon = PLATFORM_ICON[current?.key ?? "generic"];
   return (
     <BarPopover
-      ariaLabel={t("marketingPage.platformCurrent", { name: current?.name ?? "" })}
+      ariaLabel={`投放平台，当前 ${current?.name ?? ""}`}
       className="text-beam font-medium"
       width="w-80"
       side={side}
@@ -202,9 +199,7 @@ export function PlatformMenu({
               <span className="text-muted-foreground text-xs leading-snug">
                 {[
                   platform.aspectRatio,
-                  platform.language === "en"
-                    ? t("marketingPage.englishNarration")
-                    : t("marketingPage.chineseNarration"),
+                  platform.language === "en" ? "English 旁白" : "中文旁白",
                   platform.style,
                 ]
                   .filter(Boolean)
@@ -244,14 +239,13 @@ export function AngleMenu({
   onAdaptCount: (n: number) => void;
   side: "top" | "bottom";
 }) {
-  const { t } = useTranslation("home");
   const auto = draft.angles.length === 0;
   const max = hasRef ? draft.adaptCount : MAX_ANGLES;
   const full = !auto && draft.angles.length >= max;
   const showAngles = !(hasRef && draft.adaptCount === 0);
   return (
     <BarPopover
-      ariaLabel={t("marketingPage.angleCurrent", { label })}
+      ariaLabel={`创意角度，当前 ${label}`}
       width="w-85"
       side={side}
       label={
@@ -268,16 +262,16 @@ export function AngleMenu({
               <Check className="size-3" />
             </span>
             <span className="grid gap-0.5">
-              <span className="text-[13.5px] font-medium">{t("marketingPage.followOne")}</span>
+              <span className="text-[13.5px] font-medium">跟拍 1 份</span>
               <span className="text-muted-foreground text-xs leading-snug">
-                {t("marketingPage.followDescription")}
+                结构、节奏、钩子照参考片，只换成你的商品和卖点
               </span>
             </span>
           </div>
           <div className="px-1.5">
-            <FieldLabel>{t("marketingPage.adaptCount")}</FieldLabel>
+            <FieldLabel>改编份数</FieldLabel>
             <SegRow
-              label={t("marketingPage.adaptCount")}
+              label="改编份数"
               value={draft.adaptCount}
               onChange={onAdaptCount}
               options={Array.from({ length: MAX_ADAPT + 1 }, (_, n) => ({
@@ -292,27 +286,24 @@ export function AngleMenu({
         <>
           <MenuRow active={auto} onClick={onAuto}>
             <span className="grid gap-0.5">
-              <span className="text-[13.5px] font-medium">{t("marketingPage.auto")}</span>
+              <span className="text-[13.5px] font-medium">自动</span>
               <span className="text-muted-foreground text-xs leading-snug">
-                {hasRef ? t("marketingPage.pickAdaptAngles") : t("marketingPage.pickAngles")}
+                按商品挑{hasRef ? "改编" : ""}角度
               </span>
             </span>
           </MenuRow>
           {auto && !hasRef && (
             <div className="px-2.5 pb-2">
               <SegRow
-                label={t("marketingPage.autoCount")}
+                label="自动份数"
                 value={draft.autoCount}
                 onChange={onAutoCount}
-                options={[1, 2, 3, 4].map((n) => ({
-                  value: n,
-                  label: t("marketingPage.countItems", { count: n }),
-                }))}
+                options={[1, 2, 3, 4].map((n) => ({ value: n, label: `${n} 个` }))}
               />
             </div>
           )}
           <div className="text-muted-foreground px-2.5 pt-1.5 text-xs">
-            {hasRef ? t("marketingPage.adaptAngles") : t("marketingPage.builtinAngles")}
+            {hasRef ? "改编角度" : "内置角度"}
           </div>
           {angles.map((angle) => {
             const on = draft.angles.includes(angle.key);
@@ -321,7 +312,7 @@ export function AngleMenu({
                 key={angle.key}
                 active={on}
                 disabled={!on && full}
-                title={!on && full ? t("marketingPage.maxAngles", { max }) : undefined}
+                title={!on && full ? `最多 ${max} 个` : undefined}
                 onClick={() => onPick(angle.key)}
               >
                 <span className="grid gap-0.5">
@@ -343,7 +334,7 @@ export function paramsLabel(draft: ComposerDraft): string {
     draft.aspectRatio,
     draft.resolution.toUpperCase(),
     `${draft.duration}s`,
-    draft.language === "en" ? "EN" : i18n.t("home:marketingPage.languageShortZh"),
+    draft.language === "en" ? "EN" : "中",
   ].join(" · ");
 }
 
@@ -363,18 +354,17 @@ export function ParamsMenu({
   onChange: (patch: Partial<ComposerDraft>) => void;
   side: "top" | "bottom";
 }) {
-  const { t } = useTranslation("home");
   const caps = model?.capabilities;
   const ratios = ratioOptions(caps);
   const resolutions = resolutionOptions(caps);
   const durations = durationOptions(caps);
   const languages: Array<{ value: MarketingLanguage; label: string }> = [
-    { value: "zh", label: t("marketingPage.chinese") },
+    { value: "zh", label: "中文" },
     { value: "en", label: "English" },
   ];
   return (
     <BarPopover
-      ariaLabel={t("marketingPage.generationParams")}
+      ariaLabel="生成参数"
       className="tabular-nums"
       width="w-85"
       side={side}
@@ -383,12 +373,8 @@ export function ParamsMenu({
       <div className="grid gap-4 p-2.5">
         {ratios.length > 0 && (
           <div>
-            <FieldLabel>{t("marketingPage.aspectRatio")}</FieldLabel>
-            <div
-              role="radiogroup"
-              aria-label={t("marketingPage.aspectRatio")}
-              className="flex flex-wrap gap-1.5"
-            >
+            <FieldLabel>画幅</FieldLabel>
+            <div role="radiogroup" aria-label="画幅" className="flex flex-wrap gap-1.5">
               {ratios.map((ratio) => (
                 <button
                   key={ratio}
@@ -412,9 +398,9 @@ export function ParamsMenu({
         )}
         {resolutions.length > 0 && (
           <div>
-            <FieldLabel>{t("marketingPage.resolution")}</FieldLabel>
+            <FieldLabel>分辨率</FieldLabel>
             <SegRow
-              label={t("marketingPage.resolution")}
+              label="分辨率"
               value={draft.resolution}
               onChange={(value) => onChange({ resolution: value })}
               options={resolutions.map((item) => ({ value: item, label: item.toUpperCase() }))}
@@ -423,9 +409,9 @@ export function ParamsMenu({
         )}
         {durations.length > 0 && (
           <div>
-            <FieldLabel>{t("marketingPage.duration")}</FieldLabel>
+            <FieldLabel>时长</FieldLabel>
             <SegRow
-              label={t("marketingPage.duration")}
+              label="时长"
               value={draft.duration}
               onChange={(value) => onChange({ duration: value })}
               options={durations.map((item) => ({ value: item, label: `${item}s` }))}
@@ -433,19 +419,19 @@ export function ParamsMenu({
           </div>
         )}
         <div>
-          <FieldLabel>{t("marketingPage.narrationLanguage")}</FieldLabel>
+          <FieldLabel>旁白语言</FieldLabel>
           <SegRow
-            label={t("marketingPage.narrationLanguage")}
+            label="旁白语言"
             value={draft.language}
             onChange={(value) => onChange({ language: value })}
             options={languages}
           />
         </div>
         <div>
-          <FieldLabel>{t("marketingPage.textModel")}</FieldLabel>
+          <FieldLabel>写脚本的文本模型</FieldLabel>
           <div className="grid gap-0.5">
             <MenuRow active={draft.textModel === ""} onClick={() => onChange({ textModel: "" })}>
-              <span className="text-[13px]">{t("marketingPage.autoSelect")}</span>
+              <span className="text-[13px]">自动选择</span>
             </MenuRow>
             {textModels.map((item) => (
               <MenuRow
@@ -457,15 +443,15 @@ export function ParamsMenu({
                   <span className="text-[13px]">{item.label}</span>
                   <span className="text-muted-foreground text-xs">
                     {item.capabilities.video
-                      ? t("marketingPage.visionAndVideo")
-                      : t("marketingPage.visionOnly")}
+                      ? "能看图 · 能看视频"
+                      : "能看图；拆参考片时改用能看视频的模型"}
                   </span>
                 </span>
               </MenuRow>
             ))}
             {textModels.length === 0 && (
               <div className="text-muted-foreground px-2.5 py-2 text-xs">
-                {textLoading ? t("marketingPage.loading") : t("marketingPage.noVisionTextModel")}
+                {textLoading ? "加载中…" : "没有能看图的文本模型"}
               </div>
             )}
           </div>
