@@ -512,6 +512,7 @@ func NewApp(cfg *config.Config) (*App, error) {
 		AdminSettings:  handler.NewAdminSettingsHandler(settingsSvc, smtpSvc),
 		AdminSystem:    newAdminSystemHandler(cfg, db, taskRepo, auditRepo),
 		Showcase:       handler.NewShowcaseHandler(showcaseSvc),
+		Inspiration:    &handler.InspirationHandler{Service: &service.InspirationService{Repo: &repository.InspirationRepository{DB: db}}},
 		Announcement:   handler.NewAnnouncementHandler(announcementSvc),
 		DramaPreset:    handler.NewDramaPresetHandler(dramaPresetSvc),
 		Payment:        pay.user,

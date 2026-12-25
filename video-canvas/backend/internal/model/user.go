@@ -17,6 +17,7 @@ const (
 
 // User 是用户表。该结构同时被序列化进 Redis 缓存（user:<id>），所以鉴权要用到的字段都要带 json 标签。
 type User struct {
+	GatewayUserID *uint64 `gorm:"uniqueIndex:idx_users_gateway_user_id" json:"-"`
 	BaseModel
 	Username        string     `gorm:"size:64;uniqueIndex;not null" json:"username"`                                                     // 用户名，唯一
 	Password        string     `gorm:"size:128;not null" json:"-"`                                                                       // bcrypt 哈希后的密码

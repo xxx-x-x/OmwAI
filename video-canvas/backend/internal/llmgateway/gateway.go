@@ -98,10 +98,11 @@ type CallRecord struct {
 
 // Gateway 向渠道的 OpenAI 兼容接口发流式对话请求。可以并发使用。
 type Gateway struct {
-	opts     Options
-	limiters limiterSet
-	outbound *http.Transport
-	tmu      sync.Mutex
+	opts       Options
+	limiters   limiterSet
+	outbound   *http.Transport
+	localRelay *http.Transport
+	tmu        sync.Mutex
 }
 
 // New 创建网关。

@@ -1,0 +1,79 @@
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .inspiration-wall [data-art] {
+    --angle: 112deg;
+    --horizontal: 90%;
+    --vertical: 0%;
+    --duration: var(--leave);
+    --delay: 0ms;
+  }
+
+  .inspiration-wall [data-art]:nth-child(6n + 2) {
+    --angle: 180deg;
+    --horizontal: 0%;
+    --vertical: 90%;
+  }
+
+  .inspiration-wall [data-art]:nth-child(6n + 3) {
+    --angle: 68deg;
+    --horizontal: -90%;
+  }
+
+  .inspiration-wall [data-art]:nth-child(6n + 4) {
+    --angle: 90deg;
+  }
+
+  .inspiration-wall [data-art]:nth-child(6n + 5) {
+    --angle: 0deg;
+    --horizontal: 0%;
+    --vertical: -90%;
+  }
+
+  .inspiration-wall [data-art]:nth-child(6n) {
+    --horizontal: -90%;
+  }
+
+  .inspiration-wall [data-art]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    background: linear-gradient(var(--angle),
+        transparent 26%,
+        var(--color-white) 50%,
+        transparent 74%);
+    opacity: 0;
+    transform: translate(calc(-1 * var(--horizontal)), calc(-1 * var(--vertical)));
+  }
+
+  .inspiration-wall [data-caption] {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  .inspiration-wall [data-art] :is(img, [data-caption]),
+  .inspiration-wall [data-art]::before {
+    transition:
+      transform var(--duration) var(--ease) var(--delay),
+      opacity var(--duration) var(--ease) var(--delay);
+  }
+
+  .inspiration-wall [data-art]:is(:hover, :focus-visible) {
+    --duration: var(--enter);
+    --delay: 55ms;
+  }
+
+  .inspiration-wall [data-art]:is(:hover, :focus-visible) img {
+    transform: scale(1.045);
+  }
+
+  .inspiration-wall [data-art]:is(:hover, :focus-visible) [data-caption] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .inspiration-wall [data-art]:is(:hover, :focus-visible)::before {
+    opacity: 0.12;
+    transform: translate(var(--horizontal), var(--vertical));
+  }
+}

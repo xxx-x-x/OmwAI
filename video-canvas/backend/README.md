@@ -90,6 +90,20 @@ docker compose logs agent plugin-runner | grep '<编号>'
 
 ## 接口
 
+### 灵感广场
+
+| 方法 | 路径 | 权限与行为 |
+| --- | --- | --- |
+| GET | `/api/v1/inspiration` | 只返回已上架内容；`?cover=编号` 单独读取封面，待审与下架均返回 404 |
+| POST | `/api/v1/inspiration/events` | `action` 为 `view` 或 `remix`，`keys` 只含一项；公开交互计数，不等于独立访客或成功生成 |
+| GET / POST | `/api/v1/inspiration/favorites` | 当前登录账号的收藏编号；写入使用 `save` 或 `unsave` 和单项 `keys` |
+| GET | `/api/v1/admin/settings/inspiration` | 管理员读取全部条目及统计；`?cover=编号` 获取封面 |
+| POST | `/api/v1/admin/settings/inspiration` | 仅超级管理员。`import` 和 `edit` 使用 `items`，强制待审。`publish` 需 `authorized:true`，另有 `hide`、`delete`、`feature`，使用 `keys`，精选位置 `slot` 为 1 至 3，0 取消 |
+
+后台「系统设置 → 灵感管理」选择包含 `cases.json` 和 `images` 的上游 `data` 目录。按来源编号去重，不覆盖已审核条目。页面关闭会中断导入，重新选择目录即可继续。封面压缩后存储在 PostgreSQL，备份应包含数据库。新环境迁移仅初始化 49 条内置内容，不分发第三方图库。
+
+本地开发工具 `cmd/inspiration-import` 从标准输入接收 `parseCases` 转换的 JSON 数组，指定 `-images` 图片目录可做只读预检；`-apply` 仅用于本机 55432 端口的开发库，依赖 ImageMagick 和 PostgreSQL 客户端环境认证，只新增待审记录。
+
 所有登录后的接口都经过 `JWTAuth` → `RequireActive`：账号被停用返回 403 / 53004，token 的 `token_version` 与用户当前值不符返回 401。用户状态走 Redis 缓存（`user:<id>`，无 Redis 直接查库），`RequireAdmin` / `RequireSuperAdmin` 的角色查询与它共用同一套。原先的 `GET /users`、`GET /users/:id` 已删除。
 
 | 方法                | 路径                                                  | 说明                                                                                                                                                                                                                                                                                                                                                                               |

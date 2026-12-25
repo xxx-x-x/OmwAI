@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { useSearchParams } from "react-router";
 
 import { CanvasTab } from "@/components/home/canvas-tab";
 import { Composer } from "@/components/home/composer";
@@ -9,7 +10,7 @@ import { MarketingTab } from "@/components/home/marketing-tab";
 import { Segmented } from "@/components/home/segmented";
 import { DURATION, EASE_OUT } from "@/lib/motion";
 import { useComposerStore } from "@/store/composer";
-import { takeCarry } from "@/utils/home/carry";
+import { takeCarry, takeInspiration } from "@/utils/home/carry";
 import { greeting } from "@/utils/home/home";
 
 /** 创作页的四种方式：一句话生成、进画布、做短剧、做营销片 */
@@ -29,16 +30,28 @@ export default function Home() {
   const [hello] = useState(() => greeting(new Date().getHours()));
   const [tab, setTab] = useState<CreateTab>("gen");
   const fill = useComposerStore((state) => state.fill);
+  const [params, setParams] = useSearchParams();
   const reduced = useReducedMotion();
   /** 进入页面时切换控件和内容跟在标题后面依次出现；用户切过 tab 之后换内容不再等 */
   const [switched, setSwitched] = useState(false);
   const rise = reduced ? 0 : 6;
 
-  /** 登录页「做同款」带来的提示词：只取一次，填进输入卡片并聚焦，不自动提交，由用户确认后再发 */
   useEffect(() => {
+    const id = params.get("inspiration");
     const carried = takeCarry();
+    if (id) {
+      const prompt = takeInspiration(id);
+      if (prompt) {
+        useComposerStore.getState().setMode("image");
+        fill(prompt);
+      }
+      const clean = new URLSearchParams(params);
+      clean.delete("inspiration");
+      setParams(clean, { replace: true });
+      if (prompt) return;
+    }
     if (carried) fill(carried);
-  }, [fill]);
+  }, [fill, params, setParams]);
 
   return (
     <div className="mx-auto w-full max-w-260 overflow-x-clip px-4 pt-[clamp(1rem,10svh,6rem)] pb-24 md:px-6">

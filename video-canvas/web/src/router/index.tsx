@@ -93,6 +93,7 @@ export const router = createBrowserRouter([
   {
     element: <RootLayout />,
     children: [
+      { path: "/inspiration", lazy: () => import("@/pages/inspiration") },
       {
         path: "/login",
         element: <Login />,
@@ -209,6 +210,10 @@ export const router = createBrowserRouter([
               { path: "settings/email", element: <EmailSettingsPage /> },
               { path: "settings/announcements", element: <AnnouncementsSettingsPage /> },
               { path: "settings/showcase", element: <ShowcaseSettingsPage /> },
+              {
+                path: "settings/inspiration",
+                lazy: () => import("@/pages/admin/settings/inspiration"),
+              },
               { path: "settings/version", element: <VersionSettingsPage /> },
             ],
           },

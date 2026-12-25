@@ -47,6 +47,7 @@ func All() []any {
 		&SystemSetting{},
 		&SMTPSetting{},
 		&ShowcaseItem{},
+		&Inspiration{}, &InspirationFavorite{},
 		&Announcement{},
 		&AgentSession{},
 		&AgentRun{},

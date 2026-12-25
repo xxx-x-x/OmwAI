@@ -13,6 +13,7 @@ describe("后台导航", () => {
       ["settings/email", "邮件服务"],
       ["settings/announcements", "公告"],
       ["settings/showcase", "登录页展示"],
+      ["settings/inspiration", "灵感管理"],
       ["settings/version", "版本与升级"],
     ]);
   });

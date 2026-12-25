@@ -1,0 +1,1290 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OmwAI · 灵感志</title>
+<style>
+  :root {
+    --paper: oklch(1 0 0);
+    --ink: oklch(.145 0 0);
+    --line: oklch(.922 0 0);
+    --gold: oklch(.72 .15 75);
+    --white: oklch(1 0 0);
+    --shade: oklch(0 0 0 / .35);
+    --ease: cubic-bezier(.2, 0, 0, 1);
+    --edge: clamp(16px, 4%, 80px)
+  }
+
+  @media(prefers-color-scheme:dark) {
+    :root {
+      --paper: oklch(.145 0 0);
+      --ink: oklch(.985 0 0);
+      --line: oklch(.269 0 0);
+      --gold: oklch(.82 .15 85)
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums
+  }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 15px 'PingFang SC', 'Microsoft YaHei', sans-serif
+  }
+
+  header,
+  nav,
+  .row,
+  footer,
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 16px
+  }
+
+  header,
+  .row,
+  footer {
+    justify-content: space-between;
+    padding: 0 var(--edge)
+  }
+
+  header {
+    height: 76px;
+    border-bottom: 1px solid var(--line)
+  }
+
+  strong {
+    font: 900 28px 'Trebuchet MS', sans-serif
+  }
+
+  strong span {
+    color: var(--gold)
+  }
+
+  small,
+  .index {
+    font: 12px Consolas, monospace
+  }
+
+  button {
+    cursor: pointer;
+    border: 0;
+    color: inherit;
+    background: none;
+    font: inherit;
+    padding: 0;
+    transition: transform .12s var(--ease), opacity .12s var(--ease)
+  }
+
+  button:hover {
+    opacity: .78
+  }
+
+  button:active {
+    transform: scale(.97)
+  }
+
+  button:focus-visible {
+    outline: 3px solid var(--gold);
+    outline-offset: 2px
+  }
+
+  nav {
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 40px
+  }
+
+  nav button {
+    padding: 9px 20px;
+    border-radius: 32px;
+    font-size: 14px
+  }
+
+  button[aria-pressed=true] {
+    background: var(--ink);
+    color: var(--paper)
+  }
+
+  #stage {
+    display: grid;
+    height: clamp(360px, 56svh, 760px);
+    position: relative;
+    isolation: isolate;
+    color: var(--white);
+    background: oklch(.145 0 0)
+  }
+
+  #stage[hidden] {
+    display: none
+  }
+
+  .photo {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    width: 100%;
+    text-align: left;
+    min-height: 0;
+    color: var(--white)
+  }
+
+  .photo:hover {
+    opacity: 1
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform .24s var(--ease)
+  }
+
+  .photo:hover img {
+    transform: scale(1.035)
+  }
+
+  .photo:after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(transparent 55%, var(--shade))
+  }
+
+  #lead {
+    position: absolute;
+    inset: 0;
+    height: 100%
+  }
+
+  #lead:after {
+    background: linear-gradient(0deg, var(--shade), transparent 80%), linear-gradient(90deg, var(--shade), transparent 72%)
+  }
+
+  .caption {
+    position: absolute;
+    left: var(--edge);
+    bottom: 12%;
+    pointer-events: none;
+    text-shadow: 0 2px 16px var(--shade)
+  }
+
+  h1 {
+    font: 600 76px/1.12 'Songti SC', SimSun, serif;
+    margin: 20px 0 12px
+  }
+
+  .caption em {
+    font: italic 28px Georgia, serif
+  }
+
+  .tools {
+    position: absolute;
+    right: var(--edge);
+    bottom: 12%;
+    gap: 10px
+  }
+
+  .circle {
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    font-size: 22px;
+    background: var(--shade)
+  }
+
+  #stage {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 6px;
+    background: var(--paper);
+    height: clamp(400px, 60svh, 800px)
+  }
+
+  #stage #lead {
+    position: relative;
+    grid-column: 1
+  }
+
+  .caption,
+  .tools {
+    grid-area: 1/1
+  }
+
+  .caption {
+    left: 6%;
+    bottom: 11%
+  }
+
+  .tools {
+    right: 5%;
+    bottom: 11%
+  }
+
+  #sides {
+    display: grid;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    min-height: 0
+  }
+
+  #sides .label {
+    left: 6%;
+    bottom: 12%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font: 600 24px 'Songti SC', SimSun, serif
+  }
+
+  #sides .label:after {
+    content: '↗';
+    margin-left: auto;
+    font: 24px Georgia
+  }
+
+  #issue {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    font: 600 14px 'Microsoft YaHei', sans-serif
+  }
+
+  #issue:before {
+    content: '';
+    width: 36px;
+    height: 3px;
+    background: var(--gold)
+  }
+
+  header nav {
+    border: 0;
+    gap: 28px
+  }
+
+  header nav button {
+    padding: 10px 0;
+    border-radius: 0;
+    border-bottom: 2px solid transparent
+  }
+
+  header nav button[aria-pressed=true] {
+    color: inherit;
+    background: none;
+    border-color: var(--gold);
+    font-weight: 700
+  }
+
+  #collection {
+    scroll-margin-top: 20px
+  }
+
+  #collection[hidden],
+  #empty[hidden] {
+    display: none
+  }
+
+  #empty {
+    padding: 64px var(--edge);
+    text-align: center
+  }
+
+  #empty button {
+    margin-left: 16px;
+    text-decoration: underline
+  }
+
+  #save {
+    padding: 10px 16px;
+    border: 1px solid var(--line);
+    border-radius: 24px
+  }
+
+  dialog footer b {
+    margin-right: auto
+  }
+
+  .label {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    right: 16px;
+    z-index: 1;
+    text-shadow: 0 1px 6px var(--shade);
+    font-weight: 600
+  }
+
+  .row {
+    margin: 32px auto 24px;
+    flex-wrap: wrap
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 26px
+  }
+
+  h2 em {
+    font: italic 24px Georgia;
+    color: var(--gold)
+  }
+
+  #filters {
+    display: flex;
+    gap: 24px;
+    overflow: auto;
+    scrollbar-width: none
+  }
+
+  #filters button {
+    white-space: nowrap;
+    padding: 8px 0;
+    border-bottom: 2px solid transparent;
+    opacity: .65
+  }
+
+  #filters button[aria-pressed=true] {
+    background: none;
+    color: inherit;
+    border-color: var(--gold);
+    opacity: 1
+  }
+
+  #wall {
+    columns: 4;
+    column-gap: 16px;
+    margin: 0 var(--edge)
+  }
+
+  #wall .photo {
+    break-inside: avoid;
+    margin-bottom: 16px;
+    border-radius: 6px;
+    background: var(--line)
+  }
+
+  #wall img {
+    height: auto;
+    min-height: 140px
+  }
+
+  footer {
+    padding-block: 32px;
+    font-size: 13px
+  }
+
+  a {
+    color: inherit
+  }
+
+  dialog {
+    padding: 0;
+    border: 0;
+    background: var(--paper);
+    color: var(--ink);
+    width: min(94%, 960px);
+    max-height: 94svh;
+    border-radius: 8px
+  }
+
+  dialog::backdrop {
+    background: oklch(0 0 0 / .8)
+  }
+
+  dialog img {
+    height: 72svh;
+    object-fit: contain;
+    background: oklch(.145 0 0)
+  }
+
+  dialog .circle {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    color: var(--white)
+  }
+
+  dialog footer {
+    padding: 20px;
+    flex-wrap: wrap
+  }
+
+  #stage .photo {
+    min-width: 0
+  }
+
+  #stage img {
+    position: absolute;
+    inset: 0
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(8px)
+    }
+  }
+
+  .enter {
+    animation: appear .24s var(--ease)
+  }
+
+  @media(max-width:1100px) {
+    #wall {
+      columns: 3
+    }
+
+    h1 {
+      font-size: 52px
+    }
+
+    .tools {
+      bottom: 5%
+    }
+
+    .caption {
+      bottom: 23%
+    }
+
+    header small {
+      display: none
+    }
+  }
+
+  @media(max-width:720px) {
+    header {
+      height: 64px;
+      gap: 4px
+    }
+
+    strong {
+      font-size: 22px
+    }
+
+    nav button {
+      font-size: 13px
+    }
+
+    #wall {
+      columns: 2;
+      column-gap: 8px
+    }
+
+    #wall .photo {
+      margin-bottom: 8px
+    }
+
+    .row {
+      margin: 20px var(--edge) 12px;
+      padding: 0;
+      gap: 8px
+    }
+
+    #filters {
+      gap: 18px
+    }
+
+    h2 {
+      font-size: 22px
+    }
+
+    h2 em {
+      font-size: 20px
+    }
+
+    h1 {
+      font-size: 40px;
+      margin: 12px 0 6px
+    }
+
+    .caption em {
+      font-size: 20px
+    }
+
+    .tools {
+      left: var(--edge);
+      right: auto
+    }
+
+    .circle {
+      width: 36px;
+      height: 36px
+    }
+
+    .label {
+      left: 8px;
+      bottom: 10px;
+      right: 8px;
+      font-size: 13px
+    }
+
+    dialog img {
+      height: 64svh
+    }
+  }
+
+  @media(max-width:720px) {
+    header nav {
+      gap: 16px
+    }
+
+    #stage {
+      height: clamp(420px, 65svh, 640px);
+      grid-template-columns: 100%;
+      grid-template-rows: minmax(0, 2.3fr) minmax(0, 1fr);
+      gap: 4px
+    }
+
+    #sides {
+      grid-template: 100% / repeat(2, minmax(0, 1fr));
+      gap: 4px
+    }
+
+    #sides .label {
+      font-size: 16px;
+      gap: 4px
+    }
+
+    #sides .label:after {
+      font-size: 16px
+    }
+
+    .caption {
+      left: var(--edge);
+      bottom: 26%
+    }
+
+    .tools {
+      bottom: 6%
+    }
+
+    dialog footer b {
+      width: 100%
+    }
+  }
+
+  header,
+  #collection {
+    position: sticky;
+    background: var(--paper);
+    z-index: 3;
+    top: 0
+  }
+
+  header {
+    justify-content: flex-start;
+    gap: 36px;
+    z-index: 4
+  }
+
+  #collection {
+    top: 76px;
+    margin: 0;
+    padding-block: 20px
+  }
+
+  header a,
+  #copy {
+    background: var(--ink);
+    color: var(--paper);
+    padding: 12px 18px;
+    border-radius: 28px;
+    text-decoration: none;
+    white-space: nowrap;
+    font-size: 14px
+  }
+
+  #search {
+    margin-left: auto;
+    width: clamp(150px, 20%, 360px);
+    border-radius: 28px
+  }
+
+  input,
+  textarea {
+    font: inherit;
+    color: inherit;
+    background: var(--paper);
+    padding: 12px 16px;
+    border: 1px solid var(--line);
+    width: 100%;
+    min-width: 0;
+    border-radius: 6px
+  }
+
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--gold)
+  }
+
+  dialog[open] {
+    display: grid;
+    grid-template-columns: 56% 44%;
+    width: min(94%, 1120px)
+  }
+
+  dialog img {
+    height: 100%;
+    min-height: 480px;
+    max-height: 84svh
+  }
+
+  dialog .circle {
+    left: 12px;
+    right: auto
+  }
+
+  dialog aside {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 32px;
+    min-width: 0;
+    max-height: 86svh;
+    overflow: auto
+  }
+
+  dialog b {
+    font-size: 26px
+  }
+
+  dialog label {
+    display: grid;
+    gap: 8px;
+    font-size: 14px
+  }
+
+  textarea {
+    line-height: 1.8;
+    resize: vertical
+  }
+
+  dialog footer {
+    padding: 0;
+    justify-content: start
+  }
+
+  dialog a {
+    font-size: 13px
+  }
+
+  #filters {
+    min-width: 0;
+    max-width: 100%
+  }
+
+  #filters button {
+    flex: none
+  }
+
+  @media(max-width:940px) {
+    header {
+      gap: 16px
+    }
+
+    header nav {
+      gap: 14px
+    }
+
+    header a {
+      padding: 10px 12px
+    }
+  }
+
+  @media(max-width:760px) {
+    header {
+      height: 112px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 4px 12px;
+      padding-block: 6px
+    }
+
+    header nav {
+      grid-column: 1/-1;
+      grid-row: 2;
+      justify-content: space-between
+    }
+
+    #search {
+      width: 100%;
+      font-size: 13px;
+      padding: 10px
+    }
+
+    header a {
+      font-size: 12px;
+      padding: 10px
+    }
+
+    #collection {
+      top: 112px;
+      margin: 0;
+      padding: 12px var(--edge)
+    }
+
+    dialog[open] {
+      display: block
+    }
+
+    dialog img {
+      min-height: 0;
+      height: 36svh
+    }
+
+    dialog aside {
+      padding: 20px;
+      gap: 16px;
+      max-height: none
+    }
+
+    dialog b {
+      font-size: 21px
+    }
+  }
+
+  html:has(dialog[open]) {
+    overflow: hidden
+  }
+
+  html {
+    scrollbar-gutter: stable
+  }
+
+  #wall .photo:after {
+    display: none
+  }
+
+  #wall .photo .label {
+    inset: 0;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 6px;
+    background: linear-gradient(transparent, oklch(0 0 0 / .78));
+    opacity: 0;
+    transform: translate(var(--dx, 0), var(--dy, 15%));
+    transition: opacity .126s var(--ease), transform .126s var(--ease)
+  }
+
+  #wall .label:before {
+    content: attr(data-tag);
+    font: 12px Consolas, monospace;
+    color: var(--gold)
+  }
+
+  #wall .label:after {
+    content: '↗';
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    font: 24px Georgia
+  }
+
+  #wall .photo:is(.over, :focus-visible) .label {
+    transform: none;
+    opacity: 1;
+    transition-duration: .18s
+  }
+
+  #wall .photo.over img {
+    transform: scale(1.07)
+  }
+
+  #wall .photo>img {
+    transform: none;
+    transition: transform .168s var(--ease)
+  }
+
+  #wall .photo:is(.over, :focus-visible)>img {
+    transform: scale(1.045);
+    transition-duration: .24s
+  }
+
+  #wall .photo .label {
+    inset: auto 0 0;
+    padding: 40px 16px 16px;
+    pointer-events: none;
+    transform: translateY(8px)
+  }
+
+  #wall .label:after {
+    top: auto;
+    bottom: 16px
+  }
+
+  #wall .photo:is(.over, :focus-visible) .label {
+    transform: none
+  }
+
+  #wall .light {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(var(--angle), transparent 26%, oklch(1 0 0 / .12) 50%, transparent 74%);
+    transform: translate(var(--start-x), var(--start-y));
+    transition: transform .168s var(--ease), opacity .126s var(--ease)
+  }
+
+  #wall .photo:is(.over, :focus-visible) .light {
+    opacity: 1;
+    transform: translate(var(--end-x), var(--end-y));
+    transition-duration: .24s, .18s
+  }
+
+  @media(hover:none), (prefers-reduced-motion:reduce) {
+    #wall .light {
+      display: none
+    }
+
+    #wall .photo:is(.over, :focus-visible)>img {
+      transform: none
+    }
+  }
+
+  @media(hover:none), (prefers-reduced-motion:reduce) {
+    #wall .photo>img {
+      transform: none
+    }
+
+    #wall .photo .label {
+      opacity: 1;
+      transform: none;
+      padding: 12px
+    }
+  }
+
+  #reader[open] {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 30%, 480px);
+    grid-template-rows: 100%;
+    background: oklch(.145 0 0);
+    overflow: hidden
+  }
+
+  #reader::backdrop {
+    background: none
+  }
+
+  #reader.folded {
+    grid-template-columns: 100%
+  }
+
+  #reader.folded aside {
+    display: none
+  }
+
+  #reader aside {
+    background: var(--paper);
+    height: 100%;
+    max-height: none;
+    padding: clamp(24px, 3%, 44px);
+    justify-content: center;
+    justify-content: safe center;
+    gap: 24px
+  }
+
+  #reader aside b {
+    font: 600 32px 'Songti SC', SimSun, serif
+  }
+
+  #reader aside small {
+    color: var(--gold)
+  }
+
+  #reader textarea {
+    background: var(--line);
+    border: 0
+  }
+
+  #screen {
+    display: grid;
+    grid-template-rows: 72px minmax(0, 1fr) 96px;
+    color: var(--white);
+    min-width: 0
+  }
+
+  #screen section {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 24px
+  }
+
+  #screen section:first-child {
+    justify-content: space-between
+  }
+
+  #screen button {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    font-size: 14px
+  }
+
+  #screen svg {
+    width: 18px
+  }
+
+  #frame {
+    min-height: 0;
+    min-width: 0;
+    margin: 0 20px;
+    position: relative;
+    overflow: hidden;
+    cursor: zoom-in
+  }
+
+  #reader #hero {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    object-fit: contain;
+    transition: transform .24s var(--ease)
+  }
+
+  #frame.zoom {
+    cursor: zoom-out
+  }
+
+  #frame.zoom #hero {
+    transform: scale(2)
+  }
+
+  #screen #rail {
+    justify-content: center;
+    min-width: 0
+  }
+
+  #strip {
+    display: flex;
+    gap: 7px;
+    overflow: auto;
+    scrollbar-width: none;
+    padding: 4px;
+    max-width: 560px
+  }
+
+  #strip button {
+    flex: none;
+    width: 44px;
+    height: 52px;
+    opacity: .5;
+    overflow: hidden;
+    border-radius: 4px
+  }
+
+  #strip button[aria-current=true] {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+    opacity: 1
+  }
+
+  #strip button:hover {
+    opacity: 1
+  }
+
+  #reader #strip img {
+    height: 100%;
+    width: 100%;
+    min-height: 0;
+    object-fit: cover
+  }
+
+  @media(max-width:760px) {
+    #reader[open] {
+      grid-template-columns: 100%;
+      grid-template-rows: 55% 45%
+    }
+
+    #reader.folded {
+      grid-template-rows: 100%
+    }
+
+    #screen {
+      grid-template-rows: 52px minmax(0, 1fr) 68px
+    }
+
+    #screen section {
+      padding: 0 12px;
+      gap: 8px
+    }
+
+    #frame {
+      margin: 0 8px
+    }
+
+    #reader aside {
+      padding: 20px;
+      gap: 16px;
+      justify-content: start
+    }
+
+    #reader aside b {
+      font-size: 24px
+    }
+
+    #strip button {
+      width: 36px;
+      height: 42px
+    }
+  }
+
+  @media(prefers-reduced-motion:reduce) {
+    * {
+      transition: none !important;
+      animation: none !important;
+      transform: none !important
+    }
+  }
+</style>
+<header><strong>OmwAI<span>.</span></strong>
+  <nav aria-label="灵感志"><button>灵感广场</button><button>提示词模板</button><button>我的收藏</button></nav><input type="search"
+    id="search" placeholder="搜索灵感、风格" aria-label="搜索当前栏目"><a href="http://localhost:5173/" target="_blank"
+    rel="noopener">进入创作 ↗</a>
+</header>
+<main>
+  <section id="stage"><button class="photo" id="lead"></button>
+    <div id="sides"></div>
+    <div class="caption"><small id="issue"></small>
+      <h1></h1><em></em>
+    </div>
+    <div class="tools"><span class="index"></span><button class="circle" title="上一幅" aria-label="上一幅">←</button><button
+        class="circle" title="下一幅" aria-label="下一幅">→</button></div>
+  </section>
+  <div class="row" id="collection">
+    <h2><span>灵感志</span> <em>Inspiration</em></h2>
+    <div id="filters"></div>
+  </div>
+  <div id="wall"></div>
+  <div id="empty" hidden><span></span><button>返回灵感广场</button></div>
+</main>
+<footer><span>OmwAI / 01</span><a href="https://github.com/freestylefly/awesome-gpt-image-2" target="_blank"
+    rel="noopener">案例来源 ↗</a></footer>
+<dialog id="reader" aria-label="作品画廊">
+  <div id="screen">
+    <section><button id="back" autofocus><i data-lucide="arrow-left"></i>返回图墙</button><small
+        id="counter"></small><button id="fold" aria-expanded="true" aria-controls="notes"><i
+          data-lucide="panel-right"></i><span>收起提示词</span></button></section>
+    <button id="frame" aria-label="放大图片"><img id="hero" alt=""></button>
+    <section id="rail"><button id="prev" title="上一张 (←)" aria-label="上一张"><i data-lucide="chevron-left">‹</i></button>
+      <div id="strip"></div><button id="next" title="下一张 (→)" aria-label="下一张"><i
+          data-lucide="chevron-right">›</i></button>
+    </section>
+  </div>
+  <aside id="notes"><small id="folio"></small><b id="work-title"></b><label>创作主体<input id="subject"
+        maxlength="100"></label><label>OmwAI 示例提示词<textarea id="prompt" rows="6"></textarea></label>
+    <footer><button id="copy">复制提示词</button><button id="save">收藏</button></footer><a target="_blank"
+      rel="noopener">查看原案例与提示词 ↗</a>
+  </aside>
+</dialog>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.561.0/dist/umd/lucide.min.js" defer></script>
+<script>
+  const works = [
+    [529, '云端来信', '摄影', 'Letters from the Clouds', '50% 44%'], [536, '樱色午后', '摄影', 'A Spring Afternoon', '50% 36%'], [540, '明日之城', '海报', 'City of Tomorrow', '50% 54%'],
+    [532, '柠檬放映室', '商业'], [542, '轮廓之间', '海报'], [527, '里约纸上行', '插画'], [534, '红色信号', '摄影'], [545, '厚涂地标', '海报'], [533, '涂鸦手记', '插画'], [516, '工业曲线', '商业'], [546, '咖啡馆日记', '插画'], [541, '记忆切片', '摄影'], [531, '水晶里的旅行', '商业'], [549, '旅行地图', '插画'], [537, '地下档案馆', '海报'], [507, '针织小像', '商业']];
+  const find = selector => document.querySelector(selector);
+  const stage = find('#stage'), lead = find('#lead'), wall = find('#wall'), viewer = find('dialog');
+  const modes = [...document.querySelectorAll('nav button')];
+  let mode = 0, current = 0, category = '全部';
+  function picture(work) {
+    const image = new Image(); image.alt = work[1]; image.style.objectPosition = work[4] || 'center';
+    image.onerror = () => { image.onerror = null; image.src = 'http://127.0.0.1:5174/images/case' + work[0] + '.jpg' };
+    image.src = '../../../../../awesome-gpt-image-2/data/images/case' + work[0] + '.jpg'; return image;
+  }
+  const saved = new Set();
+  const search = find('#search');
+  const recipes = {
+    摄影: ['电影感人像', '一位在风中回望的旅人', '逆光穿过薄雾，前景用虚焦枝叶轻遮画面边缘。以 50mm 平视取景，主体放在右侧三分线，保留自然肤色与细腻胶片颗粒。'],
+    海报: ['城市概念海报', '雨后的滨海城市', '用建筑剪影划分远近层次，低视点仰拍，冷青色暮光与暖红灯牌形成对照。顶部留出干净的标题区域，不生成文字。'],
+    插画: ['旅行纸雕', '沿海山城的电车站', '采用层叠彩纸剪影，前景保留纸纤维与切边，背景逐层降低饱和度。左上角柔光，层间投下短而清晰的阴影。'],
+    商业: ['产品静物', '透明瓶装柠檬汽水', '单品居中，侧逆光勾勒材质，浅色无缝背景。用一片同色系道具平衡构图，保留包装比例与接触阴影。']
+  };
+  const templates = [536, 540, 527, 532].map(id => {
+    const work = works.find(item => item[0] === id);
+    return [id, recipes[work[2]][0], work[2], null, null, 'tpl:' + id];
+  });
+  const keyOf = work => work[5] ?? work[0];
+  const subject = find('#subject'), promptBox = find('#prompt'), copy = find('#copy');
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(promptBox.value); copy.textContent = '已复制' }
+    catch { promptBox.select(); copy.textContent = '请手动复制' }
+  };
+  promptBox.oninput = () => { copy.textContent = '复制提示词'; copy.disabled = !promptBox.value.trim() };
+  const storageKey = 'omwai-inspiration-preview';
+  try { for (const id of JSON.parse(localStorage.getItem(storageKey) || '[]')) saved.add(id) } catch { }
+  const frame = find('#frame'), strip = find('#strip'), reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let origin, sequence, position, visible = [], phase = 'idle';
+  const drafts = new Map();
+  function displayWork(work) {
+    frame.classList.remove('zoom'); frame.setAttribute('aria-label', '放大图片');
+    const hero = picture(work); hero.id = 'hero'; find('#hero').replaceWith(hero);
+    find('#work-title').textContent = work[1]; find('#folio').textContent = 'OMWAI   /   ' + work[2] + '   /   #' + work[0];
+    find('#counter').textContent = `${position + 1} / ${sequence.length}`;
+    find('#notes').scrollTop = 0;
+    viewer.querySelector('a').href = 'https://github.com/freestylefly/awesome-gpt-image-2/blob/main/docs/gallery-part-2.md#case-' + work[0];
+    const save = find('#save'), id = keyOf(work);
+    const [, example, description] = recipes[work[2]];
+    subject.value = work[5] ? example : work[1];
+    subject.oninput = () => { promptBox.value = [subject.value.trim(), description].filter(Boolean).join('。'); promptBox.oninput() };
+    subject.oninput();
+    if (drafts.has(id)) { [subject.value, promptBox.value] = drafts.get(id); promptBox.oninput() }
+    function reflect() { save.textContent = saved.has(id) ? '已收藏' : '收藏'; save.setAttribute('aria-pressed', saved.has(id)) }
+    save.onclick = () => {
+      if (saved.has(id)) saved.delete(id); else saved.add(id);
+      try { localStorage.setItem(storageKey, JSON.stringify([...saved])) } catch { }
+      reflect();
+    };
+    reflect();
+    Array.from(strip.children).forEach((button, index) => button.setAttribute('aria-current', index === position));
+    const active = strip.children[position]; strip.scrollLeft += active.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - active.offsetWidth) / 2;
+  }
+  const layouts = [[112, 1, 0], [180, 0, 1], [68, -1, 0], [90, 1, 0], [0, 0, -1], [112, -1, 0]];
+  function reveal(button, kind) {
+    const [angle, horizontal, vertical] = layouts[kind];
+    const light = document.createElement('span'); light.className = 'light';
+    light.style.cssText = `--angle:${angle}deg;--start-x:${-horizontal * 90}%;--start-y:${-vertical * 90}%;--end-x:${horizontal * 90}%;--end-y:${vertical * 90}%`;
+    button.insertBefore(light, button.lastElementChild);
+    let timer;
+    button.resetHover = () => { clearTimeout(timer); button.classList.remove('over') };
+    button.onpointerenter = event => {
+      if (event.pointerType === 'touch' || phase !== 'idle') return;
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (button.isConnected && phase === 'idle') button.classList.add('over') }, 55);
+    };
+    button.onpointerleave = button.onpointercancel = button.resetHover;
+  }
+  function tile(work) {
+    const button = document.createElement('button'); button.className = 'photo'; button.dataset.key = keyOf(work);
+    const title = document.createElement('span'); title.className = 'label'; title.textContent = work[1]; title.dataset.tag = work[2] + ' / ' + work[0]; button.append(picture(work), title);
+    button.onclick = () => openWork(work, button); return button;
+  }
+  function displacement(rect, source) {
+    const dx = rect.left + rect.width / 2 - source.left - source.width / 2;
+    const dy = rect.top + rect.height / 2 - source.top - source.height / 2;
+    const distance = Math.hypot(dx, dy) || 1;
+    const travel = Math.min(60, rect.width * .18, rect.height * .22);
+    return `translate(${dx / distance * travel}px,${dy / distance * travel}px) scale(.97)`;
+  }
+  async function flight(reverse, hoverScale = 1) {
+    const hero = find('#hero'), source = origin.querySelector('img');
+    const rect = origin.getBoundingClientRect(), target = hero.getBoundingClientRect();
+    const duration = reverse ? 168 : 240, animations = [];
+    function play(node, from, to) {
+      const animation = node.animate(reverse ? [to, from] : [from, to], { duration, easing: 'cubic-bezier(.2,0,0,1)', fill: 'both' });
+      animations.push(animation);
+    }
+    if (!viewer.animate) return;
+    if (reduce.matches || !source.naturalWidth || !rect.width || !target.width || rect.bottom < 0 || rect.top > innerHeight) { play(viewer, { opacity: 0 }, { opacity: 1 }) }
+    else {
+      const width = source.naturalWidth, height = source.naturalHeight;
+      const fit = Math.min(target.width / width, target.height / height);
+      const scale = Math.max(rect.width / width, rect.height / height) * hoverScale / fit;
+      const dx = rect.left + rect.width / 2 - target.left - target.width / 2;
+      const dy = rect.top + rect.height / 2 - target.top - target.height / 2;
+      const neighbors = Array.from(document.querySelectorAll('main .photo')).filter(button => button !== origin).map(button => [button, button.getBoundingClientRect()]).filter(([, box]) => box.width && box.bottom > 0 && box.top < innerHeight);
+      const flying = source.cloneNode(); flying.removeAttribute('class'); flying.style.cssText = `position:fixed;z-index:5;pointer-events:none;left:${target.left + (target.width - width * fit) / 2}px;top:${target.top + (target.height - height * fit) / 2}px;width:${width * fit}px;height:${height * fit}px;max-height:none;min-height:0`;
+      viewer.append(flying); hero.style.visibility = 'hidden'; origin.style.visibility = 'hidden';
+      play(flying, { transform: `translate(${dx}px,${dy}px) scale(${scale})` }, { transform: 'none' });
+      play(viewer, { backgroundColor: 'transparent' }, { backgroundColor: getComputedStyle(viewer).backgroundColor });
+      for (const [button, box] of neighbors) play(button, { transform: 'none', opacity: 1 }, { transform: displacement(box, rect), opacity: 0 });
+      for (const part of viewer.querySelectorAll('aside,#screen section')) play(part, { opacity: 0, transform: part.id === 'notes' ? 'translateX(40px)' : 'translateY(14px)' }, { opacity: 1, transform: 'none' });
+      await Promise.allSettled(animations.map(animation => animation.finished));
+      flying.remove(); origin.style.visibility = ''; hero.style.visibility = '';
+      animations.forEach(animation => animation.cancel()); return;
+    }
+    await Promise.allSettled(animations.map(animation => animation.finished)); animations.forEach(animation => animation.cancel());
+  }
+  async function openWork(work, button = lead) {
+    if (phase !== 'idle') return;
+    phase = 'opening'; origin = button; sequence = stage.hidden ? visible : [...works.slice(0, 3), ...visible]; position = sequence.indexOf(work);
+    strip.replaceChildren(...sequence.map((entry, index) => { const thumb = document.createElement('button'); thumb.append(picture(entry)); thumb.onclick = () => step(index); return thumb }));
+    const hoverScale = button.querySelector('img').getBoundingClientRect().width / (button.getBoundingClientRect().width || 1);
+    for (const card of wall.children) card.resetHover();
+    button.classList.remove('over'); viewer.showModal(); displayWork(work); await flight(false, hoverScale);
+    const requested = phase === 'pending-close'; phase = 'open'; if (requested) leave();
+  }
+  function step(index) {
+    if (phase !== 'open') return;
+    drafts.set(keyOf(sequence[position]), [subject.value, promptBox.value]);
+    const direction = Math.sign(index - position); position = (index + sequence.length) % sequence.length; displayWork(sequence[position]);
+    if (!reduce.matches) find('#hero').animate([{ transform: `translateX(${direction * 24}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'cubic-bezier(.2,0,0,1)' });
+  }
+  async function leave() {
+    if (phase === 'opening') { phase = 'pending-close'; return }
+    if (phase !== 'open') return;
+    phase = 'closing'; frame.classList.remove('zoom');
+    const active = sequence[position] === works[current] && !stage.hidden ? lead : document.querySelector(`[data-key="${keyOf(sequence[position])}"]`);
+    if (active) origin = active;
+    if (origin.querySelector('img').src === find('#hero').src) await flight(true);
+    else if (viewer.animate) await viewer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 168 }).finished;
+    viewer.close(); drafts.clear(); phase = 'idle'; if (mode === 2) draw();
+  }
+  function showCover() {
+    const work = works[current]; const cover = picture(work); cover.className = 'enter'; lead.replaceChildren(cover); lead.onclick = () => openWork(work);
+    find('h1').textContent = work[1]; find('.caption em').textContent = work[3]; find('#issue').textContent = '编辑精选   /   0' + (current + 1); find('.index').textContent = '0' + (current + 1) + ' / 03';
+    find('#sides').replaceChildren(...[1, 2].map(offset => {
+      const index = (current + offset) % 3, button = tile(works[index]);
+      button.title = '切换封面：' + works[index][1];
+      button.onclick = () => { const keyboard = button.matches(':focus-visible'); current = index; showCover(); if (keyboard) lead.focus() };
+      return button;
+    }));
+  }
+  function matchesQuery(item, query) {
+    return (category === '全部' || item[2] === category) && [item[1], item[2], ...recipes[item[2]]].join(' ').toLowerCase().includes(query);
+  }
+  function draw() {
+    modes.forEach((button, index) => button.setAttribute('aria-pressed', mode === index));
+    const query = search.value.trim().toLowerCase();
+    stage.hidden = mode !== 0 || !!query || category !== '全部';
+    find('h2 span').textContent = ['探索灵感', '提示词模板', '我的收藏'][mode];
+    find('h2 em').textContent = ['Explore', 'Templates', 'Saved'][mode];
+    for (const option of find('#filters').children) option.setAttribute('aria-pressed', option.textContent === category);
+    const items = mode === 2 ? [...works, ...templates].filter(item => saved.has(keyOf(item))) : mode === 1 ? templates : stage.hidden ? works : works.slice(3);
+    visible = items.filter(item => matchesQuery(item, query));
+    find('#empty span').textContent = mode === 2 && !items.length ? '还没有收藏作品或模板' : '没有匹配的结果';
+    find('#empty').hidden = visible.length > 0;
+    wall.replaceChildren(...visible.map((work, index) => {
+      const card = tile(work); reveal(card, index % layouts.length); return card;
+    }));
+  }
+  function refresh() { draw(); window.scrollTo(0, 0) }
+  modes.forEach((button, index) => button.onclick = () => { mode = index; category = '全部'; search.value = ''; refresh() });
+  search.oninput = refresh;
+  find('#empty button').onclick = () => modes[0].click();
+  showCover();
+  document.querySelectorAll('.tools button').forEach((button, index) => button.onclick = () => { current = (current + (index ? 1 : 2)) % 3; showCover() });
+  for (const name of ['全部', '摄影', '海报', '插画', '商业']) { const button = document.createElement('button'); button.textContent = name; button.onclick = () => { category = name; refresh() }; find('#filters').append(button) }
+  find('#back').onclick = leave; viewer.oncancel = event => { event.preventDefault(); leave() };
+  find('#prev').onclick = () => step(position - 1); find('#next').onclick = () => step(position + 1);
+  viewer.onkeydown = event => { if (event.target.matches('input,textarea')) return; if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); step(position + (event.key === 'ArrowLeft' ? -1 : 1)) } };
+  find('#fold').onclick = () => { const folded = viewer.classList.toggle('folded'); find('#fold').setAttribute('aria-expanded', !folded); find('#fold span').textContent = folded ? '展开提示词' : '收起提示词' };
+  frame.onclick = event => { const zoom = frame.classList.toggle('zoom'); frame.setAttribute('aria-label', zoom ? '还原图片' : '放大图片'); const box = frame.getBoundingClientRect(); find('#hero').style.transformOrigin = event.detail ? `${event.clientX - box.left}px ${event.clientY - box.top}px` : 'center' };
+  addEventListener('DOMContentLoaded', () => { if (window.lucide) { document.querySelectorAll('.circle').forEach((button, index) => button.innerHTML = '<i data-lucide="' + ['arrow-left', 'arrow-right', 'x'][index] + '"></i>'); lucide.createIcons() } }); draw();
+</script>
+
+</html>

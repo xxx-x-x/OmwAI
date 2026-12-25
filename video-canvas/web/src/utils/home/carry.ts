@@ -1,5 +1,33 @@
 /** 「做同款」要带进首页输入框的提示词存在 sessionStorage 里的键 */
 const CARRY_KEY = "video-canvas:carry-prompt";
+const INSPIRATION_KEY = "video-canvas:inspiration-prompt";
+
+export function needsReplacement(current: string, next: string) {
+  return current.trim() !== "" && current.trim() !== next.trim();
+}
+
+export function saveInspiration(text: string) {
+  if (!text.trim()) return "";
+  try {
+    const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
+    sessionStorage.setItem(INSPIRATION_KEY, JSON.stringify({ id, text: text.trim() }));
+    return id;
+  } catch {
+    return "";
+  }
+}
+
+export function takeInspiration(id: string): string {
+  if (!id) return "";
+  try {
+    const pending = JSON.parse(sessionStorage.getItem(INSPIRATION_KEY) ?? "null");
+    if (pending?.id !== id || typeof pending.text !== "string") return "";
+    sessionStorage.removeItem(INSPIRATION_KEY);
+    return pending.text;
+  } catch {
+    return "";
+  }
+}
 
 /**
  * 记下登录后要填进首页输入框的提示词。放 sessionStorage 而不是 URL，

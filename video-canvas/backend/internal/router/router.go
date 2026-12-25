@@ -12,6 +12,7 @@ import (
 
 // Handlers 汇总所有 handler，新增模块时在这里加字段并注册路由。
 type Handlers struct {
+	Inspiration   *handler.InspirationHandler
 	Health        *handler.HealthHandler
 	User          *handler.UserHandler
 	Me            *handler.MeHandler // 个人中心：资料、头像、改密码、统计、热力图、积分流水
@@ -109,6 +110,8 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 		v1.GET("/cli/install.sh", h.CLIInstall.Unix)
 		v1.GET("/cli/install.ps1", h.CLIInstall.Windows)
 		v1.GET("/showcase", h.Showcase.Public) // 登录页背景轮播：未登录即可读取，只暴露播放所需字段
+		v1.GET("/inspiration", h.Inspiration.List(false))
+		v1.POST("/inspiration/events", h.Inspiration.Change("metrics"))
 		// 画风预览图：后台新上传的图落在平台存储里，<img> 需要直接引用。
 		// 与 /files 一样不鉴权（key 里是 uuid，猜不出来），但归属是预设而不是素材，所以按 preview_key 反查存储
 		v1.GET("/drama-presets/previews/*filepath", h.DramaPreset.Preview)
@@ -124,6 +127,8 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 		v1.Any("/admin/river/*path", h.RiverUI.Serve)
 		// 需要登录：JWT 校验之后再查用户状态（停用 → 403，token_version 不符 → 401），封禁与重置密码立即生效
 		auth := v1.Group("", middleware.JWTAuth(jwtSecret), middleware.RequireActive(h.UserState))
+		auth.GET("/inspiration/favorites", h.Inspiration.Favorites)
+		auth.POST("/inspiration/favorites", h.Inspiration.Change("favorite"))
 		mediaSecret := jwtSecret + ":drama-media"
 		v1.GET("/drama-media/:id/:asset", func(c *gin.Context) {
 			ticket, _ := c.Cookie("drama_media")
@@ -643,6 +648,8 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 		// 登录页展示（背景轮播视频）：读 = admin 或 super_admin；写 = 仅 super_admin，全部写操作进审计。
 		// order 是静态段，与 items/:id 不在同一层，不冲突。
 		settings.GET("/showcase", h.Showcase.AdminGet)
+		settings.GET("/inspiration", h.Inspiration.List(true))
+		settings.POST("/inspiration", superOnly, h.Inspiration.Change("admin"))
 		settings.GET("/showcase/library", h.Showcase.Library) // 素材库：全平台生成的视频，供“从素材库添加”挑选
 		settings.POST("/showcase/items", superOnly, h.Showcase.CreateItem)
 		settings.PUT("/showcase/items/:id", superOnly, h.Showcase.UpdateItem)

@@ -65,6 +65,8 @@ func WithRequest(ctx context.Context, requestID string) context.Context {
 	})
 }
 
+func UserID(ctx context.Context) uint64 { return from(ctx).userID }
+
 // WithUser 挂上当前用户。由鉴权中间件调用。
 func WithUser(ctx context.Context, userID uint64) context.Context {
 	return with(ctx, func(s *state) { s.userID = userID })
