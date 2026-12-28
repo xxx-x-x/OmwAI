@@ -30,7 +30,7 @@ import { withLoader } from "./with-loader";
 import { useDramaWorkspace, type DramaWorkspace } from "./use-workspace";
 
 /** 加载层开始退场时不用做什么：工作台自己的入场动画随挂载播放 */
-const noop = () => {};
+const noop = () => { };
 
 /**
  * 短剧工作台（/drama/:id，全屏，与 /canvas/:id 同层级）：

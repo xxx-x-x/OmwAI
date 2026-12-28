@@ -285,21 +285,21 @@ export function Effects({ bind }: { bind?: Bind }) {
 function Playtest({ draft, bind }: { draft: Assets & { result: string }; bind: Bind }) {
   const rules = draft.rules ?? defaults;
   const [buildResult, setBuildResult] = useState<
-      Artwork & {
-        spec: typeof defaults;
-        image?: string;
-        audio?: string;
-        html: string;
-      }
-    >(),
+    Artwork & {
+      spec: typeof defaults;
+      image?: string;
+      audio?: string;
+      html: string;
+    }
+  >(),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false);
   const page =
     buildResult?.spec === rules &&
-    buildResult.sprite === draft.sprite &&
-    buildResult.tiles === draft.tiles &&
-    buildResult.image === draft.image &&
-    buildResult.audio === draft.audio
+      buildResult.sprite === draft.sprite &&
+      buildResult.tiles === draft.tiles &&
+      buildResult.image === draft.image &&
+      buildResult.audio === draft.audio
       ? buildResult.html
       : "";
   const files = engineFiles(rules);
@@ -357,11 +357,11 @@ function Playtest({ draft, bind }: { draft: Assets & { result: string }; bind: B
             tiles: draft.tiles,
             animation: sprite
               ? {
-                  width: sprite.width,
-                  height: sprite.height,
-                  count: sprite.frames.length,
-                  fps: sprite.fps,
-                }
+                width: sprite.width,
+                height: sprite.height,
+                count: sprite.frames.length,
+                fps: sprite.fps,
+              }
               : undefined,
           },
         ),

@@ -569,7 +569,7 @@ function Studio({ owner }: { owner?: string }) {
             className={cn(
               "min-w-0 space-y-4",
               entry &&
-                "rounded-[28px] bg-chrome p-4 ring-1 ring-chrome-border backdrop-blur-xl sm:p-5",
+              "rounded-[28px] bg-chrome p-4 ring-1 ring-chrome-border backdrop-blur-xl sm:p-5",
             )}
           >
             {entry ? (
@@ -615,9 +615,9 @@ function Studio({ owner }: { owner?: string }) {
                     params:
                       model && items.length > refs.length
                         ? {
-                            ...settings.params,
-                            [model.key]: paramsForRefs(model, modelParams, items),
-                          }
+                          ...settings.params,
+                          [model.key]: paramsForRefs(model, modelParams, items),
+                        }
                         : settings.params,
                   })
                 }

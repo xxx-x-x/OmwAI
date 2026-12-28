@@ -41,9 +41,9 @@ export function Trimmer() {
       const blob =
         typeof input === "string"
           ? await fetch(input).then((response) => {
-              if (!response.ok) throw new Error();
-              return response.blob();
-            })
+            if (!response.ok) throw new Error();
+            return response.blob();
+          })
           : input;
       if (blob.size > 32 * 1024 * 1024) {
         setError("请选择不超过 32 MB 的音频");

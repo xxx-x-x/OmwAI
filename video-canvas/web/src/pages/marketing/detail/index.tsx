@@ -34,7 +34,7 @@ import { TopBar } from "./top-bar";
 import { useMarketingActions } from "./use-actions";
 
 /** 加载层开始退场时不用做什么：创作台自己的入场随挂载播放 */
-const noop = () => {};
+const noop = () => { };
 
 const ROOT_CLASS =
   "home-theme bg-background text-foreground flex h-svh w-full flex-col gap-2.5 overflow-hidden p-2.5 max-lg:h-auto max-lg:min-h-svh max-lg:overflow-visible";

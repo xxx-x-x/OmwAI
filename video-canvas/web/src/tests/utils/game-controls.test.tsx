@@ -11,7 +11,7 @@ test("策划工作区提供可用的策划起点，生成结果和文稿独立�
         tool={tools[0]}
         ready={ready}
         loading={false}
-        onStart={() => {}}
+        onStart={() => { }}
         manuscript={<textarea aria-label="项目文稿" />}
       >
         候选正文
@@ -55,7 +55,7 @@ test("模型选择器显示可读名称、旋转状态和禁用语义", () => {
       value="abc"
       options={[{ value: "abc", label: "图片模型" }]}
       disabled
-      onChange={() => {}}
+      onChange={() => { }}
     />,
   );
   expect(html).toContain("图片模型");
@@ -74,7 +74,7 @@ test("模型触发器只显示当前选项的标识", () => {
         { value: "first", label: "模型一", icon: <span data-logo="first" /> },
         { value: "second", label: "模型二", icon: <span data-logo="second" /> },
       ]}
-      onChange={() => {}}
+      onChange={() => { }}
     />,
   );
   expect(html).toContain('data-logo="second"');

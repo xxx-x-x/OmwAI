@@ -34,13 +34,13 @@ function readTakes(key: string): Take[] {
     const items = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(items)
       ? items
-          .filter(
-            (item) =>
-              typeof item?.id === "string" &&
-              typeof item.canvas === "string" &&
-              typeof item.title === "string",
-          )
-          .slice(0, 30)
+        .filter(
+          (item) =>
+            typeof item?.id === "string" &&
+            typeof item.canvas === "string" &&
+            typeof item.title === "string",
+        )
+        .slice(0, 30)
       : [];
   } catch {
     return [];

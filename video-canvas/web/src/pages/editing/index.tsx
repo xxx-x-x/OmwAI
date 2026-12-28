@@ -41,7 +41,7 @@ function restore(key: string): Draft {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");
     if (Array.isArray(saved?.timeline?.tracks) && Array.isArray(saved.media)) return saved;
-  } catch {}
+  } catch { }
   return { title: "未命名剪辑", timeline: emptyTimeline(), media: [] };
 }
 export default function Editing() {

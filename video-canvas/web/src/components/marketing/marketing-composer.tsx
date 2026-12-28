@@ -200,9 +200,8 @@ export function MarketingComposer({ project }: { project?: Project }) {
           sending={composer.sending}
           disabled={!state.canSend}
           hint={state.hint ?? "写脚本（Enter，Shift+Enter 换行）"}
-          costTitle={`写脚本预估积分（各环节之和），出片另计${
-            composer.available === null ? "" : `；可用 ${composer.available}`
-          }`}
+          costTitle={`写脚本预估积分（各环节之和），出片另计${composer.available === null ? "" : `；可用 ${composer.available}`
+            }`}
         />
       </div>
 

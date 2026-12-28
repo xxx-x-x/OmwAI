@@ -1,125 +1,796 @@
 <!doctype html>
 <html lang="zh-CN" class="dark">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OmwAI · 创作精选原型</title>
-<script defer src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-<style>
-:root{--bg:oklch(1 0 0);--fg:oklch(.145 0 0);--muted:oklch(.97 0 0);--line:oklch(.922 0 0);--chrome:oklch(1 0 0/.82);--gold:oklch(.67 .14 78);--white:oklch(1 0 0);--ink:oklch(.145 0 0);--ease:cubic-bezier(.2,0,0,1);color-scheme:light}
-.dark{--bg:oklch(.145 .002 286);--fg:oklch(.955 .008 85);--muted:oklch(.275 .01 286);--line:oklch(1 0 0/.08);--chrome:oklch(.145 .002 286/.72);--gold:oklch(.81 .15 82);color-scheme:dark}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 'Microsoft YaHei UI',sans-serif;font-variant-numeric:tabular-nums}button,textarea,select{font:inherit;color:inherit;background:none;border:0}button,select{cursor:pointer;border-radius:100px;padding:7px 14px}button{transition:transform 120ms var(--ease)}button:hover,select,.pill{background:var(--muted)}button:active:not(:disabled){transform:scale(.96)}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true],.action{background:var(--fg);color:var(--bg)}:focus-visible{outline:2px solid var(--gold);outline-offset:3px}header,.row,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,.row{justify-content:space-between}header{position:sticky;top:0;z-index:2;padding:10px 3%;border-bottom:1px solid var(--line);background:var(--chrome);backdrop-filter:blur(18px)}header strong{font-size:20px}small,.sub{opacity:.68;font-size:12px}main,article{width:min(1200px,94%);margin:0 auto 80px}article{max-width:850px}h1{text-align:center;font-size:30px;margin:32px 0 16px}h2{font-size:21px;margin:0}section{margin-top:32px}nav{justify-content:center}.pill{width:fit-content;margin:auto;border-radius:60px;padding:4px;gap:0}.composer{max-width:840px;margin:20px auto 36px;padding:16px;border:1px solid color-mix(in oklch,var(--fg) 18%,transparent);border-radius:24px;background:color-mix(in oklch,var(--muted) 52%,var(--bg));box-shadow:0 10px 32px var(--line)}textarea{display:block;resize:vertical;width:100%;padding:8px;min-height:76px;font-size:16px;line-height:1.6}select{padding:8px 12px}option{background:var(--bg)}.action:hover{background:var(--gold);color:var(--ink)}.grid,.promos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 16px;margin-top:16px}.promos{grid-template-columns:2fr 1fr 1fr}.tile,.promo{display:block;text-align:left;padding:0;border-radius:8px;min-width:0}.tile:hover{background:none}.art,.promo{display:block;position:relative;overflow:hidden;border-radius:8px;background:var(--muted);isolation:isolate}.art{aspect-ratio:16/10;margin-bottom:10px}#templates .art{aspect-ratio:16/9}img{display:block;width:100%;height:100%;object-fit:cover;transition:transform 180ms var(--ease)}button:hover img{transform:scale(1.03)}.promo{height:128px;color:var(--white)}.promo img{position:absolute;inset:0;z-index:-2}.promo:before{content:'';position:absolute;inset:0;background:linear-gradient(95deg,oklch(.145 0 0/.9),transparent);z-index:-1}.promo span{display:block;padding:16px}.promo b{display:block;font-size:20px;margin-top:6px;text-shadow:0 1px 6px var(--ink)}.promo:first-child b{font-size:26px}.promo small{opacity:1}.tile b{font-size:15px}.tag{position:absolute;bottom:10px;left:10px;padding:3px 10px;border-radius:40px;color:var(--white);background:oklch(.145 0 0/.72);font-size:12px}.icon{display:grid;place-items:center;width:40px;height:40px;padding:0}svg{width:18px;height:18px}dialog{width:min(600px,94%);border:1px solid var(--line);padding:20px;background:var(--bg);color:var(--fg);border-radius:16px;max-height:90dvh;overflow:auto;opacity:0;transition:opacity 168ms var(--ease),display 168ms allow-discrete,overlay 168ms allow-discrete}dialog[open]{opacity:1;transition-duration:240ms}@starting-style{dialog[open]{opacity:0}}dialog::backdrop{background:oklch(.145 0 0/.72)}dialog img{max-height:36dvh;object-fit:contain;margin:12px auto;border-radius:8px}dialog textarea{background:var(--muted);border-radius:8px;margin:8px 0 16px}.notes section,.notes .composer{outline:1px dashed oklch(.67 .14 300);outline-offset:6px}.notes [data-note]:after{content:attr(data-note);display:block;font-size:13px;margin-top:8px;color:var(--gold)}[hidden]{display:none!important}article h2{margin-top:32px}article p{line-height:2}table{width:100%;border-collapse:collapse}td,th{padding:10px;text-align:left;border-bottom:1px solid var(--line)}
-@media(max-width:1023px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.promos{grid-template-columns:1.5fr 1fr 1fr}.promo b,.promo:first-child b{font-size:17px}}
-@media(max-width:767px){header{position:static}header nav{order:3;width:100%}button{padding:7px 10px}h1{font-size:23px;margin-top:24px}.promos{display:flex;overflow:auto;scroll-snap-type:x mandatory;padding:4px}.promo{flex:0 0 78%;scroll-snap-align:start}.grid{gap:16px 10px}#templates{grid-template-columns:1fr}.composer{margin-bottom:24px}.tile b{font-size:14px}.tile small{display:none}.pill button{padding:7px 12px}}
-@media(prefers-reduced-motion:reduce){button:active:not(:disabled),button:hover img{transform:none}}
-.radar,.trio{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px}.spot{position:relative;isolation:isolate;overflow:hidden;border-radius:8px;display:flex;align-items:end;padding:24px;min-height:280px;color:var(--white);background:var(--ink)}.spot img,.spot:after{position:absolute;inset:0;z-index:-2}.spot:after{content:'';z-index:-1;background:linear-gradient(30deg,var(--ink),transparent 85%)}.spot strong{font-size:32px;display:block}.spot button{background:var(--white);color:var(--ink)}.ranking{padding:12px 0}.ranking h3{margin:0 0 12px}.ranking button{width:100%;display:flex;align-items:center;gap:16px;text-align:left;border-radius:8px;margin:4px 0;padding:10px}.ranking button[aria-pressed=true]{background:var(--muted);color:var(--fg)}.ranking img{width:64px;height:44px;border-radius:4px}.ranking small{display:block}.ranking em{font:600 16px monospace;color:var(--gold)}details{margin-top:16px;border-block:1px solid var(--line);padding:14px 0}summary{cursor:pointer;font-weight:600}.trio{grid-template-columns:repeat(3,minmax(0,1fr))}.trio img{aspect-ratio:16/9;height:auto;border-radius:8px;margin-bottom:8px}.trio button{background:var(--muted)}#more{display:block;margin:12px auto}#more[hidden]{display:none}
-@media(max-width:767px){.radar,.trio{grid-template-columns:1fr}.spot{min-height:240px;padding:16px}.ranking{padding:0}.ranking button{min-height:56px}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OmwAI · 创作精选原型</title>
+  <script defer src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --bg: oklch(1 0 0);
+      --fg: oklch(.145 0 0);
+      --muted: oklch(.97 0 0);
+      --line: oklch(.922 0 0);
+      --chrome: oklch(1 0 0/.82);
+      --gold: oklch(.67 .14 78);
+      --white: oklch(1 0 0);
+      --ink: oklch(.145 0 0);
+      --ease: cubic-bezier(.2, 0, 0, 1);
+      color-scheme: light
+    }
+
+    .dark {
+      --bg: oklch(.145 .002 286);
+      --fg: oklch(.955 .008 85);
+      --muted: oklch(.275 .01 286);
+      --line: oklch(1 0 0/.08);
+      --chrome: oklch(.145 .002 286/.72);
+      --gold: oklch(.81 .15 82);
+      color-scheme: dark
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 14px/1.55 'Microsoft YaHei UI', sans-serif;
+      font-variant-numeric: tabular-nums
+    }
+
+    button,
+    textarea,
+    select {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 0
+    }
+
+    button,
+    select {
+      cursor: pointer;
+      border-radius: 100px;
+      padding: 7px 14px
+    }
+
+    button {
+      transition: transform 120ms var(--ease)
+    }
+
+    button:hover,
+    select,
+    .pill {
+      background: var(--muted)
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(.96)
+    }
+
+    button:disabled {
+      opacity: .45;
+      cursor: default
+    }
+
+    button[aria-pressed=true],
+    .action {
+      background: var(--fg);
+      color: var(--bg)
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 3px
+    }
+
+    header,
+    .row,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap
+    }
+
+    header,
+    .row {
+      justify-content: space-between
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      padding: 10px 3%;
+      border-bottom: 1px solid var(--line);
+      background: var(--chrome);
+      backdrop-filter: blur(18px)
+    }
+
+    header strong {
+      font-size: 20px
+    }
+
+    small,
+    .sub {
+      opacity: .68;
+      font-size: 12px
+    }
+
+    main,
+    article {
+      width: min(1200px, 94%);
+      margin: 0 auto 80px
+    }
+
+    article {
+      max-width: 850px
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 30px;
+      margin: 32px 0 16px
+    }
+
+    h2 {
+      font-size: 21px;
+      margin: 0
+    }
+
+    section {
+      margin-top: 32px
+    }
+
+    nav {
+      justify-content: center
+    }
+
+    .pill {
+      width: fit-content;
+      margin: auto;
+      border-radius: 60px;
+      padding: 4px;
+      gap: 0
+    }
+
+    .composer {
+      max-width: 840px;
+      margin: 20px auto 36px;
+      padding: 16px;
+      border: 1px solid color-mix(in oklch, var(--fg) 18%, transparent);
+      border-radius: 24px;
+      background: color-mix(in oklch, var(--muted) 52%, var(--bg));
+      box-shadow: 0 10px 32px var(--line)
+    }
+
+    textarea {
+      display: block;
+      resize: vertical;
+      width: 100%;
+      padding: 8px;
+      min-height: 76px;
+      font-size: 16px;
+      line-height: 1.6
+    }
+
+    select {
+      padding: 8px 12px
+    }
+
+    option {
+      background: var(--bg)
+    }
+
+    .action:hover {
+      background: var(--gold);
+      color: var(--ink)
+    }
+
+    .grid,
+    .promos {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 24px 16px;
+      margin-top: 16px
+    }
+
+    .promos {
+      grid-template-columns: 2fr 1fr 1fr
+    }
+
+    .tile,
+    .promo {
+      display: block;
+      text-align: left;
+      padding: 0;
+      border-radius: 8px;
+      min-width: 0
+    }
+
+    .tile:hover {
+      background: none
+    }
+
+    .art,
+    .promo {
+      display: block;
+      position: relative;
+      overflow: hidden;
+      border-radius: 8px;
+      background: var(--muted);
+      isolation: isolate
+    }
+
+    .art {
+      aspect-ratio: 16/10;
+      margin-bottom: 10px
+    }
+
+    #templates .art {
+      aspect-ratio: 16/9
+    }
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 180ms var(--ease)
+    }
+
+    button:hover img {
+      transform: scale(1.03)
+    }
+
+    .promo {
+      height: 128px;
+      color: var(--white)
+    }
+
+    .promo img {
+      position: absolute;
+      inset: 0;
+      z-index: -2
+    }
+
+    .promo:before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(95deg, oklch(.145 0 0/.9), transparent);
+      z-index: -1
+    }
+
+    .promo span {
+      display: block;
+      padding: 16px
+    }
+
+    .promo b {
+      display: block;
+      font-size: 20px;
+      margin-top: 6px;
+      text-shadow: 0 1px 6px var(--ink)
+    }
+
+    .promo:first-child b {
+      font-size: 26px
+    }
+
+    .promo small {
+      opacity: 1
+    }
+
+    .tile b {
+      font-size: 15px
+    }
+
+    .tag {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      padding: 3px 10px;
+      border-radius: 40px;
+      color: var(--white);
+      background: oklch(.145 0 0/.72);
+      font-size: 12px
+    }
+
+    .icon {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      padding: 0
+    }
+
+    svg {
+      width: 18px;
+      height: 18px
+    }
+
+    dialog {
+      width: min(600px, 94%);
+      border: 1px solid var(--line);
+      padding: 20px;
+      background: var(--bg);
+      color: var(--fg);
+      border-radius: 16px;
+      max-height: 90dvh;
+      overflow: auto;
+      opacity: 0;
+      transition: opacity 168ms var(--ease), display 168ms allow-discrete, overlay 168ms allow-discrete
+    }
+
+    dialog[open] {
+      opacity: 1;
+      transition-duration: 240ms
+    }
+
+    @starting-style {
+      dialog[open] {
+        opacity: 0
+      }
+    }
+
+    dialog::backdrop {
+      background: oklch(.145 0 0/.72)
+    }
+
+    dialog img {
+      max-height: 36dvh;
+      object-fit: contain;
+      margin: 12px auto;
+      border-radius: 8px
+    }
+
+    dialog textarea {
+      background: var(--muted);
+      border-radius: 8px;
+      margin: 8px 0 16px
+    }
+
+    .notes section,
+    .notes .composer {
+      outline: 1px dashed oklch(.67 .14 300);
+      outline-offset: 6px
+    }
+
+    .notes [data-note]:after {
+      content: attr(data-note);
+      display: block;
+      font-size: 13px;
+      margin-top: 8px;
+      color: var(--gold)
+    }
+
+    [hidden] {
+      display: none !important
+    }
+
+    article h2 {
+      margin-top: 32px
+    }
+
+    article p {
+      line-height: 2
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse
+    }
+
+    td,
+    th {
+      padding: 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--line)
+    }
+
+    @media(max-width:1023px) {
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr))
+      }
+
+      .promos {
+        grid-template-columns: 1.5fr 1fr 1fr
+      }
+
+      .promo b,
+      .promo:first-child b {
+        font-size: 17px
+      }
+    }
+
+    @media(max-width:767px) {
+      header {
+        position: static
+      }
+
+      header nav {
+        order: 3;
+        width: 100%
+      }
+
+      button {
+        padding: 7px 10px
+      }
+
+      h1 {
+        font-size: 23px;
+        margin-top: 24px
+      }
+
+      .promos {
+        display: flex;
+        overflow: auto;
+        scroll-snap-type: x mandatory;
+        padding: 4px
+      }
+
+      .promo {
+        flex: 0 0 78%;
+        scroll-snap-align: start
+      }
+
+      .grid {
+        gap: 16px 10px
+      }
+
+      #templates {
+        grid-template-columns: 1fr
+      }
+
+      .composer {
+        margin-bottom: 24px
+      }
+
+      .tile b {
+        font-size: 14px
+      }
+
+      .tile small {
+        display: none
+      }
+
+      .pill button {
+        padding: 7px 12px
+      }
+    }
+
+    @media(prefers-reduced-motion:reduce) {
+
+      button:active:not(:disabled),
+      button:hover img {
+        transform: none
+      }
+    }
+
+    .radar,
+    .trio {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 16px;
+      margin-top: 16px
+    }
+
+    .spot {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      border-radius: 8px;
+      display: flex;
+      align-items: end;
+      padding: 24px;
+      min-height: 280px;
+      color: var(--white);
+      background: var(--ink)
+    }
+
+    .spot img,
+    .spot:after {
+      position: absolute;
+      inset: 0;
+      z-index: -2
+    }
+
+    .spot:after {
+      content: '';
+      z-index: -1;
+      background: linear-gradient(30deg, var(--ink), transparent 85%)
+    }
+
+    .spot strong {
+      font-size: 32px;
+      display: block
+    }
+
+    .spot button {
+      background: var(--white);
+      color: var(--ink)
+    }
+
+    .ranking {
+      padding: 12px 0
+    }
+
+    .ranking h3 {
+      margin: 0 0 12px
+    }
+
+    .ranking button {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      text-align: left;
+      border-radius: 8px;
+      margin: 4px 0;
+      padding: 10px
+    }
+
+    .ranking button[aria-pressed=true] {
+      background: var(--muted);
+      color: var(--fg)
+    }
+
+    .ranking img {
+      width: 64px;
+      height: 44px;
+      border-radius: 4px
+    }
+
+    .ranking small {
+      display: block
+    }
+
+    .ranking em {
+      font: 600 16px monospace;
+      color: var(--gold)
+    }
+
+    details {
+      margin-top: 16px;
+      border-block: 1px solid var(--line);
+      padding: 14px 0
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 600
+    }
+
+    .trio {
+      grid-template-columns: repeat(3, minmax(0, 1fr))
+    }
+
+    .trio img {
+      aspect-ratio: 16/9;
+      height: auto;
+      border-radius: 8px;
+      margin-bottom: 8px
+    }
+
+    .trio button {
+      background: var(--muted)
+    }
+
+    #more {
+      display: block;
+      margin: 12px auto
+    }
+
+    #more[hidden] {
+      display: none
+    }
+
+    @media(max-width:767px) {
+
+      .radar,
+      .trio {
+        grid-template-columns: 1fr
+      }
+
+      .spot {
+        min-height: 240px;
+        padding: 16px
+      }
+
+      .ranking {
+        padding: 0
+      }
+
+      .ranking button {
+        min-height: 56px
+      }
+    }
+  </style>
 </head>
+
 <body>
-<header><strong>OmwAI <small>设计预览</small></strong><nav id="pages"><button>总览</button><button aria-pressed="true">创作页</button><button>数据与接口</button></nav><div class="row"><button id="notes" aria-pressed="false">设计标注</button><button class="icon" id="theme" title="切换明暗主题" aria-label="切换明暗主题"><i data-lucide="sun-moon">◐</i></button></div></header>
-<article hidden><h1>从一个画面开始</h1><p>提案 · 本地预设图为风格示意，刷新复原，不发起生成。<b>试试先写一句草稿，再选择作品做同款。</b></p><h2>输入 → 专题 → 精选案例 → 预览 → 回填</h2><p>已核对：现有输入框支持文本回填。提案：横幅推主题，案例展示构图，模板给可改写的提示词。图片失效仍保留标题，空内容不占位。</p><table><tr><th>方案</th><th>创作优先</th><th>作品优先</th></tr><tr><td>首屏</td><td>完整输入 + 首排案例</td><td>更大封面，输入区缩小</td></tr><tr><td>核实度</td><td>已选，待实测</td><td>未采用</td></tr></table><h2>已有草稿时</h2><p>先预览并编辑，确认替换才会写入。取消保持原文。清空预览文字可试用禁用状态。其他创作方式只标示入口，原型不连接项目数据。</p></article>
-<main>
-<h1>今天，想创作点什么？</h1>
-<nav class="pill" id="modes"><button aria-pressed="true">生成</button><button>画布</button><button>短剧</button><button>营销</button></nav>
-<p id="other" hidden style="text-align:center"></p>
-<div id="generate">
-<div class="composer" data-note="保留原有创作控件，此处仅模拟文字和模式。">
-<textarea id="draft" aria-label="创作想法" placeholder="描述你的创意，或从下方挑一个灵感…"></textarea>
-<div class="row"><select id="kind" aria-label="生成模式"><option>图片生成</option><option>视频生成</option></select><output id="status"></output><button class="icon action" id="send" disabled title="模拟提交" aria-label="模拟提交"><i data-lucide="arrow-up">↑</i></button></div></div>
-<section class="promos" id="promos" data-note="专题直接打开代表作品，不自动轮播。"></section>
-<section data-note="筛选只影响案例，保留模板与草稿。"><div class="row"><h2>精选案例</h2><nav id="filters"><button aria-pressed="true">全部</button><button>东方</button><button>电影</button><button>幻想</button></nav></div><div class="grid" id="cases"></div><button id="more" aria-expanded="false" aria-controls="cases">更多案例</button></section>
-<section data-note="只展示三款，不设榜单详情页。单击榜单预览，使用模型才会改变创作设置。">
-<div class="row"><h2>模型风向标</h2><small>原型示意 · 虚构模型与排名，非实测样片</small></div>
-<div class="radar">
-<div class="spot"><img id="sample" alt="风格示意"><div aria-live="polite"><span id="ability"></span><strong id="modelName"></strong><p id="pitch"></p><button id="useModel">使用模型 ↗</button></div></div>
-<div class="ranking"><h3>全球视频生成榜 · 示意</h3><div id="ranks"></div><small>文生视频 · 模拟数据，未接入榜单来源</small></div>
-</div>
-<details><summary>同题对比　<small>一座城市，三种镜头</small></summary><p>“傍晚沿城市街道缓慢推进，穿过人群，远处的灯光渐次亮起。”</p><small>静帧为布局占位，并非此提示词的生成结果。</small><div class="trio" id="trio"></div></details>
-</section>
-<section data-note="模板是可编辑的提示词，不会复制画布或消耗积分。"><h2>热门模板</h2><div class="grid" id="templates"></div></section>
-</div></main>
-<article hidden><h1>数据与接口（提案）</h1><p>专题指向案例或模板，条目保存在前端。<b>不新增接口，不修改画布。</b></p><h2>本地数据</h2><p>id、title、cover、category、kind、idea、prompt。封面取自本地 presets/style，未验证为该提示词的生成结果。</p><h2>回填顺序</h2><p>空文字禁用 → 比对草稿 → 有冲突先确认 → setMode → fill → 聚焦输入。保留参考素材和现有提交校验，不指定模型。已确认：创作优先、内置内容、预览后做同款。</p></article>
-<dialog id="preview" aria-labelledby="title"><div class="row"><h2 id="title"></h2><button class="icon" id="close" title="关闭" aria-label="关闭"><i data-lucide="x">×</i></button></div><img id="cover" alt="风格示意"><p id="idea"></p><label>提示词<textarea id="prompt" rows="4"></textarea></label><div class="row"><small id="type"></small><button class="action" id="apply">做同款</button></div></dialog>
-<script>
-const get = id => document.getElementById(id);
-const works = [
- ['003-wuxia','风起长亭','东方',1,'用前景遮挡制造一次人物揭晓。','薄雾中的长亭，青衣侠客背向镜头。镜头沿竹林缓慢横移，竹叶掠过，露出人物侧脸，衣摆随风扬起，青绿色东方武侠电影。'],
- ['021-neon_punk','午夜信号','幻想',0,'让反射成为第二光源。','雨后的未来都市，透明车窗倒映霓虹招牌，人物侧脸与街景双重曝光，青红双色，宽银幕构图。'],
- ['018-healing_life','晴天来信','电影',1,'用风和光线表现时间。','午后阳光洒进浅色公寓，窗帘随风掀起，一封信落到木地板上。固定镜头，柔和高光，低饱和胶片。'],
- ['035-claymation','黏土造梦局','幻想',0,'放大手工材质，缩小场景尺度。','手工黏土制作的微缩面包房，圆润造型，奶黄色灯光，表面留下细微指纹，移轴微距摄影。'],
- ['016-hk_retro','旧城放映室','电影',0,'让环境光决定年代感。','九十年代港风街角，老电影院售票窗，暖黄灯箱照亮行人，粗颗粒胶片，斜向构图。'],
- ['036-chinese_ink','一纸江山','东方',1,'让留白成为转场。','宣纸上墨点慢慢洇开，层叠山峦从云雾中显现，镜头缓慢拉远，一叶小舟划过留白的江面。'],
- ['022-hard_scifi','轨道之外','幻想',1,'用极小人物衬托空间站的尺度。','太空站外壁，远处蓝色行星升起，舷窗映出一名宇航员，镜头沿轨道平稳推进，冷白逆光，硬科幻。'],
- ['030-neo_chinese','朱砂入梦','东方',0,'用一种高饱和色建立视觉中心。','新中式时装大片，朱砂红长裙与灰色庭院，人物居中，圆形月门框景，漫射光，丝绸细节。'],
- ['015-sixties_poster','复古商品海报','商业',0,'将商品名换成你的主角。','为【橘子汽水】设计六十年代海报，商品置于中心，放射形色块，丝网印刷颗粒，上方留出标题空间。'],
- ['019-youth_film','青春短剧开场','剧情',1,'按地点、动作和运镜组织开场。','傍晚的【校园操场】，主角抱着书穿过跑道，镜头从鞋带跟拍到侧脸，逆光，青春电影色调。'],
- ['040-minimal_illustration','极简品牌插画','设计',0,'限制色数，让轮廓更清晰。','以【城市咖啡馆】为主题，用三种纯色和简洁几何轮廓绘制品牌插画，构图轻盈，保留负空间。'],
- ['043-chinese_myth','国风奇幻片头','剧情',1,'以一段连续运镜揭示世界观。','跟随一片金叶穿过云海，远处显现【悬空宫殿】，镜头向上抬升，日光穿透云层，东方神话史诗质感。']
-];
-const image = work => '../../../web/public/presets/style/'+work[0]+'.webp';
-const kind = work => work[3]?'视频':'图片';
-let selected;
-function tile(work, topic){
- const button=document.createElement('button');
- button.className=topic?'promo':'tile';
- const picture=new Image(); picture.alt=''; picture.loading='lazy'; picture.src=image(work);
- picture.onerror=()=>picture.replaceWith(document.createTextNode(work[2]));
- const art=document.createElement('span'), title=document.createElement('b'), label=document.createElement('small');
- title.textContent=topic?.[1]||work[1];label.textContent=topic?.[0]||work[2];
- if(topic){art.append(label,title);button.append(picture,art)}else{
-  art.className='art';const tag=document.createElement('span');tag.className='tag';tag.textContent=kind(work);art.append(picture,tag);
-  const meta=document.createElement('span');meta.className='row';meta.append(title,label);button.append(art,meta);
- }
- button.onclick=()=>{selected=work;get('title').textContent=work[1];get('cover').src=image(work);get('idea').textContent=work[4];get('prompt').value=work[5];get('apply').disabled=false;get('type').textContent=kind(work)+'生成 · 风格示意';get('preview').showModal()};return button;
-}
-function filter(category,expanded=false){
- const items=works.slice(0,8).filter(work=>category==='全部'||category===work[2]);
- get('cases').replaceChildren(...items.slice(0,expanded?8:4).map(work=>tile(work)));
- get('more').hidden=items.length<=4;
- get('more').textContent=expanded?'收起案例':'更多案例';
- get('more').setAttribute('aria-expanded',String(expanded));
-}
-get('more').onclick=()=>filter('全部',get('more').getAttribute('aria-expanded')!=='true');
-filter('全部');get('templates').append(...works.slice(8).map(work=>tile(work)));
-get('promos').append(tile(works[5],['东方影像特辑 ↗','让水墨流动起来']),tile(works[6],['运镜精选 ↗','穿越星际']),tile(works[8],['广告模板 ↗','复古海报工坊']));
-function group(id,change){const buttons=[...get(id).children];buttons.forEach((button,index)=>button.onclick=()=>{buttons.forEach(item=>item.setAttribute('aria-pressed',item===button));change(button.textContent,index)})}
-group('filters',category=>filter(category));group('pages',(_,index)=>{document.querySelectorAll('body>article,body>main').forEach((item,position)=>item.hidden=index!==position);scrollTo(0,0)});
-group('modes',(mode,index)=>{get('generate').hidden=index!==0;get('other').hidden=!index;get('other').textContent=mode+' · 保留现有页面，本原型仅演示生成页'});
-get('theme').onclick=()=>document.documentElement.classList.toggle('dark');get('notes').onclick=()=>get('notes').setAttribute('aria-pressed',document.body.classList.toggle('notes'));
-get('close').onclick=()=>get('preview').close();get('prompt').oninput=()=>get('apply').disabled=!get('prompt').value.trim();
-const draft=get('draft');draft.oninput=()=>{get('send').disabled=!draft.value.trim();get('status').textContent=''};
-get('apply').onclick=()=>{const text=get('prompt').value.trim();if(!text)return;if(draft.value.trim()&&draft.value!==text&&!confirm('替换当前草稿？取消将保留原文。'))return;get('preview').close();get('kind').selectedIndex=selected[3];draft.value=text;draft.oninput();draft.focus({preventScroll:true});draft.scrollIntoView({block:'center'})};
-get('send').onclick=()=>get('status').textContent='模拟完成，未提交任务';
-const models=[
- {name:'Orbit V3',ability:'空间运镜',pitch:'从太空站外壁推进到舷窗，让远近景物形成视差。',hero:6,still:'004-cn_urban'},
- {name:'Prism 2',ability:'光影表现',pitch:'让霓虹倒影与人物侧脸在同一块玻璃上交叠。',hero:1,still:'021-neon_punk'},
- {name:'Grain One',ability:'胶片质感',pitch:'用暖色灯箱和细腻颗粒，重现旧街的傍晚。',hero:4,still:'016-hk_retro'}
-];
-const chosen=document.createElement('span');get('kind').after(chosen);
-function useModel(model){
- get('kind').selectedIndex=1;
- chosen.textContent=model.name;chosen.hidden=false;
- get('status').textContent='';
- draft.focus({preventScroll:true});draft.scrollIntoView({block:'center'});
-}
-function showModel(model){
- get('sample').src=image(works[model.hero]);get('modelName').textContent=model.name;
- get('ability').textContent=model.ability;get('pitch').textContent=model.pitch;
- get('useModel').onclick=()=>useModel(model);
- Array.from(get('ranks').children).forEach((row,index)=>row.setAttribute('aria-pressed',String(models[index]===model)));
-}
-models.forEach((model,index)=>{
- const row=document.createElement('button'),rank=document.createElement('em'),thumb=new Image(),name=document.createElement('b'),ability=document.createElement('small');
- rank.textContent=String(index+1).padStart(2,'0');thumb.alt='';thumb.src=image(works[model.hero]);name.textContent=model.name;ability.textContent=model.ability;name.append(ability);
- row.append(rank,thumb,name);row.onclick=()=>showModel(model);get('ranks').append(row);
- const panel=document.createElement('div'),still=new Image(),bar=document.createElement('div'),label=document.createElement('b'),apply=document.createElement('button');
- still.src=image([model.still]);still.alt=model.name+' 对比占位图';bar.className='row';label.textContent=model.name;apply.textContent='使用模型 ↗';apply.setAttribute('aria-label','使用 '+model.name);apply.onclick=()=>useModel(model);
- bar.append(label,apply);panel.append(still,bar);get('trio').append(panel);
-});
-showModel(models[0]);
-get('kind').onchange=()=>{chosen.hidden=get('kind').selectedIndex!==1};
-get('apply').addEventListener('click',()=>get('kind').onchange());
-addEventListener('DOMContentLoaded',()=>window.lucide?.createIcons());
-</script>
-</body></html>
+  <header><strong>OmwAI <small>设计预览</small></strong>
+    <nav id="pages"><button>总览</button><button aria-pressed="true">创作页</button><button>数据与接口</button></nav>
+    <div class="row"><button id="notes" aria-pressed="false">设计标注</button><button class="icon" id="theme" title="切换明暗主题"
+        aria-label="切换明暗主题"><i data-lucide="sun-moon">◐</i></button></div>
+  </header>
+  <article hidden>
+    <h1>从一个画面开始</h1>
+    <p>提案 · 本地预设图为风格示意，刷新复原，不发起生成。<b>试试先写一句草稿，再选择作品做同款。</b></p>
+    <h2>输入 → 专题 → 精选案例 → 预览 → 回填</h2>
+    <p>已核对：现有输入框支持文本回填。提案：横幅推主题，案例展示构图，模板给可改写的提示词。图片失效仍保留标题，空内容不占位。</p>
+    <table>
+      <tr>
+        <th>方案</th>
+        <th>创作优先</th>
+        <th>作品优先</th>
+      </tr>
+      <tr>
+        <td>首屏</td>
+        <td>完整输入 + 首排案例</td>
+        <td>更大封面，输入区缩小</td>
+      </tr>
+      <tr>
+        <td>核实度</td>
+        <td>已选，待实测</td>
+        <td>未采用</td>
+      </tr>
+    </table>
+    <h2>已有草稿时</h2>
+    <p>先预览并编辑，确认替换才会写入。取消保持原文。清空预览文字可试用禁用状态。其他创作方式只标示入口，原型不连接项目数据。</p>
+  </article>
+  <main>
+    <h1>今天，想创作点什么？</h1>
+    <nav class="pill" id="modes"><button
+        aria-pressed="true">生成</button><button>画布</button><button>短剧</button><button>营销</button></nav>
+    <p id="other" hidden style="text-align:center"></p>
+    <div id="generate">
+      <div class="composer" data-note="保留原有创作控件，此处仅模拟文字和模式。">
+        <textarea id="draft" aria-label="创作想法" placeholder="描述你的创意，或从下方挑一个灵感…"></textarea>
+        <div class="row"><select id="kind" aria-label="生成模式">
+            <option>图片生成</option>
+            <option>视频生成</option>
+          </select><output id="status"></output><button class="icon action" id="send" disabled title="模拟提交"
+            aria-label="模拟提交"><i data-lucide="arrow-up">↑</i></button></div>
+      </div>
+      <section class="promos" id="promos" data-note="专题直接打开代表作品，不自动轮播。"></section>
+      <section data-note="筛选只影响案例，保留模板与草稿。">
+        <div class="row">
+          <h2>精选案例</h2>
+          <nav id="filters"><button
+              aria-pressed="true">全部</button><button>东方</button><button>电影</button><button>幻想</button></nav>
+        </div>
+        <div class="grid" id="cases"></div><button id="more" aria-expanded="false" aria-controls="cases">更多案例</button>
+      </section>
+      <section data-note="只展示三款，不设榜单详情页。单击榜单预览，使用模型才会改变创作设置。">
+        <div class="row">
+          <h2>模型风向标</h2><small>原型示意 · 虚构模型与排名，非实测样片</small>
+        </div>
+        <div class="radar">
+          <div class="spot"><img id="sample" alt="风格示意">
+            <div aria-live="polite"><span id="ability"></span><strong id="modelName"></strong>
+              <p id="pitch"></p><button id="useModel">使用模型 ↗</button>
+            </div>
+          </div>
+          <div class="ranking">
+            <h3>全球视频生成榜 · 示意</h3>
+            <div id="ranks"></div><small>文生视频 · 模拟数据，未接入榜单来源</small>
+          </div>
+        </div>
+        <details>
+          <summary>同题对比　<small>一座城市，三种镜头</small></summary>
+          <p>“傍晚沿城市街道缓慢推进，穿过人群，远处的灯光渐次亮起。”</p><small>静帧为布局占位，并非此提示词的生成结果。</small>
+          <div class="trio" id="trio"></div>
+        </details>
+      </section>
+      <section data-note="模板是可编辑的提示词，不会复制画布或消耗积分。">
+        <h2>热门模板</h2>
+        <div class="grid" id="templates"></div>
+      </section>
+    </div>
+  </main>
+  <article hidden>
+    <h1>数据与接口（提案）</h1>
+    <p>专题指向案例或模板，条目保存在前端。<b>不新增接口，不修改画布。</b></p>
+    <h2>本地数据</h2>
+    <p>id、title、cover、category、kind、idea、prompt。封面取自本地 presets/style，未验证为该提示词的生成结果。</p>
+    <h2>回填顺序</h2>
+    <p>空文字禁用 → 比对草稿 → 有冲突先确认 → setMode → fill → 聚焦输入。保留参考素材和现有提交校验，不指定模型。已确认：创作优先、内置内容、预览后做同款。</p>
+  </article>
+  <dialog id="preview" aria-labelledby="title">
+    <div class="row">
+      <h2 id="title"></h2><button class="icon" id="close" title="关闭" aria-label="关闭"><i data-lucide="x">×</i></button>
+    </div><img id="cover" alt="风格示意">
+    <p id="idea"></p><label>提示词<textarea id="prompt" rows="4"></textarea></label>
+    <div class="row"><small id="type"></small><button class="action" id="apply">做同款</button></div>
+  </dialog>
+  <script>
+    const get = id => document.getElementById(id);
+    const works = [
+      ['003-wuxia', '风起长亭', '东方', 1, '用前景遮挡制造一次人物揭晓。', '薄雾中的长亭，青衣侠客背向镜头。镜头沿竹林缓慢横移，竹叶掠过，露出人物侧脸，衣摆随风扬起，青绿色东方武侠电影。'],
+      ['021-neon_punk', '午夜信号', '幻想', 0, '让反射成为第二光源。', '雨后的未来都市，透明车窗倒映霓虹招牌，人物侧脸与街景双重曝光，青红双色，宽银幕构图。'],
+      ['018-healing_life', '晴天来信', '电影', 1, '用风和光线表现时间。', '午后阳光洒进浅色公寓，窗帘随风掀起，一封信落到木地板上。固定镜头，柔和高光，低饱和胶片。'],
+      ['035-claymation', '黏土造梦局', '幻想', 0, '放大手工材质，缩小场景尺度。', '手工黏土制作的微缩面包房，圆润造型，奶黄色灯光，表面留下细微指纹，移轴微距摄影。'],
+      ['016-hk_retro', '旧城放映室', '电影', 0, '让环境光决定年代感。', '九十年代港风街角，老电影院售票窗，暖黄灯箱照亮行人，粗颗粒胶片，斜向构图。'],
+      ['036-chinese_ink', '一纸江山', '东方', 1, '让留白成为转场。', '宣纸上墨点慢慢洇开，层叠山峦从云雾中显现，镜头缓慢拉远，一叶小舟划过留白的江面。'],
+      ['022-hard_scifi', '轨道之外', '幻想', 1, '用极小人物衬托空间站的尺度。', '太空站外壁，远处蓝色行星升起，舷窗映出一名宇航员，镜头沿轨道平稳推进，冷白逆光，硬科幻。'],
+      ['030-neo_chinese', '朱砂入梦', '东方', 0, '用一种高饱和色建立视觉中心。', '新中式时装大片，朱砂红长裙与灰色庭院，人物居中，圆形月门框景，漫射光，丝绸细节。'],
+      ['015-sixties_poster', '复古商品海报', '商业', 0, '将商品名换成你的主角。', '为【橘子汽水】设计六十年代海报，商品置于中心，放射形色块，丝网印刷颗粒，上方留出标题空间。'],
+      ['019-youth_film', '青春短剧开场', '剧情', 1, '按地点、动作和运镜组织开场。', '傍晚的【校园操场】，主角抱着书穿过跑道，镜头从鞋带跟拍到侧脸，逆光，青春电影色调。'],
+      ['040-minimal_illustration', '极简品牌插画', '设计', 0, '限制色数，让轮廓更清晰。', '以【城市咖啡馆】为主题，用三种纯色和简洁几何轮廓绘制品牌插画，构图轻盈，保留负空间。'],
+      ['043-chinese_myth', '国风奇幻片头', '剧情', 1, '以一段连续运镜揭示世界观。', '跟随一片金叶穿过云海，远处显现【悬空宫殿】，镜头向上抬升，日光穿透云层，东方神话史诗质感。']
+    ];
+    const image = work => '../../../web/public/presets/style/' + work[0] + '.webp';
+    const kind = work => work[3] ? '视频' : '图片';
+    let selected;
+    function tile(work, topic) {
+      const button = document.createElement('button');
+      button.className = topic ? 'promo' : 'tile';
+      const picture = new Image(); picture.alt = ''; picture.loading = 'lazy'; picture.src = image(work);
+      picture.onerror = () => picture.replaceWith(document.createTextNode(work[2]));
+      const art = document.createElement('span'), title = document.createElement('b'), label = document.createElement('small');
+      title.textContent = topic?.[1] || work[1]; label.textContent = topic?.[0] || work[2];
+      if (topic) { art.append(label, title); button.append(picture, art) } else {
+        art.className = 'art'; const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = kind(work); art.append(picture, tag);
+        const meta = document.createElement('span'); meta.className = 'row'; meta.append(title, label); button.append(art, meta);
+      }
+      button.onclick = () => { selected = work; get('title').textContent = work[1]; get('cover').src = image(work); get('idea').textContent = work[4]; get('prompt').value = work[5]; get('apply').disabled = false; get('type').textContent = kind(work) + '生成 · 风格示意'; get('preview').showModal() }; return button;
+    }
+    function filter(category, expanded = false) {
+      const items = works.slice(0, 8).filter(work => category === '全部' || category === work[2]);
+      get('cases').replaceChildren(...items.slice(0, expanded ? 8 : 4).map(work => tile(work)));
+      get('more').hidden = items.length <= 4;
+      get('more').textContent = expanded ? '收起案例' : '更多案例';
+      get('more').setAttribute('aria-expanded', String(expanded));
+    }
+    get('more').onclick = () => filter('全部', get('more').getAttribute('aria-expanded') !== 'true');
+    filter('全部'); get('templates').append(...works.slice(8).map(work => tile(work)));
+    get('promos').append(tile(works[5], ['东方影像特辑 ↗', '让水墨流动起来']), tile(works[6], ['运镜精选 ↗', '穿越星际']), tile(works[8], ['广告模板 ↗', '复古海报工坊']));
+    function group(id, change) { const buttons = [...get(id).children]; buttons.forEach((button, index) => button.onclick = () => { buttons.forEach(item => item.setAttribute('aria-pressed', item === button)); change(button.textContent, index) }) }
+    group('filters', category => filter(category)); group('pages', (_, index) => { document.querySelectorAll('body>article,body>main').forEach((item, position) => item.hidden = index !== position); scrollTo(0, 0) });
+    group('modes', (mode, index) => { get('generate').hidden = index !== 0; get('other').hidden = !index; get('other').textContent = mode + ' · 保留现有页面，本原型仅演示生成页' });
+    get('theme').onclick = () => document.documentElement.classList.toggle('dark'); get('notes').onclick = () => get('notes').setAttribute('aria-pressed', document.body.classList.toggle('notes'));
+    get('close').onclick = () => get('preview').close(); get('prompt').oninput = () => get('apply').disabled = !get('prompt').value.trim();
+    const draft = get('draft'); draft.oninput = () => { get('send').disabled = !draft.value.trim(); get('status').textContent = '' };
+    get('apply').onclick = () => { const text = get('prompt').value.trim(); if (!text) return; if (draft.value.trim() && draft.value !== text && !confirm('替换当前草稿？取消将保留原文。')) return; get('preview').close(); get('kind').selectedIndex = selected[3]; draft.value = text; draft.oninput(); draft.focus({ preventScroll: true }); draft.scrollIntoView({ block: 'center' }) };
+    get('send').onclick = () => get('status').textContent = '模拟完成，未提交任务';
+    const models = [
+      { name: 'Orbit V3', ability: '空间运镜', pitch: '从太空站外壁推进到舷窗，让远近景物形成视差。', hero: 6, still: '004-cn_urban' },
+      { name: 'Prism 2', ability: '光影表现', pitch: '让霓虹倒影与人物侧脸在同一块玻璃上交叠。', hero: 1, still: '021-neon_punk' },
+      { name: 'Grain One', ability: '胶片质感', pitch: '用暖色灯箱和细腻颗粒，重现旧街的傍晚。', hero: 4, still: '016-hk_retro' }
+    ];
+    const chosen = document.createElement('span'); get('kind').after(chosen);
+    function useModel(model) {
+      get('kind').selectedIndex = 1;
+      chosen.textContent = model.name; chosen.hidden = false;
+      get('status').textContent = '';
+      draft.focus({ preventScroll: true }); draft.scrollIntoView({ block: 'center' });
+    }
+    function showModel(model) {
+      get('sample').src = image(works[model.hero]); get('modelName').textContent = model.name;
+      get('ability').textContent = model.ability; get('pitch').textContent = model.pitch;
+      get('useModel').onclick = () => useModel(model);
+      Array.from(get('ranks').children).forEach((row, index) => row.setAttribute('aria-pressed', String(models[index] === model)));
+    }
+    models.forEach((model, index) => {
+      const row = document.createElement('button'), rank = document.createElement('em'), thumb = new Image(), name = document.createElement('b'), ability = document.createElement('small');
+      rank.textContent = String(index + 1).padStart(2, '0'); thumb.alt = ''; thumb.src = image(works[model.hero]); name.textContent = model.name; ability.textContent = model.ability; name.append(ability);
+      row.append(rank, thumb, name); row.onclick = () => showModel(model); get('ranks').append(row);
+      const panel = document.createElement('div'), still = new Image(), bar = document.createElement('div'), label = document.createElement('b'), apply = document.createElement('button');
+      still.src = image([model.still]); still.alt = model.name + ' 对比占位图'; bar.className = 'row'; label.textContent = model.name; apply.textContent = '使用模型 ↗'; apply.setAttribute('aria-label', '使用 ' + model.name); apply.onclick = () => useModel(model);
+      bar.append(label, apply); panel.append(still, bar); get('trio').append(panel);
+    });
+    showModel(models[0]);
+    get('kind').onchange = () => { chosen.hidden = get('kind').selectedIndex !== 1 };
+    get('apply').addEventListener('click', () => get('kind').onchange());
+    addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
+  </script>
+</body>
+
+</html>
