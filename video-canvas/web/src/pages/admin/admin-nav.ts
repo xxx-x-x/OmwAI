@@ -8,6 +8,7 @@ import {
   HardDrive,
   History,
   ImageDown,
+  Palette,
   KeyRound,
   Lightbulb,
   Mail,
@@ -70,6 +71,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     label: "系统设置",
     items: [
       { to: "settings/storage", label: "存储配置", icon: HardDrive },
+      { to: "settings/branding", label: "品牌设置", icon: Palette },
       { to: "settings/image-processor", label: "图片服务", icon: ImageDown },
       { to: "settings/register", label: "注册设置", icon: UserPlus },
       { to: "settings/pricing", label: "定价设置", icon: Coins },

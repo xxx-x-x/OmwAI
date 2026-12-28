@@ -2,6 +2,17 @@ package model
 
 import "time"
 
+const SettingBranding = "site_branding"
+
+type Branding struct {
+	Name        string `json:"name"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Logo        string `json:"logo"`
+	DarkLogo    string `json:"dark_logo"`
+	Icon        string `json:"icon"`
+}
+
 // system_settings 的键。库值优先，缺省时由 config.yaml 提供初始默认。
 const (
 	SettingRegisterEnabled       = "register_enabled"         // 是否开放注册，"true" / "false"，缺省 true

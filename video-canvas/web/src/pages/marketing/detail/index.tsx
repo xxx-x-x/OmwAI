@@ -6,6 +6,7 @@ import { useDefaultLayout } from "react-resizable-panels";
 
 import type { Project } from "@/api/marketing/type";
 import { Logo } from "@/components/brand/logo";
+import { brandName, useBranding } from "@/store/branding";
 import { FocusLoader } from "@/components/focus-loader";
 import { MarketingComposer } from "@/components/marketing/marketing-composer";
 import { Button } from "@/components/ui/button";
@@ -282,6 +283,7 @@ function Workbench({ project }: { project: Project }) {
  * 数据读本地缓存，进页面拉一次，之后靠 WebSocket 推送；断线重连后重新拉详情对账。
  */
 export default function MarketingDetailPage() {
+  const siteName = useBranding(brandName);
   const { id } = useParams();
   const { project, status, reload } = useMarketingProject(id);
   usePageTitle(formatPageTitle(project?.title, "营销工作室"));
@@ -323,7 +325,7 @@ export default function MarketingDetailPage() {
     <FocusLoader
       icon={<Logo size={56} animated />}
       plainIcon
-      title="连镜"
+      title={siteName}
       subtitle={project ? `正在打开「${project.title}」` : "正在打开营销片"}
       label={project ? `正在打开营销片「${project.title}」` : "正在打开营销片"}
       ready={!!project}

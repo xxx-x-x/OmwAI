@@ -1,4 +1,5 @@
 import { useId, type SVGProps } from "react";
+import { useBranding } from "@/store/branding";
 
 import { cn } from "@/lib/utils";
 
@@ -59,6 +60,28 @@ export function Logo({
   ...props
 }: LogoProps) {
   const uid = useId();
+  const { logo, dark_logo: darkLogo } = useBranding();
+  if (logo || darkLogo) {
+    const light = bright ? darkLogo || logo : logo || darkLogo;
+    const dark = darkLogo || logo;
+    return (
+      <span
+        data-slot="logo"
+        aria-hidden="true"
+        style={{ width: size, height: size }}
+        className={cn("inline-block shrink-0", animated && "motion-safe:animate-pulse", className)}
+      >
+        <img
+          alt=""
+          src={light}
+          className={cn("size-full object-contain", light !== dark && "dark:hidden")}
+        />
+        {light !== dark && (
+          <img alt="" src={dark} className="hidden size-full object-contain dark:block" />
+        )}
+      </span>
+    );
+  }
   const gradientId = `${uid}-beam`;
   const beam = bright ? "var(--beam-bright)" : "var(--beam)";
   const variant = size <= SMALL_MAX && !animated ? "small" : "large";

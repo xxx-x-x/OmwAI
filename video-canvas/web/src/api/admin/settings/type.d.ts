@@ -1,3 +1,12 @@
+export interface Branding {
+  name: string;
+  title: string;
+  description: string;
+  logo: string;
+  dark_logo: string;
+  icon: string;
+}
+
 /** 注册设置（GET / PUT /admin/settings/register） */
 export interface RegisterSettings {
   /** 是否开放注册 */

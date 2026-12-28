@@ -5,6 +5,9 @@ import {
   Compass,
   Film,
   FolderOpen,
+  Gamepad2,
+  Scissors,
+  AudioLines,
   GalleryHorizontalEnd,
   ShieldCheck,
   ShoppingBag,
@@ -58,6 +61,9 @@ const NAV: NavItem[] = [
   { label: "灵感广场", icon: GalleryHorizontalEnd, to: "/inspiration" },
   { label: "短剧工作室", icon: Film, to: "/drama" },
   { label: "营销工作室", icon: ShoppingBag, to: "/marketing", badge: "New" },
+  { label: "游戏工作室", icon: Gamepad2, to: "/game", badge: "New" },
+  { label: "剪辑工作室", icon: Scissors, to: "/editing", badge: "New" },
+  { label: "音效工作室", icon: AudioLines, to: "/sound", badge: "New" },
 ];
 
 /** 每个分组最多列几项 */

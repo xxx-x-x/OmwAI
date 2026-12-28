@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { MotionConfig } from "motion/react";
 
 import { Logo } from "@/components/brand/logo";
+import { brandName, useBranding } from "@/store/branding";
 import { SharedWorkspaceContext } from "@/hooks/use-shared-workspace";
 import { FocusLoader } from "@/components/focus-loader";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,7 @@ export default function DramaWorkspacePage({ viewer = false }: { viewer?: boolea
 }
 
 function Workspace({ id, viewer }: { id: string; viewer: boolean }) {
+  const siteName = useBranding(brandName);
   const workspace = useDramaWorkspace(id, viewer);
   const { drama, error, jobs, save, refresh, patch, applyEpisode, reportSave } = workspace;
   const nav = useWorkspaceNav(drama);
@@ -114,7 +116,7 @@ function Workspace({ id, viewer }: { id: string; viewer: boolean }) {
     <FocusLoader
       icon={<Logo size={56} animated />}
       plainIcon
-      title="连镜"
+      title={siteName}
       subtitle={drama ? `正在打开「${drama.title}」` : "正在打开短剧"}
       label={drama ? `正在打开短剧「${drama.title}」` : "正在打开短剧"}
       ready={!!value}

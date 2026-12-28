@@ -120,6 +120,18 @@ export const router = createBrowserRouter([
               { path: "assets", element: <Assets /> },
               { path: "drama", element: <DramaList /> },
               { path: "marketing", element: <MarketingList /> },
+              {
+                path: "game",
+                lazy: async () => ({ Component: (await import("@/pages/game")).default }),
+              },
+              {
+                path: "editing",
+                lazy: async () => ({ Component: (await import("@/pages/editing")).default }),
+              },
+              {
+                path: "sound",
+                lazy: async () => ({ Component: (await import("@/pages/sound")).default }),
+              },
               /** 旧的「新对话」地址：新建对话现在就是创作页 */
               { path: "conversations/new", element: <Navigate to="/" replace /> },
               { path: "conversations/:id", element: <Conversation /> },
@@ -204,6 +216,7 @@ export const router = createBrowserRouter([
               { path: "logs/audits", element: <AuditsPage /> },
               { path: "settings", element: <Navigate to="storage" replace /> },
               { path: "settings/storage", element: <StoragePage /> },
+              { path: "settings/branding", lazy: () => import("@/pages/admin/settings/branding") },
               { path: "settings/image-processor", element: <ImageProcessorPage /> },
               { path: "settings/register", element: <RegisterSettingsPage /> },
               { path: "settings/pricing", element: <PricingSettingsPage /> },

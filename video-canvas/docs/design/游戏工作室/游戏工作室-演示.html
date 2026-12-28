@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OmwAI · 游戏工作室</title>
+<style>
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 210 20% 13%;
+    --muted: 160 18% 96%;
+    --border: 165 12% 83%;
+    --ok: 0 108 81;
+    --warn: 166 73 6;
+    --violet: 116 65 190;
+    --ink: #18263c;
+    --light: #ecfaf5;
+    --mint: #33cdaf;
+    --fire: #ff9450;
+    color-scheme: light
+  }
+
+  .dark {
+    --background: 200 13% 10%;
+    --foreground: 160 10% 94%;
+    --muted: 200 10% 16%;
+    --border: 200 9% 30%;
+    --ok: 98 230 189;
+    --warn: 255 185 97;
+    --violet: 201 162 255;
+    color-scheme: dark
+  }
+
+  * {
+    box-sizing: border-box
+  }
+
+  body {
+    margin: 0;
+    background: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font: 15px/1.7 Geist, 'Microsoft YaHei', sans-serif
+  }
+
+  button,
+  input,
+  select {
+    font: inherit;
+    color: inherit;
+    border: 1px solid hsl(var(--border));
+    padding: 7px 12px;
+    border-radius: 7px;
+    background: hsl(var(--background));
+    max-width: 100%
+  }
+
+  button {
+    cursor: pointer
+  }
+
+  button:disabled {
+    opacity: .55;
+    cursor: not-allowed
+  }
+
+  button:enabled:hover {
+    border-color: rgb(var(--ok))
+  }
+
+  button[aria-selected=true],
+  .primary {
+    background: hsl(var(--foreground));
+    color: hsl(var(--background))
+  }
+
+  .top {
+    position: sticky;
+    top: 0;
+    background: hsl(var(--background));
+    border-bottom: 1px solid hsl(var(--border));
+    z-index: 5
+  }
+
+  .top-in,
+  .wrap {
+    max-width: 1120px;
+    margin: auto;
+    padding: 13px 18px
+  }
+
+  .wrap {
+    padding-block: 30px 80px
+  }
+
+  .row,
+  .flow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap
+  }
+
+  .tabs {
+    display: flex;
+    gap: 4px;
+    overflow: auto
+  }
+
+  .tabs button {
+    white-space: nowrap;
+    border: 0
+  }
+
+  .brand {
+    margin-right: auto
+  }
+
+  .h1 {
+    font-size: 28px;
+    line-height: 1.3;
+    margin: 0
+  }
+
+  .lead {
+    margin: 10px 0 22px
+  }
+
+  .sec {
+    margin-top: 28px
+  }
+
+  h2 {
+    font-size: 19px;
+    margin-bottom: 4px
+  }
+
+  .sub {
+    margin: 0 0 12px
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(295px, 100%), 1fr));
+    gap: 12px
+  }
+
+  .card,
+  .frame,
+  .cmp-wrap,
+  .callout {
+    border: 1px solid hsl(var(--border));
+    border-radius: 8px
+  }
+
+  .card,
+  .callout,
+  .proto {
+    padding: 16px
+  }
+
+  .card b,
+  .tag,
+  .y,
+  output {
+    color: rgb(var(--ok))
+  }
+
+  .card p {
+    margin: 6px 0
+  }
+
+  .frame-bar,
+  .callout,
+  .flow,
+  th,
+  pre {
+    background: hsl(var(--muted));
+    padding: 12px
+  }
+
+  .m {
+    color: rgb(var(--warn))
+  }
+
+  .flow {
+    justify-content: space-around
+  }
+
+  .show-notes .note {
+    outline: 1px dashed rgb(var(--violet));
+    outline-offset: 3px
+  }
+
+  .note-txt {
+    display: none;
+    color: rgb(var(--violet));
+    font-size: 13px;
+    margin: 9px 0
+  }
+
+  .show-notes .note-txt {
+    display: block
+  }
+
+  .cmp-wrap,
+  pre {
+    overflow: auto
+  }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 540px
+  }
+
+  td,
+  th {
+    padding: 10px;
+    text-align: left;
+    border-bottom: 1px solid hsl(var(--border))
+  }
+
+  canvas {
+    width: min(100%, 288px);
+    image-rendering: pixelated;
+    background: repeating-conic-gradient(hsl(var(--muted)) 0 25%, hsl(var(--border)) 0 50%) 0/24px 24px
+  }
+
+  figure {
+    margin: 0;
+    text-align: center
+  }
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px
+  }
+
+  #status {
+    display: block;
+    margin: 16px 0
+  }
+
+  small {
+    display: block
+  }
+
+  a {
+    color: rgb(var(--ok))
+  }
+
+  @media(max-width:840px) {
+    .tabs {
+      order: 3;
+      width: 100%
+    }
+
+    .top-in {
+      gap: 5px;
+      font-size: 13px
+    }
+
+    .wrap {
+      padding: 20px 12px
+    }
+
+    .h1 {
+      font-size: 23px
+    }
+  }
+</style>
+
+<body class="show-notes">
+  <header class="top">
+    <div class="top-in row"><b class="brand">OmwAI / 游戏工作室</b>
+      <nav class="tabs"><button data-tab="overview" aria-selected="true">总览</button><button
+          data-tab="demo">工具与像素</button><button data-tab="proto">项目原型</button><button data-tab="impl">数据与接口</button>
+      </nav><label><input id="notes" type="checkbox" checked>设计标注</label><button id="theme">明暗</button>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="overview">
+      <h1 class="h1">做一份素材，或做完一款游戏</h1>
+      <p class="lead">左侧一个入口，<b>工具和项目并列</b>。从一张飞船像素图开始，也能从策划案一路走到四端验收。</p>
+      <div class="callout">设计提案 · 对应<a href="游戏工作室.md">主文档</a>第 4–9 节。刷新复原，不调用模型。<br><b
+          class="y">已核对</b>：项目文件和公开说明　<b>示意</b>：样例与任务　<b class="m">未验证</b>：引擎运行和模型效果</div>
+      <div class="sec">
+        <h2>一次创作怎样交付？</h2>
+        <p class="sub">提案 · 单工具在校验后即可下载。</p>
+        <div class="flow note">选择工具或项目 → 生成候选 → <b class="y">规格校验</b> → 下载或绑定版本 → 分端验收</div>
+        <div class="note-txt">项目引用已选版本，重新生成不会悄悄改变正在使用的素材。</div>
+        <p class="m">模型停用时保留原件，允许自带素材。引擎失败只阻断该端。</p>
+      </div>
+      <div class="grid">
+        <div class="card"><b>工具 · 无需项目</b>
+          <p>单独转换、试听、修补和导出。</p><button data-tab="demo">查看 15 个工作台</button>
+        </div>
+        <div class="card"><b>我的项目 · 星港快递</b>
+          <p>共享规则、色板、资产版本和事件。</p><button data-tab="proto">打开示例项目</button>
+        </div>
+        <div class="card"><b>交付 · 独立报告</b>
+          <p>通用包可以下载，只有真实导入并运行才算引擎通过。</p>
+        </div>
+      </div>
+      <div class="sec">
+        <h2>每一端要验证什么？</h2>
+        <p class="sub">提案 · 同一飞船停靠时只响一次，三维样件另验单位、轴向、材质和骨骼。</p>
+        <div class="cmp-wrap">
+          <table>
+            <tr>
+              <th>目标</th>
+              <th>Web</th>
+              <th>Unity</th>
+              <th>Godot</th>
+              <th>Unreal</th>
+            </tr>
+            <tr>
+              <th>产物</th>
+              <td>Phaser 2D 网页包</td>
+              <td>Prefab + C#</td>
+              <td>场景 + GDScript</td>
+              <td>导入映射 + 关卡</td>
+            </tr>
+            <tr>
+              <th>运行</th>
+              <td>隔离试玩</td>
+              <td>新工程 Play</td>
+              <td>新工程运行</td>
+              <td>编辑器 PIE</td>
+            </tr>
+            <tr class="m">
+              <th>核实度</th>
+              <td>未验证</td>
+              <td>未验证</td>
+              <td>未验证</td>
+              <td>未验证</td>
+            </tr>
+          </table>
+        </div>
+      </div>
+      <div class="sec">
+        <h2>当飞船动作改了，会发生什么？</h2>
+        <p class="sub">示意 · 从第一个受影响的引用开始。</p>
+        <div class="grid">
+          <ol>
+            <li><b>重做动作</b><small>生成新版本，不改原图。</small></li>
+            <li><b>检查事件帧</b><small>列出停靠音效、动画和使用该动作的关卡。</small></li>
+            <li><b>确认替换</b><small>只重建受影响的输出。</small></li>
+          </ol>
+          <div class="callout m">如果新动作缺失原事件帧，先重选触发点。旧版本仍可试玩；新包不能沿用旧报告。</div>
+        </div>
+      </div>
+    </section>
+    <section id="demo" hidden>
+      <h1 class="h1">工具与项目</h1>
+      <p class="lead">提案 · 15 个工作台是规划目录。<b>已知网格采样和 PNG 下载</b>可本地操作，不代表已接入自动识别。</p>
+      <div class="row"><input type="search" id="query" aria-label="搜索工具" placeholder="搜索策划、像素、音效…"><output
+          id="count"></output><button data-tab="proto">我的项目 / 星港快递</button></div>
+      <div class="sec">
+        <h2>真像素转换 · 已知网格示例</h2>
+        <p class="sub">示意 · 原始 8×8 飞船放大到 64×64，每格取中心色。向右错开 4 个源像素会采到下一格，重置可恢复。</p>
+        <div class="grid note">
+          <figure><canvas id="source" width="64" height="64"></canvas>
+            <figcaption>输入 · 64×64</figcaption>
+          </figure>
+          <figure><canvas id="result" width="8" height="8"></canvas>
+            <figcaption>输出 · 8×8 透明 PNG</figcaption>
+          </figure>
+          <div><b>采样偏移</b>
+            <p><label>水平<input type="range" min="0" max="7" value="0" id="offset"></label> <output id="shift"></output>
+            </p>
+            <div class="row"><button id="reset">重置</button><button class="primary" id="download">下载 PNG</button></div>
+            <p>生产提案：检测格距与原点 → 低可信手调 → 按格统计颜色与透明度 → 锁色板、逐格修补 → 原尺寸导出。</p>
+          </div>
+        </div>
+        <div class="note-txt">普通插画没有原始像素格，走有损重绘；预览倍率不能改变文件尺寸。</div>
+      </div>
+      <div class="sec">
+        <h2>全流程工具目录</h2>
+        <p class="sub">提案 · 按输入、任务或交付物搜索。</p>
+        <div id="catalog" class="grid"></div>
+      </div>
+    </section>
+    <section id="proto" hidden>
+      <h1 class="h1">把策划变成可验收的项目</h1>
+      <p class="lead">内存模拟 · 清空规则查看空态，勾选失败后生成，再取消勾选重试。<b>没有真实计费、编译或发布。</b></p>
+      <div class="frame note">
+        <div class="frame-bar">● ● ●　OmwAI / 游戏工作室 / 星港快递</div>
+        <div class="proto"><b>策划 → 候选 → 保存 → 四端验收</b>
+          <p><label>规则 <input id="brief" value="限时将货物送到星港，停靠提示一次" size="38"></label></p>
+          <div class="row"><label><input id="fail" type="checkbox">模拟生成失败</label><label><input id="conflict"
+                type="checkbox">模拟保存冲突</label></div><output id="status" aria-live="polite"></output>
+          <div class="row"><button id="run" class="primary">生成候选</button><button id="save">保存到项目</button><button
+              id="undo">撤销绑定</button><button id="check">模拟四端验收</button></div>
+          <p id="reason"></p>
+          <div class="grid" id="reports"></div>
+        </div>
+      </div>
+      <div class="note-txt">候选与已保存版本分离。冲突先保留草稿，模拟解除后才允许保存。验收报告不等于真实运行。</div>
+    </section>
+    <section id="impl" hidden>
+      <h1 class="h1">数据与接口（提案）</h1>
+      <p class="lead">对应主文档第 7–9 节。<b>尚未实现</b>，沿用登录身份与版本检查方式，不写入画布数据。</p>
+      <h2>关系与模型</h2>
+      <p>工具任务可不关联项目。项目按槽位引用不可变资产版本，导出绑定快照，报告按目标独立保存。</p>
+      <div class="cmp-wrap">
+        <table>
+          <tr>
+            <th>对象</th>
+            <th>字段与约束</th>
+          </tr>
+          <tr>
+            <td>项目</td>
+            <td>id 字符串主键，title 非空，revision 正整数，spec、bindings JSON；ownerId + updatedAt 索引</td>
+          </tr>
+          <tr>
+            <td>资产</td>
+            <td>assetId + version 唯一；kind、fileKey、来源、许可、参数、依赖与校验报告</td>
+          </tr>
+          <tr>
+            <td>任务</td>
+            <td>id 字符串主键，projectId 可空，ownerId + requestId 唯一；不存密钥</td>
+          </tr>
+        </table>
+      </div>
+      <h2>接口 · /api/v1/game</h2>
+      <p>未登录 401，非本人资源 404。缓存区分用户、输入版本、参数和模型版本。</p>
+      <div class="cmp-wrap">
+        <table>
+          <tr>
+            <th>方法</th>
+            <th>输入 → 输出</th>
+            <th>异常</th>
+          </tr>
+          <tr>
+            <td>GET /tools</td>
+            <td>q、target 可选 → 注册项和停用原因</td>
+            <td>保留草稿</td>
+          </tr>
+          <tr>
+            <td>POST /projects · GET /projects/:id</td>
+            <td>title、spec 创建或按 id 读取 → 项目</td>
+            <td>422 / 404</td>
+          </tr>
+          <tr>
+            <td>POST /jobs · GET /jobs/:id</td>
+            <td>requestId、tool、输入版本、params、可选 projectId → 任务 id、状态、候选或报告</td>
+            <td>422 参数、409 同键异参、503 停用</td>
+          </tr>
+          <tr>
+            <td>PATCH /projects/:id</td>
+            <td>baseRevision、spec、bindings → 新 revision</td>
+            <td>409 保留草稿，合并或另存</td>
+          </tr>
+          <tr>
+            <td>POST /exports</td>
+            <td>requestId、版本或快照、target、engineVersion → 任务 id → 临时下载与报告</td>
+            <td>403 许可、422 缺依赖或目标</td>
+          </tr>
+        </table>
+      </div>
+      <pre>提案：校验权限与输入 → 确认费用 → 按请求键去重 → 排队 → 运行
+失败：保留输入；断线按任务 ID 对账；相同请求不重复扣费
+成功：候选 → 审批 → 比较版本 → 保存；撤销写反向变更
+试玩：隔离来源和构建，禁主站令牌，默认禁外网，限时执行</pre>
+      <h2>已确认的决定</h2>
+      <ol>
+        <li>工具和项目并列</li>
+        <li>四端并行交付与验收</li>
+        <li>Phaser 用于网页 2D 试玩</li>
+      </ol>
+      <p>搁置：整套 GDevelop。未定：引擎版本、模型许可、构建环境、计费与协作权限。</p>
+    </section>
+  </main>
+  <script>
+    const get = id => document.getElementById(id);
+    const tabs = document.querySelectorAll('[data-tab]');
+    tabs.forEach(button => button.onclick = () => {
+      document.querySelectorAll('main section').forEach(section => section.hidden = section.id !== button.dataset.tab);
+      tabs.forEach(item => item.setAttribute('aria-selected', String(item.dataset.tab === button.dataset.tab)));
+      scrollTo(0, 0);
+    });
+    get('theme').onclick = () => document.documentElement.classList.toggle('dark');
+    get('notes').onchange = () => document.body.classList.toggle('show-notes', get('notes').checked);
+    const catalog = [
+      ['策划与制作', 'GDD 策划案、规则、估算、里程碑、任务与资产清单', 'Markdown / CSV · 核对胜负条件'],
+      ['叙事与角色', '世界观、人物关系、分支对白、任务链、NPC 记忆', '对话图 JSON · 检查死路'],
+      ['数值与经济', '成长、掉落、合成、商店与难度模拟', 'CSV · 概率归一与可达性'],
+      ['概念与二维', '风格板、三视图、立绘、道具、表情、背景、无缝纹理、抠图分层', 'PNG · 尺寸和透明边'],
+      ['像素工坊', '像素画素材、真像素转换、重绘、换色、逐格修补、批处理', 'PNG + 色板 · 原尺寸校验'],
+      ['动作与特效', '多方向精灵、补间、骨骼、粒子、着色器、切帧', '图集 JSON · 锚点与事件帧'],
+      ['地图与关卡', '瓦片、地牢、碰撞、导航、出生点、谜题', '地图 JSON · 路径可达'],
+      ['三维资产', '3D 网格、重拓扑、UV、PBR、绑定、动作、LOD、布景', 'GLB · 轴向和面数'],
+      ['界面与体验', 'HUD、图标、九宫格、手柄导航、字体、无障碍', '切图和布局 · 焦点与安全区'],
+      ['声音与配音', '游戏音效、拟音、环境循环、配音、配乐需求、混音', 'WAV 和事件表 · 试听接缝'],
+      ['代码与运行时', '脚本、状态机、行为树、存档、联机、插件、报错定位', '补丁和单测 · 隔离编译'],
+      ['组装与试玩', '对话做游戏、模板、场景编排、绑定、参数与回放', '可玩快照 · 重放胜负'],
+      ['测试与优化', '自动跑关、复现、内存、帧耗时、包体、兼容', '回归报告 · 标明设备与构建'],
+      ['本地化与发行', '翻译、术语库、商店文案、预告片、授权与打包', '语言表 · 占位符和截断'],
+      ['运营与迭代', '埋点、流失分析、活动、实验、版本日志', '变更单 · 人工确认']];
+    function renderCatalog() {
+      const matches = catalog.filter(entry => entry.join(' ').toLowerCase().includes(get('query').value.trim().toLowerCase()));
+      get('count').textContent = matches.length ? `${matches.length} / ${catalog.length}` : '没有匹配项，请更换关键词';
+      get('catalog').replaceChildren(...matches.map(entry => {
+        const card = document.createElement('article'); card.className = 'card';
+        ['b', 'p', 'small'].forEach((tag, index) => { const line = document.createElement(tag); line.textContent = entry[index]; card.append(line) });
+        return card;
+      }));
+    }
+    get('query').oninput = renderCatalog; renderCatalog();
+    const source = get('source').getContext('2d'), result = get('result').getContext('2d');
+    const colors = ['', '--ink', '--light', '--mint', '--fire'];
+    ['00011000', '00122100', '00133100', '01133110', '12222221', '13111131', '11044011', '00044000'].forEach((row, vertical) => [...row].forEach((cell, horizontal) => {
+      if (cell === '0') return;
+      source.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(colors[cell]).trim();
+      source.fillRect(horizontal * 8, vertical * 8, 8, 8);
+    }));
+    function sample() {
+      const offset = Number(get('offset').value); get('shift').textContent = `${offset} px`;
+      for (let row = 0; row < 8; row++)for (let column = 0; column < 8; column++)result.putImageData(source.getImageData(column * 8 + 4 + offset, row * 8 + 4, 1, 1), column, row);
+    }
+    get('offset').oninput = sample; get('reset').onclick = () => { get('offset').value = '0'; sample() }; sample();
+    get('download').onclick = () => { const link = document.createElement('a'); link.href = get('result').toDataURL(); link.download = 'starport-8x8.png'; link.click() };
+    let stage = 'draft';
+    function update(next, message) {
+      stage = next; get('status').textContent = message; get('reports').replaceChildren();
+      const busy = stage === 'busy';
+      for (const id of ['brief', 'fail', 'conflict']) get(id).disabled = busy;
+      get('run').disabled = busy || !get('brief').value.trim(); get('save').disabled = stage !== 'candidate';
+      get('undo').disabled = get('check').disabled = stage !== 'saved';
+      get('reason').textContent = busy ? '处理中，暂不可重复提交' : stage === 'saved' ? '已绑定，重新生成需再次确认。' : stage === 'candidate' ? '保存后可撤销或验收。' : '有规则才可生成，有候选才可保存，保存后才可撤销和验收。';
+    }
+    get('brief').oninput = () => update('draft', get('brief').value.trim() ? '规则已编辑' : '请填写玩法规则');
+    get('run').onclick = () => { update('busy', '正在拆解规则（模拟）'); setTimeout(() => get('fail').checked ? update('draft', '模拟渠道不可用，取消失败选项后重试') : update('candidate', `候选 · ${get('brief').value} / 飞船图集、停靠点、到站音效、触发脚本`), 450) };
+    get('save').onclick = () => { if (get('conflict').checked) return update('candidate', '版本冲突，草稿已保留。取消勾选模拟合并后再保存。'); update('busy', '保存中（模拟）'); setTimeout(() => update('saved', '星港快递 · 已保存绑定（模拟）'), 300) };
+    get('undo').onclick = () => update('candidate', '已撤销本次绑定，候选仍可使用');
+    get('check').onclick = () => { update('saved', '验收演练 · 以下均未实际运行'); for (const target of ['Web / Phaser', 'Unity / Play', 'Godot / 场景', 'Unreal / PIE']) { const card = document.createElement('div'); card.className = 'card'; card.textContent = target + ' · 未验证 · 到站音效只触发一次'; get('reports').append(card) } };
+    update('draft', '草稿 · 等待生成');
+  </script>
+</body>
+
+</html>

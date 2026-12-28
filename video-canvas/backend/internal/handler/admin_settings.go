@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 
 	"video-canvas/internal/model"
@@ -18,6 +20,29 @@ type AdminSettingsHandler struct {
 // NewAdminSettingsHandler 创建系统设置 handler。
 func NewAdminSettingsHandler(settings *service.SettingsService, smtp *service.SMTPService) *AdminSettingsHandler {
 	return &AdminSettingsHandler{settings: settings, smtp: smtp}
+}
+
+func (h *AdminSettingsHandler) GetBranding(c *gin.Context) {
+	brand, err := h.settings.Branding(c.Request.Context())
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	response.OK(c, brand)
+}
+
+func (h *AdminSettingsHandler) UpdateBranding(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 560000)
+	var req model.Branding
+	if !BindJSON(c, &req) {
+		return
+	}
+	if err := h.settings.UpdateBranding(c.Request.Context(), currentUserID(c), req); err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, true)
 }
 
 // GetRegister 返回注册设置（GET /admin/settings/register）。

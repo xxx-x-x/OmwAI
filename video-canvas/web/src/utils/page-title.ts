@@ -1,7 +1,6 @@
 import { findNav } from "@/pages/admin/admin-nav";
 
-/** 应用名：所有标签页标题的末尾 */
-export const APP_NAME = "连镜";
+import { brandTitle, useBranding } from "@/store/branding";
 
 /**
  * 拼浏览器标签页标题：各段用「 - 」连接，末尾固定是应用名，空段忽略
@@ -9,7 +8,9 @@ export const APP_NAME = "连镜";
  * @returns 如「模型渠道 - 后台管理 - 连镜」
  */
 export function formatPageTitle(...parts: (string | null | undefined)[]): string {
-  return [...parts.map((part) => part?.trim()), APP_NAME].filter(Boolean).join(" - ");
+  return [...parts.map((part) => part?.trim()), brandTitle(useBranding.getState())]
+    .filter(Boolean)
+    .join(" - ");
 }
 
 /**
@@ -37,6 +38,9 @@ const HOME_SECTIONS: Record<string, string> = {
   conversations: "对话",
   drama: "短剧工作室",
   marketing: "营销工作室",
+  game: "游戏工作室",
+  editing: "剪辑工作室",
+  sound: "音效工作室",
 };
 
 /**

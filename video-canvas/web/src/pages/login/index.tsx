@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { getAuthConfig, login, type AuthConfig } from "@/api/auth";
 import { Logo } from "@/components/brand/logo";
+import { brandName, useBranding } from "@/store/branding";
 import { ShowcaseCaption } from "@/components/showcase/showcase-caption";
 import { ShowcaseLayers } from "@/components/showcase/showcase-layers";
 import { ShowcaseProgress } from "@/components/showcase/showcase-progress";
@@ -50,6 +51,7 @@ function getDestination(search: string) {
  * 进页面先取 /auth/config：注册关闭时不显示注册入口；无需验证码时（首个账号）隐藏验证码。
  */
 export default function Login() {
+  const siteName = useBranding(brandName);
   const navigate = useNavigate();
   const location = useLocation();
   usePageTitle(formatPageTitle("登录"));
@@ -107,7 +109,7 @@ export default function Login() {
   /** 登录 / 注册成功：带上想法，盖上欢迎过渡，稍后进首页（减少动态效果时立刻进） */
   const enter = (name: string) => {
     saveCarry(idea.trim());
-    setWelcome(name ? `欢迎，${name}` : "欢迎来到连镜");
+    setWelcome(name ? `欢迎，${name}` : `欢迎来到${siteName}`);
     enterTimer.current = window.setTimeout(
       () => navigate(destination, { replace: true }),
       reducedMotion ? 0 : ENTER_MS,
@@ -148,9 +150,9 @@ export default function Login() {
       <LoginStage>{player.count > 0 && <ShowcaseLayers player={player} />}</LoginStage>
 
       <header className="absolute inset-x-0 top-0 z-10 flex h-16 items-center justify-between px-4 md:h-18 md:px-8">
-        <div className="flex items-center gap-2.5 text-lg font-semibold tracking-wide">
+        <div className="flex min-w-0 items-center gap-2.5 text-lg font-semibold tracking-wide">
           <Logo size={32} bright />
-          连镜
+          <span className="truncate">{siteName}</span>
           <span className="border-stage-glass-border text-on-stage-muted ml-1 border-l pl-3 text-[13px] font-normal tracking-normal max-md:hidden">
             {BRAND_SLOGAN}
           </span>
@@ -208,7 +210,11 @@ export default function Login() {
             open={cardOpen}
             idea={idea}
             title={
-              activeMode === "login" ? "登录" : activeMode === "forgot" ? "找回密码" : "加入连镜"
+              activeMode === "login"
+                ? "登录"
+                : activeMode === "forgot"
+                  ? "找回密码"
+                  : `加入${siteName}`
             }
             onIdeaChange={setIdea}
             onStart={() => openCard(registerOpen ? "register" : "login")}

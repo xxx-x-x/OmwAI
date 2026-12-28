@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { useSearchParams } from "react-router";
 
 import { CanvasTab } from "@/components/home/canvas-tab";
 import { Composer } from "@/components/home/composer";
+import { Discovery } from "@/components/home/discovery";
 import { DramaTab } from "@/components/home/drama-tab";
 import { GreetingTitle } from "@/components/home/greeting-title";
 import { MarketingTab } from "@/components/home/marketing-tab";
@@ -29,6 +30,11 @@ export default function Home() {
   /** 问候语只在进入页面时算一次 */
   const [hello] = useState(() => greeting(new Date().getHours()));
   const [tab, setTab] = useState<CreateTab>("gen");
+  const composerArea = useRef<HTMLDivElement>(null);
+  function focusComposer() {
+    composerArea.current?.querySelector("textarea")?.focus({ preventScroll: true });
+    composerArea.current?.scrollIntoView({ block: "center" });
+  }
   const fill = useComposerStore((state) => state.fill);
   const [params, setParams] = useSearchParams();
   const reduced = useReducedMotion();
@@ -54,7 +60,9 @@ export default function Home() {
   }, [fill, params, setParams]);
 
   return (
-    <div className="mx-auto w-full max-w-260 overflow-x-clip px-4 pt-[clamp(1rem,10svh,6rem)] pb-24 md:px-6">
+    <div
+      className={`mx-auto w-full overflow-x-clip px-4 pb-24 md:px-6 ${tab === "gen" ? "max-w-312 pt-4 md:pt-8" : "max-w-260 pt-[clamp(1rem,10svh,6rem)]"}`}
+    >
       <div className="relative isolate flex flex-col items-center gap-6 pt-3 text-center">
         <motion.div
           aria-hidden
@@ -102,9 +110,12 @@ export default function Home() {
         }}
       >
         {tab === "gen" ? (
-          <div className="mt-7">
-            <Composer target="new" />
-          </div>
+          <>
+            <div className="mx-auto mt-5 max-w-210" ref={composerArea}>
+              <Composer target="new" />
+            </div>
+            <Discovery focusComposer={focusComposer} />
+          </>
         ) : tab === "canvas" ? (
           <CanvasTab />
         ) : tab === "drama" ? (

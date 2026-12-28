@@ -343,6 +343,25 @@ func (r uaResp) want(t *testing.T, status, code int) {
 	}
 }
 
+func TestBrandingAPI(t *testing.T) {
+	env := newUAEnv(t)
+	const path = "/api/v1/admin/settings/branding"
+	brand := model.Branding{Name: "OmwAI"}
+	env.do("GET", "/api/v1/branding", nil, 0).want(t, 200, 0)
+	if resp := env.do("PUT", path, brand, uaAdmin); resp.Status != 403 {
+		t.Fatal(resp.Raw)
+	}
+	for _, invalid := range []string{`{`, `{"icon":"invalid"}`} {
+		env.do("PUT", path, invalid, uaSuper).want(t, 400, 10001)
+	}
+	env.do("PUT", path, brand, uaSuper).want(t, 200, 0)
+	resp := env.do("GET", "/api/v1/branding", nil, 0)
+	var got model.Branding
+	if err := json.Unmarshal(resp.Data, &got); err != nil || got != brand {
+		t.Fatal(resp.Raw)
+	}
+}
+
 // ---- /auth ----
 
 func TestAuth_Config(t *testing.T) {

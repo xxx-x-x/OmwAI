@@ -1,11 +1,16 @@
 import service from "@/utils/requests/service";
 import type {
+  Branding,
   PricingSettingsReq,
   PricingSettingsView,
   RegisterSettings,
   SmtpSettings,
   SmtpUpdateRequest,
 } from "./type";
+
+export const getBranding = () => service.get<Branding>("/branding", undefined);
+export const updateBranding = (body: Branding) =>
+  service.put<boolean>("/admin/settings/branding", body);
 
 /**
  * 读取注册设置（admin 可读）

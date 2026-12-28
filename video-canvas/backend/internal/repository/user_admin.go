@@ -232,10 +232,16 @@ func NewSystemSettingRepository(db *gorm.DB) *SystemSettingRepository {
 	return &SystemSettingRepository{db: db}
 }
 
-// GetAll 返回全部设置（key -> value）；表为空返回空 map。
+func (r *SystemSettingRepository) GetBranding(ctx context.Context) (string, error) {
+	var row model.SystemSetting
+	err := r.db.WithContext(ctx).Where("key = ?", model.SettingBranding).Limit(1).Find(&row).Error
+	return row.Value, err
+}
+
+// GetAll 返回常规设置，不加载独立读取的品牌图片。
 func (r *SystemSettingRepository) GetAll(ctx context.Context) (map[string]string, error) {
 	var rows []model.SystemSetting
-	if err := r.db.WithContext(ctx).Find(&rows).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("key <> ?", model.SettingBranding).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make(map[string]string, len(rows))

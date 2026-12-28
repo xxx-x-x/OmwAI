@@ -2,6 +2,7 @@ import { motion } from "motion/react";
 import { Link } from "react-router";
 
 import { Logo } from "@/components/brand/logo";
+import { brandName, useBranding } from "@/store/branding";
 import { SPRING } from "@/lib/motion";
 
 /**
@@ -33,15 +34,16 @@ export function NavActiveHighlight({ layoutId }: { layoutId: string }) {
  * @param to 点击跳转的地址
  */
 export function SidebarBrand({ to }: { to: string }) {
+  const name = useBranding(brandName);
   return (
     <Link
       to={to}
-      aria-label="连镜"
+      aria-label={name}
       className="focus-visible:ring-ring/50 flex min-w-0 items-center gap-2.5 rounded-md text-lg font-semibold tracking-wide outline-none focus-visible:ring-3"
     >
       <Logo size={30} />
       <span className="font-display truncate font-black tracking-wide group-data-[collapsible=icon]:hidden">
-        连镜
+        {name}
       </span>
     </Link>
   );

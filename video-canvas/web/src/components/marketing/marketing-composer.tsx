@@ -6,13 +6,17 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { motion } from "motion/react";
-import { ArrowUp, Coins, Loader2 } from "lucide-react";
+import { ComposerSubmit } from "@/components/home/composer-submit";
 
 import { ModelMenu } from "@/components/drama/video-model-menu";
 import { useMarketingComposer } from "@/hooks/use-marketing-composer";
-import { TAP } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import {
+  composerFrame,
+  composerRing,
+  composerText,
+  composerBar,
+} from "@/components/home/composer-layout";
 import { useMarketingComposerStore } from "@/store/marketing-composer";
 import { modelSummary } from "@/utils/drama/video-models";
 import { angleLabel, refVideoMaxSeconds } from "@/utils/marketing/composer";
@@ -107,17 +111,9 @@ export function MarketingComposer({ project }: { project?: Project }) {
       onSubmit={handleSubmit}
       onDragOver={(event) => event.dataTransfer.types.includes("Files") && event.preventDefault()}
       onDrop={handleDrop}
-      className={cn(
-        "group/composer bg-card border-border relative grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 rounded-3xl border p-3 pt-4 pl-4 shadow-[0_1px_2px_oklch(0_0_0/0.04),0_18px_40px_-28px_oklch(0_0_0/0.35)] transition-[border-color,box-shadow] duration-180 md:p-3 md:pt-4.5 md:pl-4.5",
-        "focus-within:border-foreground/25 max-sm:grid-cols-1",
-      )}
+      className={composerFrame}
     >
-      {!dock && (
-        <div
-          aria-hidden
-          className="home-ring transition-opacity duration-240 group-focus-within/composer:opacity-0"
-        />
-      )}
+      {!dock && <div aria-hidden className={composerRing} />}
 
       <ComposerSlots
         dock={dock}
@@ -147,10 +143,7 @@ export function MarketingComposer({ project }: { project?: Project }) {
           onChange={(event) => setDescription(event.target.value)}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          className={cn(
-            "block w-full resize-none bg-transparent text-[15px] leading-[1.65] outline-none",
-            dock ? "min-h-14" : "min-h-21",
-          )}
+          className={cn(composerText, dock ? "min-h-14" : "min-h-21")}
         />
         {draft.description.length === 0 && (
           <div
@@ -162,7 +155,7 @@ export function MarketingComposer({ project }: { project?: Project }) {
         )}
       </div>
 
-      <div className="col-span-full flex flex-wrap items-center gap-x-0.5 gap-y-1">
+      <div className={composerBar}>
         <PlatformMenu
           platforms={options.platforms}
           value={draft.platform}
@@ -200,33 +193,17 @@ export function MarketingComposer({ project }: { project?: Project }) {
           side={side}
         />
 
-        <div className="flex-1" />
-        <span
-          title={`写脚本预估积分（各环节之和），出片另计${
+        <ComposerSubmit
+          credits={composer.credits}
+          insufficient={insufficient}
+          label="写脚本"
+          sending={composer.sending}
+          disabled={!state.canSend}
+          hint={state.hint ?? "写脚本（Enter，Shift+Enter 换行）"}
+          costTitle={`写脚本预估积分（各环节之和），出片另计${
             composer.available === null ? "" : `；可用 ${composer.available}`
           }`}
-          className={cn(
-            "mr-1 inline-flex items-center gap-1 text-[13px] tabular-nums",
-            insufficient ? "text-destructive font-medium" : "text-muted-foreground",
-          )}
-        >
-          <Coins className="size-3.5" />
-          {composer.credits ?? "–"}
-        </span>
-        <motion.button
-          type="submit"
-          whileTap={TAP}
-          disabled={!state.canSend}
-          aria-label="写脚本"
-          title={state.hint ?? "写脚本（Enter，Shift+Enter 换行）"}
-          className="bg-foreground text-background focus-visible:ring-ring/50 disabled:bg-muted disabled:text-muted-foreground grid size-9 shrink-0 place-items-center rounded-full outline-none transition-colors duration-120 hover:opacity-90 focus-visible:ring-3 disabled:opacity-100"
-        >
-          {composer.sending ? (
-            <Loader2 className="size-4.5 animate-spin" />
-          ) : (
-            <ArrowUp className="size-4.5" />
-          )}
-        </motion.button>
+        />
       </div>
 
       <p

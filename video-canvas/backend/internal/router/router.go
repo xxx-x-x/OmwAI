@@ -98,6 +98,7 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 	{
 		// 无需鉴权
 		v1.GET("/auth/config", h.User.Config)
+		v1.GET("/branding", h.AdminSettings.GetBranding)
 		v1.POST("/auth/register/code", h.User.SendRegisterCode)
 		v1.POST("/auth/register", h.User.Register)
 		v1.POST("/auth/login", h.User.Login)
@@ -614,6 +615,7 @@ func New(mode, jwtSecret string, h Handlers) *gin.Engine {
 		// 系统设置（注册 / 邮件）：读 = admin 或 super_admin；写 = 仅 super_admin。SMTP 密码只写不读。
 		settings := auth.Group("/admin/settings", middleware.RequireAdmin(h.AdminRole))
 		settings.GET("/register", h.AdminSettings.GetRegister)
+		settings.PUT("/branding", superOnly, h.AdminSettings.UpdateBranding)
 		assistant := auth.Group("/admin/assistant", middleware.RequireAdmin(h.AdminRole))
 		assistant.GET("/sessions", agentRoute(h.AgentProxy))
 		assistant.POST("/sessions", agentRoute(h.AgentProxy))
