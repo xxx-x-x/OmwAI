@@ -724,7 +724,7 @@ function Transport({ rack, strips }: { rack: Rack; strips: TracksRack }) {
           disabled={!duration}
           title={isPlaying ? "暂停" : "播放"}
           aria-label={isPlaying ? "暂停" : "播放"}
-          onClick={() => (isPlaying ? pause() : void play().catch(() => {}))}
+          onClick={() => (isPlaying ? pause() : void play().catch(() => { }))}
         >
           {isPlaying ? <Pause /> : <Play />}
         </Button>
@@ -818,7 +818,7 @@ function createQueue() {
     wait: () => pending,
     submit(write: () => Promise<void>) {
       const result = pending.then(write);
-      pending = result.catch(() => {});
+      pending = result.catch(() => { });
       return result;
     },
   };
@@ -974,7 +974,7 @@ function Workspace({
     if (!store || !ready) return;
     setStatus("待保存");
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => void latest.current.save().catch(() => {}), 300);
+    timer.current = setTimeout(() => void latest.current.save().catch(() => { }), 300);
   }
   const hooks = useRef({ rack, strips, arrangement, initial, store });
   useEffect(() => {
@@ -1020,7 +1020,7 @@ function Workspace({
   }, [ready, store, arrangement, rack.effects, tracks, strips]);
   useEffect(() => {
     function flush() {
-      if (timer.current !== undefined) void latest.current.save().catch(() => {});
+      if (timer.current !== undefined) void latest.current.save().catch(() => { });
     }
     window.addEventListener("pagehide", flush);
     function warn(event: BeforeUnloadEvent) {
@@ -1064,7 +1064,7 @@ function Workspace({
         return;
       }
       if (action === "copy" || action === "template") {
-        if (timer.current !== undefined) await save().catch(() => {});
+        if (timer.current !== undefined) await save().catch(() => { });
         await queue.wait();
         const data = capture();
         if (action === "template") data.tracks.forEach((track) => (track.clips = []));
@@ -1107,9 +1107,9 @@ function Workspace({
           const blob =
             typeof source === "string"
               ? await fetch(source).then((response) => {
-                  if (!response.ok) throw new Error();
-                  return response.blob();
-                })
+                if (!response.ok) throw new Error();
+                return response.blob();
+              })
               : source;
           if (blob.size > 32 * 1024 * 1024) throw new Error();
           const audioBuffer = await decodeSource(blob, decoder);

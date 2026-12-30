@@ -41,7 +41,7 @@ test("双声道声音设计提供独立波形、旁通对比和 WAV 导出", () 
 test("音效工具可直接跳转，场景示例不藏在菜单里", () => {
   const html = renderToStaticMarkup(
     <MemoryRouter>
-      <SoundShelf disabled={false} onPick={() => {}} />
+      <SoundShelf disabled={false} onPick={() => { }} />
     </MemoryRouter>,
   );
   for (const href of [

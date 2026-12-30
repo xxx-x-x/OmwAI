@@ -12,9 +12,9 @@ function spacing({ data, width, height }: Raster, vertical: boolean) {
       const delta =
         Math.abs(data[index + 3] - data[prev + 3]) +
         (Math.min(data[index + 3], data[prev + 3]) / 255) *
-          (Math.abs(data[index] - data[prev]) +
-            Math.abs(data[index + 1] - data[prev + 1]) +
-            Math.abs(data[index + 2] - data[prev + 2]));
+        (Math.abs(data[index] - data[prev]) +
+          Math.abs(data[index + 1] - data[prev + 1]) +
+          Math.abs(data[index + 2] - data[prev + 2]));
       if (delta > 16) {
         edges[pos] += delta;
         total += delta;

@@ -165,7 +165,7 @@ export function Output({
       .then((items) => {
         if (active) setCodecs(items);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -206,8 +206,8 @@ export function Output({
       const blob = compressed
         ? await compress(audio, compressed, job.signal)
         : new Blob([encodePcm(channels, rate, Number(codec) as 16 | 24 | 32)], {
-            type: "audio/wav",
-          });
+          type: "audio/wav",
+        });
       job.signal.throwIfAborted();
       const extension = compressed ?? "wav";
       const name = `${current?.name ?? "OmwAI"}-mix.${extension}`.replace(/[\\/:*?"<>|]/g, "_");
