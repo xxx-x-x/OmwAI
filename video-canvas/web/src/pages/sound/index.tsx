@@ -1,6 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { AudioLines, ArrowLeft, ChevronRight, Download, Loader2, RefreshCw } from "lucide-react";
+import { createPortal } from "react-dom";
+import {
+  AudioLines,
+  ArrowLeft,
+  ChevronRight,
+  Download,
+  Loader2,
+  RefreshCw,
+  SlidersHorizontal,
+} from "lucide-react";
 import { createCanvas } from "@/api/canvas";
 import { getGenerationTasksByIds } from "@/api/generation-task";
 import { ComposerSubmit } from "@/components/home/composer-submit";
@@ -13,6 +22,8 @@ import {
   composerBar,
 } from "@/components/home/composer-layout";
 import { SoundShelf } from "./shelf";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { projects } from "./project";
 import { Button } from "@/components/ui/button";
 import { useRemoteModels } from "@/hooks/use-models";
 import { useCreditsStore } from "@/store/credits";
@@ -27,6 +38,7 @@ import { References, SaveAsset } from "@/pages/game/library";
 import { Effects } from "@/pages/game/workbench";
 import { Trimmer } from "./trimmer";
 
+const Multitrack = lazy(() => import("./multitrack"));
 const previewCount = 4;
 type Take = { id: string; canvas: string; title: string };
 function readTakes(key: string): Take[] {
@@ -34,19 +46,25 @@ function readTakes(key: string): Take[] {
     const items = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(items)
       ? items
-        .filter(
-          (item) =>
-            typeof item?.id === "string" &&
-            typeof item.canvas === "string" &&
-            typeof item.title === "string",
-        )
-        .slice(0, 30)
+          .filter(
+            (item) =>
+              typeof item?.id === "string" &&
+              typeof item.canvas === "string" &&
+              typeof item.title === "string",
+          )
+          .slice(0, 30)
       : [];
   } catch {
     return [];
   }
 }
-function Recording({ take }: { take: Take }) {
+function Recording({
+  take,
+  onEdit,
+}: {
+  take: Take;
+  onEdit: (name: string, url: string, multi?: boolean) => void;
+}) {
   const task = useTask(take.id);
   const active = task && isActiveStatus(task.status);
   return (
@@ -85,6 +103,29 @@ function Recording({ take }: { take: Take }) {
           asset.url && (
             <div key={asset.asset_id ?? index} className="flex flex-wrap items-center gap-2">
               <audio controls preload="none" className="w-full min-w-0" src={asset.url} />
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={(event) => {
+                  event.currentTarget
+                    .closest("article")
+                    ?.querySelectorAll("audio")
+                    .forEach((audio) => audio.pause());
+                  if (asset.url) onEdit(take.title, asset.url);
+                }}
+              >
+                <SlidersHorizontal />
+                声音设计
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  if (asset.url) onEdit(take.title, asset.url, true);
+                }}
+              >
+                加入多轨
+              </Button>
               <a
                 href={asset.url}
                 download
@@ -107,10 +148,39 @@ export default function Sound() {
   return owner ? <Studio key={owner} storage={`omwai:sound:1:${owner}`} /> : null;
 }
 function Studio({ storage }: { storage: string }) {
-  const [search] = useSearchParams();
+  const [recent, setRecent] = useState<{ id: string; name: string; updated: number }[]>([]);
+  const [search, setSearch] = useSearchParams();
+  const editor = useRef<{ load: (name: string, url: string) => Promise<void> }>(null);
+  const [incoming, setIncoming] = useState<{ name: string; source: string }>();
+  function edit(name: string, url: string, multi = false) {
+    if (multi) {
+      setIncoming({ name, source: url });
+      setSearch({ tool: "multitrack" });
+      return;
+    }
+    setSearch({ tool: "trim" });
+    void editor.current?.load(name, url);
+  }
   const tool = search.get("tool");
-  const local = tool === "local" || tool === "trim";
+  const local = tool === "local" || tool === "trim" || tool === "multitrack";
   const history = tool === "history";
+  useEffect(() => {
+    if (local || history) return;
+    let disposed = false;
+    void projects(storage)
+      .then(async (library) => {
+        try {
+          const items = await library.list();
+          if (!disposed) setRecent(items.slice(0, 4));
+        } finally {
+          library.close();
+        }
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+    };
+  }, [local, history, storage]);
   const [takes, setTakes] = useState(() => readTakes(storage));
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -173,10 +243,33 @@ function Studio({ storage }: { storage: string }) {
       setSending(false);
     }
   }
-  return (
-    <main className="mx-auto w-full min-w-0 max-w-320 px-4 pb-24 md:px-10">
+  const fullscreen = tool === "multitrack";
+  useEffect(() => {
+    if (!fullscreen) return;
+    const root = document.getElementById("root");
+    if (!root) return;
+    const previous = root.inert;
+    root.inert = true;
+    return () => {
+      root.inert = previous;
+    };
+  }, [fullscreen]);
+  const page = (
+    <main
+      className={
+        fullscreen
+          ? "fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-background text-foreground"
+          : "mx-auto w-full min-w-0 max-w-320 px-4 pb-24 md:px-10"
+      }
+    >
       {(local || history) && (
-        <header className="flex items-center gap-3 py-6">
+        <header
+          className={
+            fullscreen
+              ? "flex h-12 items-center gap-3 border-b border-chrome-border bg-chrome px-3"
+              : "flex items-center gap-3 py-6"
+          }
+        >
           <Link
             to="/sound"
             aria-label="返回音效工作室"
@@ -185,110 +278,185 @@ function Studio({ storage }: { storage: string }) {
           >
             <ArrowLeft className="size-4" />
           </Link>
-          <h1 className="text-xl font-semibold">
-            {history ? "全部音效记录" : tool === "local" ? "本地合成" : "音频裁剪"}
+          <h1 className={fullscreen ? "text-sm font-semibold" : "text-xl font-semibold"}>
+            {history
+              ? "全部音效记录"
+              : tool === "local"
+                ? "本地合成"
+                : tool === "multitrack"
+                  ? "多轨工作台"
+                  : "声音设计"}
           </h1>
+          {fullscreen && (
+            <div className="ml-auto">
+              <ThemeToggle />
+            </div>
+          )}
         </header>
       )}
       <section
         hidden={!local}
-        className="mx-auto max-w-2xl rounded-[28px] bg-chrome p-5 ring-1 ring-chrome-border backdrop-blur-xl sm:p-8"
+        className={
+          tool === "local"
+            ? "mx-auto max-w-2xl rounded-[28px] bg-chrome p-5 ring-1 ring-chrome-border backdrop-blur-xl sm:p-8"
+            : tool === "multitrack"
+              ? "min-w-0"
+              : "mx-auto max-w-5xl"
+        }
       >
         <div hidden={tool !== "trim"}>
-          <Trimmer />
+          <Trimmer ref={editor} active={tool === "trim"} />
         </div>
         {tool === "local" && <Effects />}
+        {tool === "multitrack" && (
+          <Suspense fallback={<p role="status">正在加载多轨引擎…</p>}>
+            <Multitrack
+              owner={storage}
+              projectId={search.get("project") ?? undefined}
+              onOpened={() => setSearch({ tool: "multitrack" }, { replace: true })}
+              incoming={incoming}
+              consumed={() => setIncoming(undefined)}
+            />
+          </Suspense>
+        )}
       </section>
       {!local && !history && (
         <>
           <section className="pt-4 md:pt-6">
-            <h1 className="font-display text-center text-[26px] leading-tight font-black md:text-[34px]">
-              把声音交给 <span className="text-beam">音效工作室</span>
-            </h1>
-            <div className="mx-auto mt-6 w-full max-w-270 md:mt-7">
-              <div className={composerFrame} data-slot="sound-composer">
-                <div aria-hidden className={composerRing} />
-                <References
-                  tile
-                  model={model}
-                  refs={refs}
-                  disabled={sending}
-                  onChange={(items) => {
-                    if (model && items.length > refs.length)
-                      setParams({ ...params, [model.key]: paramsForRefs(model, values, items) });
-                    setRefs(items);
-                  }}
-                />
-                <textarea
-                  ref={input}
-                  rows={3}
-                  aria-label="声音描述"
-                  readOnly={sending}
-                  className={`${composerText} min-h-21 min-w-0 placeholder:text-muted-foreground ${hasSlot ? "" : "col-span-full"}`}
-                  placeholder="描述声音、场景和距离，例如：雨滴敲在窗上，远处传来车声…"
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (
-                      event.key === "Enter" &&
-                      !event.shiftKey &&
-                      !event.nativeEvent.isComposing
-                    ) {
-                      event.preventDefault();
-                      if (!event.repeat) void generate();
-                    }
-                  }}
-                />
-                <div className={composerBar}>
-                  <ModelMenu
-                    models={remote.models}
-                    status={remote.status}
-                    value={model}
-                    onChange={setKey}
-                  />
-                  {model ? (
-                    <ParamsPopover
-                      model={model}
-                      params={values}
-                      refs={refs}
-                      onChange={(name, value) =>
-                        setParams({ ...params, [model.key]: { ...values, [name]: value } })
-                      }
-                    />
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      aria-label="刷新模型"
-                      title="刷新模型"
-                      disabled={remote.status === "loading"}
-                      onClick={() => void remote.reload()}
+            <div className="mx-auto flex max-w-270 flex-wrap items-center justify-between gap-3">
+              <h1 className="flex items-center gap-3 font-display text-2xl font-semibold">
+                <AudioLines className="size-7 text-beam" />
+                音效工作室
+              </h1>
+              <Button onClick={() => setSearch({ tool: "multitrack", project: "new" })}>
+                新建多轨工程
+              </Button>
+            </div>
+            {recent.length > 0 && (
+              <section className="mx-auto mt-6 max-w-270">
+                <h2 className="mb-3 text-sm font-semibold">最近工程</h2>
+                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                  {recent.map((item) => (
+                    <Link
+                      key={item.id}
+                      className="flex min-w-0 items-center gap-3 rounded-lg border border-chrome-border bg-chrome p-3 hover:bg-chrome-hover"
+                      to={`/sound?tool=multitrack&project=${encodeURIComponent(item.id)}`}
                     >
-                      <RefreshCw />
-                    </Button>
-                  )}
-                  <ComposerSubmit
-                    label="生成音效"
-                    hint={send.hint || "生成音效（Enter，Shift+Enter 换行）"}
-                    credits={model ? send.creditsTotal : null}
-                    costTitle={`预估积分${available === null ? "" : `；可用 ${available}`}`}
-                    insufficient={available !== null && send.creditsTotal > available}
-                    disabled={sending || !text.trim() || !send.canSend}
-                    sending={sending}
-                    onClick={() => void generate()}
-                  />
+                      <AudioLines className="size-5 shrink-0 text-beam" />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{item.name}</span>
+                        <time className="text-xs text-muted-foreground">
+                          {new Date(item.updated).toLocaleString()}
+                        </time>
+                      </span>
+                    </Link>
+                  ))}
                 </div>
-                {(error || send.hint) && (
-                  <p
-                    role="status"
-                    className="col-span-full -mt-1 min-h-4 px-1 text-xs text-destructive"
-                  >
-                    {error || send.hint}
-                  </p>
-                )}
+              </section>
+            )}
+            {((remote.status === "ready" && !model) || remote.status === "error") && (
+              <div
+                role="status"
+                className="mx-auto mt-5 flex max-w-270 items-center justify-between gap-3 border-y border-chrome-border py-3 text-sm text-muted-foreground"
+              >
+                <span>
+                  {remote.status === "error"
+                    ? "音频模型加载失败"
+                    : "当前账号暂无可用的音频生成模型"}
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => void remote.reload()}>
+                  <RefreshCw />
+                  重新加载
+                </Button>
+              </div>
+            )}
+            <div hidden={!model && (remote.status === "ready" || remote.status === "error")}>
+              <div className="mx-auto mt-6 w-full max-w-270 md:mt-7">
+                <div className={composerFrame} data-slot="sound-composer">
+                  <div aria-hidden className={composerRing} />
+                  <References
+                    tile
+                    model={model}
+                    refs={refs}
+                    disabled={sending}
+                    onChange={(items) => {
+                      if (model && items.length > refs.length)
+                        setParams({ ...params, [model.key]: paramsForRefs(model, values, items) });
+                      setRefs(items);
+                    }}
+                  />
+                  <textarea
+                    ref={input}
+                    rows={3}
+                    aria-label="声音描述"
+                    readOnly={sending}
+                    className={`${composerText} min-h-21 min-w-0 placeholder:text-muted-foreground ${hasSlot ? "" : "col-span-full"}`}
+                    placeholder="描述声音、场景和距离，例如：雨滴敲在窗上，远处传来车声…"
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === "Enter" &&
+                        !event.shiftKey &&
+                        !event.nativeEvent.isComposing
+                      ) {
+                        event.preventDefault();
+                        if (!event.repeat) void generate();
+                      }
+                    }}
+                  />
+                  <div className={composerBar}>
+                    <ModelMenu
+                      models={remote.models}
+                      status={remote.status}
+                      value={model}
+                      onChange={setKey}
+                    />
+                    {model ? (
+                      <ParamsPopover
+                        model={model}
+                        params={values}
+                        refs={refs}
+                        onChange={(name, value) =>
+                          setParams({ ...params, [model.key]: { ...values, [name]: value } })
+                        }
+                      />
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        aria-label="刷新模型"
+                        title="刷新模型"
+                        disabled={remote.status === "loading"}
+                        onClick={() => void remote.reload()}
+                      >
+                        <RefreshCw />
+                      </Button>
+                    )}
+                    <ComposerSubmit
+                      label="生成音效"
+                      hint={send.hint || "生成音效（Enter，Shift+Enter 换行）"}
+                      credits={model ? send.creditsTotal : null}
+                      costTitle={`预估积分${available === null ? "" : `；可用 ${available}`}`}
+                      insufficient={available !== null && send.creditsTotal > available}
+                      disabled={sending || !text.trim() || !send.canSend}
+                      sending={sending}
+                      onClick={() => void generate()}
+                    />
+                  </div>
+                  {(error || send.hint) && (
+                    <p
+                      role="status"
+                      className="col-span-full -mt-1 min-h-4 px-1 text-xs text-destructive"
+                    >
+                      {error || send.hint}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           </section>
           <SoundShelf
+            showExamples={!!model}
             disabled={sending}
             onPick={(example) => {
               setText(text.trim() ? `${text}\n${example}` : example);
@@ -317,7 +485,7 @@ function Studio({ storage }: { storage: string }) {
           {takes.length ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {(history ? takes : takes.slice(0, previewCount)).map((take) => (
-                <Recording key={take.id} take={take} />
+                <Recording key={take.id} take={take} onEdit={edit} />
               ))}
             </div>
           ) : (
@@ -333,4 +501,5 @@ function Studio({ storage }: { storage: string }) {
       )}
     </main>
   );
+  return fullscreen ? createPortal(page, document.body) : page;
 }

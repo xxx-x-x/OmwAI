@@ -9,6 +9,7 @@ const proxyTarget = process.env.VITE_PROXY_TARGET ?? "http://localhost:8080";
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  optimizeDeps: { exclude: ["@waveform-playlist/worklets"] },
   server: {
     proxy: {
       // 开发时 VITE_API_BASE_URL 用相对地址 /api/v1，请求与 WebSocket 都走这条代理，

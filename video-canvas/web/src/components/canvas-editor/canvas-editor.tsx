@@ -153,6 +153,8 @@ import { MultiSelectProvider, SelectionToolbar } from "./selection-toolbar";
 import { StoryboardEditorHost } from "./storyboard-node";
 import { TextNodeEditor, type TextNodeDraft } from "./text-node-editor";
 import { useCanvasShortcuts } from "./use-canvas-shortcuts";
+import { isCanvasInputTarget } from "./keys";
+import { canvasEditItems } from "@/components/canvas/add-node-menu";
 import { CANVAS_MIN_ZOOM, estimateCanvasNode } from "./viewport";
 
 /** 新节点的估算尺寸：从视口中心落节点时，让节点正中对准视口中心 */
@@ -178,7 +180,7 @@ const taskIdsOf = (nodes: FlowNode[]) =>
       : [...(node.data.taskId ? [node.data.taskId] : []), ...(node.data.pendingTaskIds ?? [])],
   );
 
-const ignoreVersion = () => {};
+const ignoreVersion = () => { };
 const noUnsaved = () => false;
 
 /** 带坐标的拖动帧可以直接更新 React Flow 视图。 */
@@ -446,13 +448,13 @@ const EditableCanvasEditor = memo(function EditableCanvasEditor({
     () =>
       hydratedRef.current
         ? serializeGraph(
-            nodesRef.current,
-            edgesRef.current,
-            getViewport(),
-            tracksGestures
-              ? (id) => previousCollaborationGraph.current.nodes.some((node) => node.id === id)
-              : undefined,
-          )
+          nodesRef.current,
+          edgesRef.current,
+          getViewport(),
+          tracksGestures
+            ? (id) => previousCollaborationGraph.current.nodes.some((node) => node.id === id)
+            : undefined,
+        )
         : null,
     [getViewport, tracksGestures],
   );
@@ -658,9 +660,9 @@ const EditableCanvasEditor = memo(function EditableCanvasEditor({
     /** 在提交时把页面节点和实时拖动坐标一起写入视图，避免 React Flow 的 nodes 属性覆盖手势。 */
     const projected = live.size
       ? nodes.map((node) => {
-          const position = live.get(node.id);
-          return position ? { ...node, position, dragging: true } : node;
-        })
+        const position = live.get(node.id);
+        return position ? { ...node, position, dragging: true } : node;
+      })
       : nodes;
     const display = virtualizeNodes ? projected.map(estimateCanvasNode) : projected;
     flowStore.getState().setNodes(suspendDom ? projectOverviewNodes(display) : display);
@@ -734,12 +736,12 @@ const EditableCanvasEditor = memo(function EditableCanvasEditor({
         applyEdgeChanges(
           suspendDom
             ? allowed.map((change) => {
-                if (change.type === "add")
-                  return { ...change, item: restoreOverviewHidden(change.item) };
-                if (change.type !== "replace") return change;
-                const previous = current.find((edge) => edge.id === change.id);
-                return { ...change, item: restoreOverviewHidden(change.item, previous) };
-              })
+              if (change.type === "add")
+                return { ...change, item: restoreOverviewHidden(change.item) };
+              if (change.type !== "replace") return change;
+              const previous = current.find((edge) => edge.id === change.id);
+              return { ...change, item: restoreOverviewHidden(change.item, previous) };
+            })
             : allowed,
           current,
         ),
@@ -774,12 +776,12 @@ const EditableCanvasEditor = memo(function EditableCanvasEditor({
     () =>
       remoteHistory
         ? {
-            ...localHistory,
-            undo: remoteHistory.undo,
-            redo: remoteHistory.redo,
-            canUndo: remoteHistory.historyAvailable,
-            canRedo: remoteHistory.historyAvailable,
-          }
+          ...localHistory,
+          undo: remoteHistory.undo,
+          redo: remoteHistory.redo,
+          canUndo: remoteHistory.historyAvailable,
+          canRedo: remoteHistory.historyAvailable,
+        }
         : localHistory,
     [localHistory, remoteHistory],
   );
@@ -975,25 +977,25 @@ const EditableCanvasEditor = memo(function EditableCanvasEditor({
     getDragIds: (id) => overviewDragIds(nodesRef.current, id),
     onStartMove: collaborationVersion
       ? (ids) => {
-          const revision = collaborationVersion();
-          const origins = new Map<string, OverviewMoveOrigin>();
-          const started = new Map<string, CollaborationGesture>();
-          for (const node of nodesRef.current) {
-            if (!ids.has(node.id)) continue;
-            const gesture = { revision, position: node.position, active: true };
-            origins.set(node.id, { position: node.position, parentId: node.parentId });
-            started.set(node.id, gesture);
-            collaborationGestures.current.set(node.id, gesture);
-          }
-          overviewOrigins.current = origins;
-          return () => {
-            if (overviewOrigins.current === origins) overviewOrigins.current = undefined;
-            for (const [id, gesture] of started) {
-              if (gesture.active && collaborationGestures.current.get(id) === gesture)
-                collaborationGestures.current.delete(id);
-            }
-          };
+        const revision = collaborationVersion();
+        const origins = new Map<string, OverviewMoveOrigin>();
+        const started = new Map<string, CollaborationGesture>();
+        for (const node of nodesRef.current) {
+          if (!ids.has(node.id)) continue;
+          const gesture = { revision, position: node.position, active: true };
+          origins.set(node.id, { position: node.position, parentId: node.parentId });
+          started.set(node.id, gesture);
+          collaborationGestures.current.set(node.id, gesture);
         }
+        overviewOrigins.current = origins;
+        return () => {
+          if (overviewOrigins.current === origins) overviewOrigins.current = undefined;
+          for (const [id, gesture] of started) {
+            if (gesture.active && collaborationGestures.current.get(id) === gesture)
+              collaborationGestures.current.delete(id);
+          }
+        };
+      }
       : undefined,
     onSelect: (ids) => onNodesChange(overviewSelectionChanges(ids)),
     onMove: (ids, delta, event) => {
@@ -1158,6 +1160,7 @@ const EditableCanvasEditor = memo(function EditableCanvasEditor({
     pending,
     pendingGroup,
     openGroupMenu,
+    openContextMenu,
     closeMenu,
     addNode,
     addNodeAt,
@@ -1315,7 +1318,7 @@ const EditableCanvasEditor = memo(function EditableCanvasEditor({
     },
     [addNodeAt, addUploadedNodes, beginUploadAt, viewportCenter],
   );
-  useCanvasShortcuts({
+  const { copySelection, pasteAt } = useCanvasShortcuts({
     undo: useCallback(() => (sessionRef.current?.commands.undo ?? history.undo)(), [history.undo]),
     redo: useCallback(() => (sessionRef.current?.commands.redo ?? history.redo)(), [history.redo]),
     setTool,
@@ -1345,6 +1348,42 @@ const EditableCanvasEditor = memo(function EditableCanvasEditor({
 
   // 拉线落空时只放行接得上的种类，双击空白则全部可点；
   // 多选引用时只要有一个被选节点接得上就放行（接不上的建完会跳过），上传素材的节点不接输入，整项禁用
+  const onCanvasContextMenu = (event: React.MouseEvent) => {
+    const target = event.target as Element;
+    if (
+      !editable ||
+      isPanning ||
+      !event.currentTarget.contains(target) ||
+      isCanvasInputTarget(target)
+    )
+      return;
+    if (
+      target.closest(
+        ".react-flow__panel, .react-flow__node-toolbar, .react-flow__edge, [role=dialog], [role=menu]",
+      )
+    )
+      return;
+    const element = target.closest<HTMLElement>(".react-flow__node");
+    if (
+      !element &&
+      !target.matches(
+        ".react-flow__pane, .react-flow__nodesselection, .react-flow__nodesselection-rect",
+      )
+    )
+      return;
+    event.preventDefault();
+    const screen = { x: event.clientX, y: event.clientY };
+    const id =
+      element?.dataset.id ??
+      (overviewActive && overviewScene
+        ? hitOverviewItem(overviewScene, overviewWorldPoint(screen))?.id
+        : undefined);
+    if (id && !getNode(id)?.selected) {
+      onNodesChange(overviewSelectionChanges(new Set([id])));
+    }
+    openContextMenu(screen);
+  };
+
   const menuItems = useMemo<AddNodeMenuItem[]>(() => {
     const from = pending && getNode(pending.nodeId);
     const items = buildMenuItems((kind) => {
@@ -1563,15 +1602,16 @@ const EditableCanvasEditor = memo(function EditableCanvasEditor({
                                       !editable
                                         ? undefined
                                         : (event, node, dragged) => {
-                                            overlayGate.onNodeDragStart(event, node, dragged);
-                                            groupDrag.onNodeDragStart(event, node, dragged);
-                                            alignDragStart(event, node, dragged);
-                                          }
+                                          overlayGate.onNodeDragStart(event, node, dragged);
+                                          groupDrag.onNodeDragStart(event, node, dragged);
+                                          alignDragStart(event, node, dragged);
+                                        }
                                     }
                                     onNodeDrag={editable ? groupDrag.onNodeDrag : undefined}
                                     onNodeDragStop={editable ? onNodeDragStop : undefined}
                                     onNodeClick={onNodeClick}
                                     onBeforeDelete={onBeforeDelete}
+                                    onContextMenuCapture={onCanvasContextMenu}
                                     onConnect={editable ? onConnect : undefined}
                                     isValidConnection={isValidConnection}
                                     onConnectEnd={editable ? onConnectEnd : undefined}
@@ -1742,9 +1782,41 @@ const EditableCanvasEditor = memo(function EditableCanvasEditor({
                                           ? "引用该节点生成"
                                           : "添加节点"
                                     }
-                                    items={menuItems}
+                                    items={
+                                      menu?.context
+                                        ? [
+                                          ...menuItems,
+                                          ...canvasEditItems(nodes.some((node) => node.selected)),
+                                        ]
+                                        : menuItems
+                                    }
                                     onClose={closeMenu}
                                     onSelect={(value) => {
+                                      if (menu?.context && value === "copy") {
+                                        closeMenu();
+                                        void copySelection().catch(() =>
+                                          canvasNotice("info", "已复制到画布，系统剪贴板不可用"),
+                                        );
+                                        return;
+                                      }
+                                      if (menu?.context && value === "paste") {
+                                        closeMenu();
+                                        void pasteAt(menu.flow).then((pasted) => {
+                                          if (!pasted)
+                                            canvasNotice(
+                                              "info",
+                                              "未读取到可粘贴的内容，请尝试键盘粘贴",
+                                            );
+                                        });
+                                        return;
+                                      }
+                                      if (menu?.context && value === "delete") {
+                                        closeMenu();
+                                        void deleteElements({
+                                          nodes: getNodes().filter((node) => node.selected),
+                                        });
+                                        return;
+                                      }
                                       // 上传得先知道文件是什么才知道建哪种节点，落点先记下，节点等选完再建
                                       if (value === UPLOAD_ACTION) {
                                         beginUpload();

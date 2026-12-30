@@ -9,6 +9,7 @@ import {
   clipboardTextOf,
   decidePaste,
   readClipboard,
+  readMenuClipboard,
   type ClipboardContent,
 } from "@/utils/canvas/paste";
 
@@ -53,7 +54,23 @@ function selectionOps({ getNodes, getEdges, setNodes, setEdges }: FlowOps) {
     const ids = new Set(nodes.map((node) => node.id));
     return { nodes, edges: selectionEdges(ids, getEdges()) };
   };
-  return { insert, selection };
+  const copy = () => {
+    const picked = selection();
+    if (!picked.nodes.length) return null;
+    clipboard = structuredClone(picked);
+    return clipboardTextOf(picked.nodes.flatMap((node) => (isGroupNode(node) ? [] : [node.data])));
+  };
+  const pasteNodes = (source: NonNullable<typeof clipboard>, at: FlowNode["position"] | null) => {
+    const copiedIds = new Set(source.nodes.map((node) => node.id));
+    const outer = source.nodes.filter((node) => !node.parentId || !copiedIds.has(node.parentId));
+    const everything = getNodes();
+    const left = Math.min(...outer.map((node) => absolutePosition(node, everything).x));
+    const top = Math.min(...outer.map((node) => absolutePosition(node, everything).y));
+    const offset = at ? { x: at.x - left, y: at.y - top } : { x: 48, y: 48 };
+    insert(cloneGroup(source, offset, everything));
+    if (!at) clipboard = cloneGroup(source, offset);
+  };
+  return { insert, selection, copy, pasteNodes };
 }
 
 /** 原地复制选中的节点（连同它们之间的线），副本错开 32px 并选中 */
@@ -110,21 +127,7 @@ export function useCanvasShortcuts({
       pointer.current = overPane ? { x: event.clientX, y: event.clientY } : null;
     };
 
-    const { insert, selection } = selectionOps({ getNodes, getEdges, setNodes, setEdges });
-
-    /** 粘回复制的节点：有指针就粘到指针处（以选区左上角对齐），没有就在原位错开一点 */
-    const pasteNodes = (source: { nodes: FlowNode[]; edges: CanvasEdge[] }) => {
-      // 对齐的是最外层元素的左上角：组和不在这次复制范围内的组里的节点，按绝对位置算
-      const copiedIds = new Set(source.nodes.map((node) => node.id));
-      const outer = source.nodes.filter((node) => !node.parentId || !copiedIds.has(node.parentId));
-      const everything = getNodes();
-      const left = Math.min(...outer.map((node) => absolutePosition(node, everything).x));
-      const top = Math.min(...outer.map((node) => absolutePosition(node, everything).y));
-      const at = pointer.current ? screenToFlowPosition(pointer.current) : null;
-      const offset = at ? { x: at.x - left, y: at.y - top } : { x: 48, y: 48 };
-      insert(cloneGroup(source, offset, getNodes()));
-      if (!at) clipboard = cloneGroup(source, { x: 48, y: 48 });
-    };
+    const { copy, pasteNodes } = selectionOps({ getNodes, getEdges, setNodes, setEdges });
 
     /** 复制节点时顺手把节点文字写进系统剪贴板，粘贴时靠它分清是粘节点还是粘外部内容 */
     const onCopy = (event: ClipboardEvent) => {
@@ -143,8 +146,9 @@ export function useCanvasShortcuts({
       const decision = decidePaste(content, clipboardText, !!clipboard?.nodes.length);
       if (decision === "ignore") return;
       event.preventDefault();
-      if (decision === "nodes" && clipboard) pasteNodes(clipboard);
-      else paste(content, pointer.current ? screenToFlowPosition(pointer.current) : null);
+      const at = pointer.current ? screenToFlowPosition(pointer.current) : null;
+      if (decision === "nodes" && clipboard) pasteNodes(clipboard, at);
+      else paste(content, at);
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -169,13 +173,8 @@ export function useCanvasShortcuts({
         return;
       }
       if (mod && key === "c") {
-        const picked = selection();
-        if (picked.nodes.length) {
-          clipboard = structuredClone(picked);
-          // 紧接着的 copy 事件把这段文字写进系统剪贴板；事件没来就作废，免得盖掉之后别处的复制
-          pendingCopyText = clipboardTextOf(
-            picked.nodes.flatMap((node) => (isGroupNode(node) ? [] : [node.data])),
-          );
+        pendingCopyText = copy();
+        if (pendingCopyText !== null) {
           window.setTimeout(() => (pendingCopyText = null), 0);
         }
         return;
@@ -242,4 +241,26 @@ export function useCanvasShortcuts({
     setTool,
     undo,
   ]);
+
+  const operations = selectionOps({ getNodes, getEdges, setNodes, setEdges });
+  return {
+    async copySelection() {
+      if (readOnly) return;
+      const text = operations.copy();
+      if (text === null) return;
+      clipboardText = text;
+      await navigator.clipboard.writeText(text);
+    },
+    async pasteAt(at: FlowNode["position"]) {
+      if (readOnly) return false;
+      const content = await readMenuClipboard(navigator.clipboard).catch(() => ({
+        files: [],
+        text: "",
+      }));
+      const decision = decidePaste(content, clipboardText, !!clipboard?.nodes.length);
+      if (decision === "nodes" && clipboard) operations.pasteNodes(clipboard, at);
+      else if (decision === "content") paste(content, at);
+      return decision !== "ignore";
+    },
+  };
 }

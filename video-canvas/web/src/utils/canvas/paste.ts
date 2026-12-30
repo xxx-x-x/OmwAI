@@ -28,6 +28,27 @@ export type ClipboardContent = {
 /** 粘贴下来要怎么办：粘回复制的节点、当成新内容落到画布、或不管 */
 export type PasteDecision = "nodes" | "content" | "ignore";
 
+export async function readMenuClipboard(source: {
+  read?: () => Promise<Pick<ClipboardItem, "types" | "getType">[]>;
+  readText?: () => Promise<string>;
+}): Promise<ClipboardContent> {
+  const files: File[] = [];
+  const types: string[] = [];
+  let text = "";
+  if (source.read) {
+    for (const item of await source.read()) {
+      types.push(...item.types);
+      const media = item.types.find((type) => /^(image|video|audio)\//.test(type));
+      if (media) files.push(new File([await item.getType(media)], "", { type: media }));
+      if (item.types.includes("text/plain"))
+        text += await (await item.getType("text/plain")).text();
+    }
+  } else if (source.readText) {
+    text = await source.readText();
+  }
+  return readClipboard({ files, types, getData: () => text });
+}
+
 /**
  * 读剪贴板里的内容。文件和文字同时有时一般取文件（网页上复制图片、文件管理器里复制文件）；
  * 唯独从 Word / Excel 这类富文本复制时，文字旁边会跟一张渲染出来的图，那是用户不想要的，取文字。

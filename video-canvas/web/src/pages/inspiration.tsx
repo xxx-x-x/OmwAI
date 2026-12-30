@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getSaved, listEntries, loadCover, logEntry, saveEntry } from "@/api/inspiration";
 import { getToken } from "@/utils/storage/token";
-import { Link, useNavigate } from "react-router";
+import { Link, useMatch, useNavigate } from "react-router";
 import { useComposerStore } from "@/store/composer";
 import { needsReplacement, saveInspiration } from "@/utils/home/carry";
 import {
@@ -278,7 +278,7 @@ function Detail({
           duration: flightDuration(true),
           fill: "forwards",
         })
-        .finished.catch(() => { });
+        .finished.catch(() => {});
     }
     close();
   }
@@ -502,6 +502,7 @@ function Detail({
 
 export function Component() {
   usePageTitle("灵感广场");
+  const embedded = !!useMatch("/inspiration/explore");
   const [section, setSection] = useState(0);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
@@ -528,7 +529,7 @@ export function Component() {
         .then((keys) => {
           if (active) setSaved(keys);
         })
-        .catch(() => { });
+        .catch(() => {});
     return () => {
       active = false;
     };
@@ -590,10 +591,19 @@ export function Component() {
   }
   return (
     <MotionConfig reducedMotion="user">
-      <div ref={root} className="h-dvh overflow-auto bg-background text-foreground">
+      <div
+        ref={root}
+        className={`${embedded ? "min-h-0 flex-1 [contain:size] md:rounded-b-[22px]" : "h-dvh"} overflow-auto bg-background text-foreground`}
+      >
         <header className="sticky top-0 z-20 grid h-28 grid-cols-[auto_1fr_auto] items-center gap-x-3 border-b bg-background px-[4%] md:flex md:h-20 md:gap-6">
-          <h1 className="font-display text-xl font-black md:text-3xl">
-            OmwAI<span className="text-credit">.</span>
+          <h1 className={embedded ? "sr-only" : "font-display text-xl font-black md:text-3xl"}>
+            {embedded ? (
+              "灵感广场"
+            ) : (
+              <>
+                OmwAI<span className="text-credit">.</span>
+              </>
+            )}
           </h1>
           <nav
             aria-label="灵感广场"
@@ -610,7 +620,9 @@ export function Component() {
               </button>
             ))}
           </nav>
-          <label className="ml-auto flex w-full min-w-0 items-center gap-2 rounded-full border px-3 focus-within:ring-2 md:w-56 lg:w-72">
+          <label
+            className={`${embedded ? "col-span-full" : ""} ml-auto flex w-full min-w-0 items-center gap-2 rounded-full border px-3 focus-within:ring-2 md:w-56 lg:w-72`}
+          >
             <Search className="shrink-0" size={16} />
             <input
               type="search"
@@ -624,15 +636,17 @@ export function Component() {
               }}
             />
           </label>
-          <Link
-            to="/"
-            className="flex shrink-0 items-center gap-1 rounded-full bg-foreground px-3 py-3 text-xs text-background hover:opacity-80 md:px-5 md:text-sm"
-          >
-            进入创作
-            <ArrowUpRight size={15} />
-          </Link>
+          {!embedded && (
+            <Link
+              to="/"
+              className="flex shrink-0 items-center gap-1 rounded-full bg-foreground px-3 py-3 text-xs text-background hover:opacity-80 md:px-5 md:text-sm"
+            >
+              进入创作
+              <ArrowUpRight size={15} />
+            </Link>
+          )}
         </header>
-        <main>
+        <div role={embedded ? undefined : "main"}>
           {showFeatured && <Cover open={open} featured={featured} />}
           <div className="sticky top-28 z-10 flex flex-col gap-2 bg-background px-[4%] py-3 md:top-20 lg:flex-row lg:items-center lg:justify-between lg:gap-8 lg:py-5">
             <h2 className="shrink-0 text-xl font-semibold md:text-2xl">
@@ -699,7 +713,7 @@ export function Component() {
               )}
             </div>
           )}
-        </main>
+        </div>
         {detail && (
           <Detail
             reading={detail}

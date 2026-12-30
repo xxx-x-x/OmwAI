@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { useBranding, defaultBranding } from "@/store/branding";
 
 import {
@@ -9,6 +10,10 @@ import {
 } from "@/utils/page-title";
 
 describe("浏览器标签页标题", () => {
+  test("首页灵感广场面板显示栏目标题", () => {
+    expect(homePageTitle("/inspiration/explore")).toBe(formatPageTitle("灵感广场"));
+  });
+
   test("自定义标题优先，未填写时用品牌名，重置后恢复默认", () => {
     try {
       useBranding.setState({ name: "OmwAI" });

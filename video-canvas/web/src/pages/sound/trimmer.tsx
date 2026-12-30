@@ -1,50 +1,36 @@
-import { useEffect, useRef, useState } from "react";
-import { Download, FolderOpen, Scissors, Upload } from "lucide-react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
+import { AudioLines, FolderOpen, Upload } from "lucide-react";
 import { AssetPickerDialog } from "@/components/assets/asset-picker-dialog";
 import { Button } from "@/components/ui/button";
-import { SaveAsset } from "@/pages/game/library";
-import { trimWav } from "./trim";
+import { Mixer } from "./mixer";
 
-function waveform(data: Float32Array) {
-  const bars = 140;
-  return Array.from({ length: bars }, (_, index) => {
-    let peak = 0;
-    for (
-      let sample = Math.floor((index * data.length) / bars);
-      sample < ((index + 1) * data.length) / bars;
-      sample++
-    )
-      peak = Math.max(peak, Math.abs(data[sample]));
-    const height = Math.max(1, Math.min(47, peak * 47));
-    return `M${index * 3 + 1} ${48 - height}v${height * 2}`;
-  }).join(" ");
-}
-
-export function Trimmer() {
+export function Trimmer({
+  ref,
+  active,
+}: {
+  ref: Ref<{ load: (name: string, url: string) => Promise<void> }>;
+  active: boolean;
+}) {
+  useImperativeHandle(ref, () => ({ load }));
+  const request = useRef(0);
   const file = useRef<HTMLInputElement>(null);
   const [picker, setPicker] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [source, setSource] = useState<{ name: string; audio: AudioBuffer; path: string }>();
-  const [range, setRange] = useState([0, 0, 0, 0]);
-  const [url, setUrl] = useState("");
-  useEffect(
-    () => () => {
-      if (url) URL.revokeObjectURL(url);
-    },
-    [url],
-  );
+  const [source, setSource] = useState<{ id: number; name: string; audio: AudioBuffer }>();
   async function load(name: string, input: File | string) {
+    const current = ++request.current;
     setLoading(true);
     setError("");
     try {
       const blob =
         typeof input === "string"
           ? await fetch(input).then((response) => {
-            if (!response.ok) throw new Error();
-            return response.blob();
-          })
+              if (!response.ok) throw new Error();
+              return response.blob();
+            })
           : input;
+      if (current !== request.current) return;
       if (blob.size > 32 * 1024 * 1024) {
         setError("请选择不超过 32 MB 的音频");
         return;
@@ -52,41 +38,45 @@ export function Trimmer() {
       const audio = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
         await blob.arrayBuffer(),
       );
+      if (current !== request.current) return;
       if (audio.numberOfChannels > 2 || audio.duration > 300) {
         setError("仅支持 5 分钟以内的单声道或立体声音频");
         return;
       }
-      setSource({ name, audio, path: waveform(audio.getChannelData(0)) });
-      setRange([0, audio.duration, 0, 0]);
-      setUrl("");
+      setSource({ id: current, name, audio });
     } catch {
-      setError("音频读取失败，请检查文件格式或素材权限");
+      if (current === request.current) setError("音频读取失败，请检查文件格式或素材权限");
     } finally {
-      setLoading(false);
-    }
-  }
-  const [start, end, fadeIn, fadeOut] = range;
-  function render() {
-    if (!source) return;
-    try {
-      const { audio } = source;
-      const data = trimWav(
-        Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index)),
-        audio.sampleRate,
-        start,
-        end,
-        fadeIn,
-        fadeOut,
-      );
-      setUrl(URL.createObjectURL(new Blob([data], { type: "audio/wav" })));
-      setError("");
-    } catch {
-      setError("裁剪范围无效，请调整起止位置");
+      if (current === request.current) setLoading(false);
     }
   }
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap gap-2">
+    <div
+      className="space-y-5 tabular-nums"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => {
+        event.preventDefault();
+        const selected = event.dataTransfer.files[0];
+        if (selected && !loading) void load(selected.name, selected);
+      }}
+    >
+      {!source && !loading && (
+        <button
+          type="button"
+          onClick={() => file.current?.click()}
+          className="flex w-full flex-col items-center gap-3 rounded-lg border border-dashed border-chrome-border bg-muted/40 py-12 hover:bg-muted focus-visible:outline-beam"
+        >
+          <AudioLines className="size-10 text-beam" />
+          <span className="font-medium">导入音频</span>
+          <span className="text-sm text-muted-foreground">
+            单声道或立体声 · 最长 5 分钟 · 32 MB
+          </span>
+        </button>
+      )}
+      <div className={`flex flex-wrap items-center gap-2 ${source ? "" : "justify-center"}`}>
+        {source && (
+          <h3 className="min-w-0 basis-full truncate font-medium sm:flex-1">{source.name}</h3>
+        )}
         <input
           type="file"
           hidden
@@ -123,66 +113,15 @@ export function Trimmer() {
           {error}
         </p>
       )}
-      {source && !loading && (
-        <>
-          <h3 className="truncate text-sm font-medium">{source.name}</h3>
-          <svg
-            viewBox="0 0 420 96"
-            className="w-full rounded-lg bg-muted"
-            aria-label="音频波形"
-            role="img"
-          >
-            <rect
-              x={(start / source.audio.duration) * 420}
-              width={(Math.max(0, end - start) / source.audio.duration) * 420}
-              height="96"
-              className="fill-foreground/10"
-            />
-            <path d={source.path} className="stroke-foreground" strokeWidth={1.8} />
-          </svg>
-          {["起点", "终点", "淡入", "淡出"].map((label, index) => (
-            <label key={label} className="flex items-center gap-3 text-sm">
-              {label}
-              <input
-                className="min-w-0 flex-1 accent-foreground"
-                type="range"
-                min={0}
-                step="any"
-                max={index < 2 ? source.audio.duration : Math.max(0, end - start)}
-                value={range[index]}
-                onChange={(event) => {
-                  const next = [...range];
-                  next[index] = Number(event.target.value);
-                  const duration = Math.max(0, next[1] - next[0]);
-                  next[2] = Math.min(next[2], duration);
-                  next[3] = Math.min(next[3], duration);
-                  setRange(next);
-                  setUrl("");
-                }}
-              />
-              <span className="w-20 text-right tabular-nums">{range[index].toFixed(2)} 秒</span>
-            </label>
-          ))}
-          {end <= start && (
-            <p role="alert" className="text-sm text-destructive">
-              终点须晚于起点
-            </p>
-          )}
-          <Button disabled={end <= start} onClick={render}>
-            <Scissors />
-            裁剪试听
-          </Button>
-          {url && (
-            <div className="flex flex-wrap items-center gap-3">
-              <audio className="w-full" controls src={url} />
-              <a className="inline-flex items-center gap-2 text-sm" href={url} download="clip.wav">
-                <Download className="size-4" />
-                下载 WAV
-              </a>
-              <SaveAsset key={url} source={url} name="clip.wav" />
-            </div>
-          )}
-        </>
+      {source && (
+        <div hidden={loading}>
+          <Mixer
+            key={source.id}
+            audio={source.audio}
+            name={source.name}
+            active={active && !loading}
+          />
+        </div>
       )}
     </div>
   );

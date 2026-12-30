@@ -34,6 +34,7 @@ export function canvasPageTitle(title: string, prefix = ""): string {
 const HOME_SECTIONS: Record<string, string> = {
   canvases: "作品",
   assets: "资产",
+  inspiration: "灵感广场",
   profile: "个人资料",
   conversations: "对话",
   drama: "短剧工作室",

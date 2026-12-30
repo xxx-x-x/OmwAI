@@ -118,6 +118,7 @@ export const router = createBrowserRouter([
               { index: true, element: <Home /> },
               { path: "canvases", element: <CanvasList /> },
               { path: "assets", element: <Assets /> },
+              { path: "inspiration/explore", lazy: () => import("@/pages/inspiration") },
               { path: "drama", element: <DramaList /> },
               { path: "marketing", element: <MarketingList /> },
               {

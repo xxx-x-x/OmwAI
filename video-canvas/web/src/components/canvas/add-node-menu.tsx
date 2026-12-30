@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import type { XYPosition } from "@xyflow/react";
+import { ClipboardPaste, Copy, Trash2 } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -20,6 +21,14 @@ export type AddNodeMenuItem = {
   /** 在这项上面画条分隔线，用来隔开不同性质的几组 */
   separated?: boolean;
 };
+
+export function canvasEditItems(hasSelection: boolean): AddNodeMenuItem[] {
+  return [
+    { value: "copy", label: "复制", icon: <Copy />, separated: true, disabled: !hasSelection },
+    { value: "paste", label: "粘贴", icon: <ClipboardPaste /> },
+    { value: "delete", label: "删除", icon: <Trash2 />, disabled: !hasSelection },
+  ];
+}
 
 /** 菜单面板的样式：双击菜单和左侧工具栏「添加」共用；实色灰底、无描边，照设计稿 6.14 */
 export const ADD_NODE_COLLISION = {

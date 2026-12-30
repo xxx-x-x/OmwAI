@@ -10,16 +10,28 @@ import {
   SlidersHorizontal,
   Scissors,
   Clapperboard,
+  ListMusic,
 } from "lucide-react";
 
 const tools = [
+  {
+    name: "多轨工作台",
+    detail: "音轨分层、效果、频谱",
+    icon: ListMusic,
+    href: "/sound?tool=multitrack",
+  },
   {
     name: "本地合成",
     detail: "频率、时长、噪声",
     icon: SlidersHorizontal,
     href: "/sound?tool=local",
   },
-  { name: "音频裁剪", detail: "波形选段、淡入淡出", icon: Scissors, href: "/sound?tool=trim" },
+  {
+    name: "声音设计",
+    detail: "波形裁剪、三段均衡、实时试听",
+    icon: Scissors,
+    href: "/sound?tool=trim",
+  },
   { name: "剪辑工作室", detail: "多轨配音、视频合成", icon: Clapperboard, href: "/editing" },
 ];
 
@@ -52,20 +64,25 @@ const examples = [
 ];
 
 export function SoundShelf({
+  showExamples = true,
   disabled,
   onPick,
 }: {
+  showExamples?: boolean;
   disabled: boolean;
   onPick: (text: string) => void;
 }) {
   return (
     <>
-      <nav aria-label="音效工具" className="mx-auto mt-5 grid max-w-270 gap-3 sm:grid-cols-3">
+      <nav
+        aria-label="音效工具"
+        className="mx-auto mt-5 grid max-w-270 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      >
         {tools.map(({ name, detail, href, icon: Icon }) => (
           <Link
             key={href}
             to={href}
-            className="group flex min-w-0 items-center gap-3 rounded-2xl bg-chrome p-4 ring-1 ring-chrome-border hover:bg-chrome-hover focus-visible:ring-2 focus-visible:ring-ring"
+            className="group flex min-w-0 items-center gap-3 rounded-lg bg-chrome p-4 ring-1 ring-chrome-border hover:bg-chrome-hover focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted">
               <Icon className="size-5" />
@@ -78,7 +95,7 @@ export function SoundShelf({
           </Link>
         ))}
       </nav>
-      <section className="mt-10 md:mt-12">
+      <section hidden={!showExamples} className="mt-10 md:mt-12">
         <h2 className="mb-4 text-[17px] font-semibold">场景灵感</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {examples.map(({ name, icon: Icon, text }) => (

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  readMenuClipboard,
   TEXT_BODY_MAX,
   clipboardTextOf,
   clipFileName,
@@ -11,6 +12,19 @@ import {
 } from "@/utils/canvas/paste";
 
 /** 造一份假剪贴板：只给用得到的几项 */
+test("右键粘贴同时有截图和纯文本时保留截图", async () => {
+  const content = await readMenuClipboard({
+    read: async () => [
+      {
+        types: ["text/plain", "image/png"],
+        getType: async (type: string) => new Blob(["sample"], { type }),
+      },
+    ],
+  });
+  expect(content.text).toBe("");
+  expect(content.files.map((file) => file.type)).toEqual(["image/png"]);
+});
+
 function clip(init: { files?: File[]; text?: string; html?: string }): ClipboardLike {
   const types = [
     ...(init.files?.length ? ["Files"] : []),

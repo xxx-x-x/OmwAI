@@ -12,9 +12,9 @@ function spacing({ data, width, height }: Raster, vertical: boolean) {
       const delta =
         Math.abs(data[index + 3] - data[prev + 3]) +
         (Math.min(data[index + 3], data[prev + 3]) / 255) *
-        (Math.abs(data[index] - data[prev]) +
-          Math.abs(data[index + 1] - data[prev + 1]) +
-          Math.abs(data[index + 2] - data[prev + 2]));
+          (Math.abs(data[index] - data[prev]) +
+            Math.abs(data[index + 1] - data[prev + 1]) +
+            Math.abs(data[index + 2] - data[prev + 2]));
       if (delta > 16) {
         edges[pos] += delta;
         total += delta;
@@ -75,9 +75,9 @@ export function recover(image: Raster, stepX: number, stepY: number, left: numbe
   return { width, height, data };
 }
 
-export function pcmBuffer(rate: number, count: number, channels: number) {
-  const stride = channels * 2;
-  const buffer = new ArrayBuffer(44 + count * stride),
+export function pcmBuffer(rate: number, count: number, channels: number, depth: 16 | 24 | 32 = 16) {
+  const stride = (channels * depth) / 8;
+  const buffer = new ArrayBuffer(44 + count * stride + ((count * stride) % 2)),
     view = new DataView(buffer);
   const bytes = new Uint8Array(buffer);
   for (const [offset, label] of [
@@ -95,10 +95,10 @@ export function pcmBuffer(rate: number, count: number, channels: number) {
   ])
     view.setUint32(offset, value, true);
   for (const [offset, value] of [
-    [20, 1],
+    [20, depth === 32 ? 3 : 1],
     [22, channels],
     [32, stride],
-    [34, 16],
+    [34, depth],
   ])
     view.setUint16(offset, value, true);
   return buffer;

@@ -56,7 +56,7 @@ type UseCanvasMenuOptions = {
 export function useCanvasMenu({ setNodes, setEdges, defaultModels }: UseCanvasMenuOptions) {
   const { flowToScreenPosition, getInternalNode, getNode, getNodes, screenToFlowPosition } =
     useReactFlow<CanvasNode, CanvasEdge>();
-  const [menu, setMenu] = useState<CanvasMenuState | null>(null);
+  const [menu, setMenu] = useState<(CanvasMenuState & { context?: boolean }) | null>(null);
   /*
    * 菜单里点「上传」到文件真选好，中间隔着一个系统文件框，
    * 菜单这时早关了，所以先把落点扣在这儿等着。
@@ -67,6 +67,8 @@ export function useCanvasMenu({ setNodes, setEdges, defaultModels }: UseCanvasMe
   const pendingGroup = menu?.group ?? null;
 
   const closeMenu = useCallback(() => setMenu(null), []);
+  const openContextMenu = (screen: { x: number; y: number }) =>
+    setMenu({ screen, flow: screenToFlowPosition(screen), connection: null, context: true });
 
   /** 上游接进来下游当前方式收不下时，下游切到收得下的方式（文生视频 → 全能参考） */
   const switchOpForLink = useCallback(
@@ -105,17 +107,17 @@ export function useCanvasMenu({ setNodes, setEdges, defaultModels }: UseCanvasMe
       const edge: Connection =
         fromHandleType === "source"
           ? {
-              source: fromNodeId,
-              sourceHandle: fromHandleId,
-              target: toNodeId,
-              targetHandle: null,
-            }
+            source: fromNodeId,
+            sourceHandle: fromHandleId,
+            target: toNodeId,
+            targetHandle: null,
+          }
           : {
-              source: toNodeId,
-              sourceHandle: null,
-              target: fromNodeId,
-              targetHandle: fromHandleId,
-            };
+            source: toNodeId,
+            sourceHandle: null,
+            target: fromNodeId,
+            targetHandle: fromHandleId,
+          };
 
       setEdges((eds) => addEdge({ ...edge, ...ANIMATED_EDGE_OPTIONS }, eds));
       switchOpForLink(edge.source, edge.target);
@@ -470,6 +472,7 @@ export function useCanvasMenu({ setNodes, setEdges, defaultModels }: UseCanvasMe
     addAssetNodes,
     onConnect,
     onConnectEnd,
+    openContextMenu,
     onDoubleClick,
     onPaneMouseDown,
   };

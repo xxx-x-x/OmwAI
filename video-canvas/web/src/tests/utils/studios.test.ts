@@ -1,5 +1,26 @@
 import { expect, test } from "bun:test";
-import { trimWav } from "@/pages/sound/trim";
+import { adjustRange, peakDb, trimWav } from "@/pages/sound/trim";
+
+test("拖动边界保留至少一帧，并限制淡入淡出长度", () => {
+  const next = adjustRange([0, 1, 0.5, 0.3], 0, 2, 8000, 1);
+  expect(next[0]).toBe(7999 / 8000);
+  expect(next[2]).toBeCloseTo(1 / 8000, 8);
+  expect(next[3]).toBeCloseTo(1 / 8000, 8);
+  expect(adjustRange(next, 1, 0, 8000, 1)[1]).toBe(1);
+});
+
+test("削波前取所有声道绝对峰值，静音不产生 NaN", () => {
+  expect(peakDb([new Float32Array([0.2]), new Float32Array([-2])])).toBeCloseTo(6.02);
+  expect(peakDb([new Float32Array(2)])).toBe(-Infinity);
+});
+
+test("声音设计只反向选区，按分贝增益并限制峰值", () => {
+  const channels = [new Float32Array([0, 0.25, -1, 0])];
+  const wav = new DataView(trimWav(channels, 8000, 1 / 8000, 3 / 8000, 0, 0, 6, true));
+  expect(wav.getInt16(44, true)).toBe(-32767);
+  expect(wav.getInt16(46, true)).toBe(Math.trunc(32767 * 0.25 * 10 ** 0.3));
+  expect(() => trimWav(channels, 8000, 0, 3 / 8000, 0, 0, NaN)).toThrow();
+});
 
 test("剪辑 WAV 保留左右声道、按范围取样，淡入淡出两端归零", () => {
   const channels = [new Float32Array(8000).fill(0.5), new Float32Array(8000).fill(-0.5)];
