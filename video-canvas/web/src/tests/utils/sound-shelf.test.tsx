@@ -3,6 +3,26 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { SoundShelf } from "@/pages/sound/shelf";
 import { Mixer } from "@/pages/sound/mixer";
+import { filterSounds } from "@/pages/sound/library";
+import type { LibraryItemDto } from "@/api/asset-library/type";
+
+test("素材筛选匹配库内名称、文件名、文件夹和收藏，并排除非音频", () => {
+  const item = {
+    id: "a",
+    folderId: "rain",
+    name: "雨声",
+    asset: { kind: "audio", fileName: "Rain.WAV", id: "1", url: "/one" },
+  } as LibraryItemDto;
+  const items = [
+    item,
+    { ...item, id: "b", folderId: null, asset: { ...item.asset, id: "2" } },
+    { ...item, id: "c", asset: { ...item.asset, kind: "video" as const } },
+  ];
+  expect(filterSounds(items, " 雨 ", "rain", null)).toEqual([item]);
+  expect(filterSounds(items, "rain.wav", "", new Set(["1"]))).toEqual([item]);
+  expect(filterSounds(items, "", "", new Set())).toHaveLength(0);
+  expect(filterSounds(items, "", "", null)).toHaveLength(2);
+});
 
 test("官方多轨编辑器挂载播放、效果、频谱和导出控件", async () => {
   const { default: Multitrack } = await import("@/pages/sound/multitrack");
@@ -41,7 +61,7 @@ test("双声道声音设计提供独立波形、旁通对比和 WAV 导出", () 
 test("音效工具可直接跳转，场景示例不藏在菜单里", () => {
   const html = renderToStaticMarkup(
     <MemoryRouter>
-      <SoundShelf disabled={false} onPick={() => { }} />
+      <SoundShelf disabled={false} onPick={() => {}} />
     </MemoryRouter>,
   );
   for (const href of [

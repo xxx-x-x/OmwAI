@@ -22,6 +22,7 @@ import {
   composerBar,
 } from "@/components/home/composer-layout";
 import { SoundShelf } from "./shelf";
+import { SoundLibrary } from "./library";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { projects } from "./project";
 import { Button } from "@/components/ui/button";
@@ -46,13 +47,13 @@ function readTakes(key: string): Take[] {
     const items = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(items)
       ? items
-        .filter(
-          (item) =>
-            typeof item?.id === "string" &&
-            typeof item.canvas === "string" &&
-            typeof item.title === "string",
-        )
-        .slice(0, 30)
+          .filter(
+            (item) =>
+              typeof item?.id === "string" &&
+              typeof item.canvas === "string" &&
+              typeof item.title === "string",
+          )
+          .slice(0, 30)
       : [];
   } catch {
     return [];
@@ -176,7 +177,7 @@ function Studio({ storage }: { storage: string }) {
           library.close();
         }
       })
-      .catch(() => { });
+      .catch(() => {});
     return () => {
       disposed = true;
     };
@@ -463,9 +464,10 @@ function Studio({ storage }: { storage: string }) {
               input.current?.focus();
             }}
           />
+          <SoundLibrary storage={storage} edit={edit} />
         </>
       )}
-      {!local && (
+      {!local && (history || takes.length > 0) && (
         <section className={history ? "" : "mt-12 md:mt-14"}>
           <div className="mb-5 flex items-center gap-2">
             <h2 className="text-[17px] font-semibold">{history ? "本机记录" : "最近生成"}</h2>
